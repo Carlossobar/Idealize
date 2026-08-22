@@ -1,0 +1,56 @@
+name: CI Monorepo
+
+on:
+  push:
+    branches: [ "main", "master", "dev" ]
+  pull_request:
+    branches: [ "main", "master", "dev" ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Descargar el código del repositorio
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Instalar Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # 3. Instalar pnpm globalmente
+      - name: Install pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: 8
+          run_install: false
+
+      # 4. Obtener la ruta del caché de pnpm para acelerar el pipeline
+      - name: Get pnpm store directory
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      # 5. Configurar caché para no descargar dependencias desde cero cada vez
+      - name: Setup pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      # 6. Instalar dependencias del monorepo
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 7. Ejecutar el linter (ESLint) que configuramos en la ID-7
+      - name: Run Lint
+        run: pnpm lint
+
+      # 8. Ejecutar el proceso de build
+      - name: Build project
+        run: pnpm build
