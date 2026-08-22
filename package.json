@@ -1,0 +1,9 @@
+{
+  "name": "idealize-monorepo",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test"
+  }
+}
