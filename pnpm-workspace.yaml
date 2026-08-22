@@ -1,0 +1,5 @@
+packages:
+  # Aquí vivirán tu backend y frontend
+  - 'apps/*'
+  # Aquí vivirán librerías compartidas (ej. tipos, configuraciones)
+  - 'packages/*'
