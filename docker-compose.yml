@@ -1,0 +1,40 @@
+
+
+services:
+  # 1. Base de datos
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: idealize_user
+      POSTGRES_PASSWORD: idealize_password
+      POSTGRES_DB: idealize_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # 2. Backend (Node.js + Express)
+  api:
+    build: 
+      context: .
+      dockerfile: apps/api/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DATABASE_URL=postgres://idealize_user:idealize_password@db:5432/idealize_db
+    depends_on:
+      - db
+
+  # 3. Frontend (React)
+  web:
+    build: 
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
