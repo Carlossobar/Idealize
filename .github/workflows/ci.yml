@@ -32,11 +32,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
-      # 5. Ejecutar el linter (ESLint) en modo de compatibilidad
+      # 5. Ejecutar el linter (ESLint) 
       - name: Run Lint
         run: pnpm lint
-        env:
-          ESLINT_USE_FLAT_CONFIG: false
+        
 
       # 6. Ejecutar el proceso de build
       - name: Build project
