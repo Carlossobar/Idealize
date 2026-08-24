@@ -2,41 +2,60 @@ name: CI Monorepo
 
 on:
   push:
-    branches: [ "main", "master", "dev" ]
+    branches: ["main", "master", "dev"]
   pull_request:
-    branches: [ "main", "master", "dev" ]
+    branches: ["main", "master", "dev"]
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    # Postgres para el checkpointer del grafo: sin él, el test que prueba que
+    # una corrida se reanuda tras reiniciar el proceso se omite en silencio.
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: idealize_user
+          POSTGRES_PASSWORD: idealize_password
+          POSTGRES_DB: idealize_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U idealize_user -d idealize_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://idealize_user:idealize_password@localhost:5432/idealize_db
+
     steps:
-      # 1. Descargar el código del repositorio
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Instalar pnpm (usando su action oficial actualizada)
+      # Sin `version`: toma la del campo `packageManager` del package.json,
+      # así el CI y el entorno local nunca se desincronizan.
       - name: Install pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 8
+        uses: pnpm/action-setup@v4
 
-      # 3. Instalar Node.js e integrar caché de pnpm automáticamente
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'pnpm'
 
-      # 4. Instalar dependencias
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
-      # 5. Ejecutar el linter (ESLint) 
       - name: Run Lint
         run: pnpm lint
-        
 
-      # 6. Ejecutar el proceso de build
+      - name: Typecheck
+        run: pnpm typecheck
+
       - name: Build project
         run: pnpm build
+
+      - name: Run tests
+        run: pnpm test
