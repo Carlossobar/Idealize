@@ -3,3 +3,7 @@ packages:
   - 'apps/*'
   # Aquí vivirán librerías compartidas (ej. tipos, configuraciones)
   - 'packages/*'
+
+# esbuild necesita su script de post-instalación para que Vitest y Vite funcionen.
+allowBuilds:
+  esbuild: true
