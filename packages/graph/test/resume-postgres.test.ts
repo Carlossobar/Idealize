@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { Command, PostgresSaver, buildIdealizeGraph } from '../src/index.js';
 import type { GateDecision, GateRequest } from '../src/index.js';
-import { INTERRUPT, createInitialProjectState, isInterrupted } from './helpers.js';
+import { createInitialProjectState, gateRequest } from './helpers.js';
 import { FakeExecution } from './fake-execution.js';
 
 /**
@@ -56,10 +56,7 @@ describe.skipIf(!DATABASE_URL)('reanudación tras reinicio del proceso', () => {
     // --- Proceso 1: arranca la corrida y se detiene en el primer gate. ---
     const first = await freshGraph(runId);
     const paused = await first.graph.invoke(initial, first.config);
-    if (!isInterrupted<GateRequest>(paused)) {
-      throw new Error('Se esperaba que la corrida se detuviera en el primer gate');
-    }
-    expect(paused[INTERRUPT][0]!.value.stage).toBe('problem-definition');
+    expect(gateRequest<GateRequest>(paused).stage).toBe('problem-definition');
 
     // --- Proceso 2: todo nuevo, solo comparte la base. ---
     const second = await freshGraph(runId);
@@ -80,10 +77,7 @@ describe.skipIf(!DATABASE_URL)('reanudación tras reinicio del proceso', () => {
     const after = await second.graph.getState(second.config);
     expect(after.values.stages['problem-definition'].status).toBe('approved');
     expect(after.values.discovery.provenance.producedBy).toBe('A1_DISCOVERY');
-    if (!isInterrupted<GateRequest>(resumed)) {
-      throw new Error('Se esperaba que la corrida se detuviera en el gate siguiente');
-    }
-    expect(resumed[INTERRUPT][0]!.value.stage).toBe('target-users');
+    expect(gateRequest<GateRequest>(resumed).stage).toBe('target-users');
   });
 
   it('mantiene aisladas dos corridas distintas en la misma base', async () => {

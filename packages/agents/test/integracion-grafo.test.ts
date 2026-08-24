@@ -74,7 +74,9 @@ function setup() {
 
 function etapaDelGate(values: unknown): string {
   if (!isInterrupted<GateRequest>(values)) throw new Error('Se esperaba un gate');
-  return values[INTERRUPT][0]!.value.stage;
+  const peticion = values[INTERRUPT][0]?.value;
+  if (peticion === undefined) throw new Error('La interrupción no trae petición de gate');
+  return peticion.stage;
 }
 
 type Contexto = ReturnType<typeof setup>;

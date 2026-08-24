@@ -51,11 +51,14 @@ jobs:
       - name: Run Lint
         run: pnpm lint
 
-      - name: Typecheck
-        run: pnpm typecheck
-
+      # Build va antes que typecheck: `tsc --noEmit` no genera los .d.ts, así
+      # que en un checkout limpio los paquetes no encuentran los tipos de sus
+      # dependencias del workspace hasta que alguien los haya emitido.
       - name: Build project
         run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
 
       - name: Run tests
         run: pnpm test
