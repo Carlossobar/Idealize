@@ -1,0 +1,57 @@
+{
+  "screens": [
+    {
+      "id": "calendario-de-turnos",
+      "name": "Calendario de turnos",
+      "route": "/turnos",
+      "purpose": "Ver la rotación del mes con los turnos propios destacados",
+      "visibleToRoles": ["lider", "agente"],
+      "blocks": [
+        { "id": "encabezado", "kind": "encabezado", "label": "Mes y estado de la rotación", "children": ["selector-de-mes"] },
+        { "id": "selector-de-mes", "kind": "boton", "label": "Cambiar de mes", "children": [] },
+        { "id": "tabla-de-turnos", "kind": "tabla", "label": "Turnos del mes, con los propios destacados", "children": [] },
+        { "id": "accion-editar", "kind": "boton", "label": "Editar rotación (solo líder)", "children": [] }
+      ],
+      "consumesEndpointIds": ["listar-rotaciones", "listar-turnos"],
+      "showsEntityIds": ["turno", "rotacion"]
+    },
+    {
+      "id": "nueva-rotacion",
+      "name": "Nueva rotación",
+      "route": "/rotaciones/nueva",
+      "purpose": "Crear la rotación de un mes eligiendo qué agentes participan",
+      "visibleToRoles": ["lider"],
+      "blocks": [
+        { "id": "formulario-rotacion", "kind": "formulario", "label": "Mes y participantes", "children": ["campo-mes", "lista-participantes", "boton-crear"] },
+        { "id": "campo-mes", "kind": "texto", "label": "Mes que cubre la rotación", "children": [] },
+        { "id": "lista-participantes", "kind": "lista", "label": "Agentes que participan", "children": [] },
+        { "id": "boton-crear", "kind": "boton", "label": "Crear borrador", "children": [] }
+      ],
+      "consumesEndpointIds": ["crear-rotacion"],
+      "showsEntityIds": ["rotacion", "agente"]
+    },
+    {
+      "id": "editor-de-rotacion",
+      "name": "Editor de rotación",
+      "route": "/rotaciones/:rotacionId/editar",
+      "purpose": "Asignar agentes a los turnos y publicar cuando no queden conflictos",
+      "visibleToRoles": ["lider"],
+      "blocks": [
+        { "id": "tabla-asignacion", "kind": "tabla", "label": "Turnos del mes con su agente asignado", "children": [] },
+        { "id": "panel-conflictos", "kind": "tarjeta", "label": "Turnos descubiertos y solapamientos detectados", "children": [] },
+        { "id": "boton-publicar", "kind": "boton", "label": "Publicar rotación", "children": [] },
+        { "id": "modal-conflictos", "kind": "modal", "label": "La publicación fue rechazada: conflictos pendientes", "children": [] }
+      ],
+      "consumesEndpointIds": ["listar-turnos", "asignar-turno", "publicar-rotacion"],
+      "showsEntityIds": ["turno", "agente", "rotacion"]
+    }
+  ],
+  "navigation": [
+    { "fromScreenId": "calendario-de-turnos", "toScreenId": "nueva-rotacion", "trigger": "El líder pulsa Nueva rotación" },
+    { "fromScreenId": "calendario-de-turnos", "toScreenId": "editor-de-rotacion", "trigger": "El líder pulsa Editar rotación sobre el mes en curso" },
+    { "fromScreenId": "nueva-rotacion", "toScreenId": "editor-de-rotacion", "trigger": "Se crea el borrador y se abre para asignar turnos" },
+    { "fromScreenId": "editor-de-rotacion", "toScreenId": "calendario-de-turnos", "trigger": "La rotación se publica correctamente" }
+  ],
+  "entryScreenId": "calendario-de-turnos",
+  "confidence": 0.7
+}
