@@ -1,0 +1,67 @@
+import { z } from 'zod';
+import { AGENT_CONTRACTS, AgentId, EffortLevel, ModelId } from '@idealize/schemas';
+
+/**
+ * Configuración de ruteo por agente. El punto de ID-11 es que esto venga de
+ * configuración y no esté escrito dentro de cada nodo del grafo: cambiar A5 de
+ * Opus a Sonnet para ahorrar presupuesto no debe requerir tocar código.
+ */
+export const AgentRouteConfig = z.object({
+  model: ModelId,
+  effort: EffortLevel.default('high'),
+  maxTokens: z.number().int().min(1).max(64_000).default(16_000),
+});
+
+export const RouterConfig = z.object({
+  /** Ruta por agente. Se completa con los valores por defecto del contrato. */
+  routes: z.record(AgentId, AgentRouteConfig),
+  /** Tope duro de tokens por corrida. Al superarlo el router deja de llamar. */
+  tokenBudgetPerRun: z.number().int().min(1_000).default(500_000),
+  /** Desactiva el prompt caching. Solo para depurar; en producción va encendido. */
+  promptCachingEnabled: z.boolean().default(true),
+});
+
+export type AgentRouteConfig = z.infer<typeof AgentRouteConfig>;
+export type RouterConfig = z.infer<typeof RouterConfig>;
+
+/** Ruteo por defecto: el modelo que cada contrato declara. */
+export function defaultRoutes(): Record<AgentId, AgentRouteConfig> {
+  const entries = Object.values(AGENT_CONTRACTS).map((contract) => [
+    contract.id,
+    AgentRouteConfig.parse({ model: contract.defaultModel }),
+  ]);
+  return Object.fromEntries(entries) as Record<AgentId, AgentRouteConfig>;
+}
+
+/**
+ * Lee overrides desde el entorno con el patrón `IDEALIZE_MODEL_<AGENT_ID>`,
+ * p. ej. `IDEALIZE_MODEL_A5_ARCHITECT=claude-sonnet-5`. Un id de modelo
+ * inválido falla acá, al arrancar, y no a mitad de una corrida.
+ */
+export function loadRouterConfig(
+  env: Record<string, string | undefined> = process.env,
+  overrides: Partial<RouterConfig> = {},
+): RouterConfig {
+  const routes = defaultRoutes();
+
+  for (const agentId of AgentId.options) {
+    const raw = env[`IDEALIZE_MODEL_${agentId}`];
+    if (raw === undefined || raw === '') continue;
+    const model = ModelId.safeParse(raw);
+    if (!model.success) {
+      throw new Error(
+        `IDEALIZE_MODEL_${agentId}="${raw}" no es un modelo válido. Opciones: ${ModelId.options.join(', ')}`,
+      );
+    }
+    routes[agentId] = { ...routes[agentId], model: model.data };
+  }
+
+  const budgetRaw = env['IDEALIZE_TOKEN_BUDGET_PER_RUN'];
+
+  return RouterConfig.parse({
+    routes,
+    ...(budgetRaw ? { tokenBudgetPerRun: Number(budgetRaw) } : {}),
+    ...(env['IDEALIZE_PROMPT_CACHING'] === 'false' ? { promptCachingEnabled: false } : {}),
+    ...overrides,
+  });
+}
