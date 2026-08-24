@@ -1,0 +1,6 @@
+{
+  "id": "rotacion-soporte",
+  "nota": "Caso claro: el usuario ya sabe lo que quiere y lo describe con detalle.",
+  "title": "Rotación de soporte",
+  "rawIdea": "Somos un equipo de 8 personas que hace soporte a clientes. Cada mes el líder arma la rotación de turnos en una planilla de Google y la pega en el chat. Siempre pasa que alguien no se entera de que le tocaba, o que dos personas quedan en el mismo turno y otro turno queda descubierto. Quiero algo donde el líder arme la rotación del mes y cada persona vea cuándo le toca, y que avise si hay choques o huecos antes de publicarla."
+}

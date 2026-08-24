@@ -1,0 +1,222 @@
+{
+  "problem": {
+    "statement": "El líder de soporte arma la rotación mensual a mano en una planilla, y los choques de turno y los turnos descubiertos se descubren cuando ya ocurrieron.",
+    "context": "Un equipo de 8 personas cubre soporte por turnos. La rotación vive en una planilla de Google que se pega en el chat del equipo. Nada valida que la asignación sea consistente, y nadie garantiza que cada persona vea la versión vigente.",
+    "currentWorkarounds": [
+      "Planilla de Google editada a mano por el líder",
+      "Mensaje fijado en el chat del equipo con la rotación del mes",
+      "Preguntar por el chat cuando alguien duda de si le toca"
+    ],
+    "successMetrics": [
+      {
+        "id": "turnos-descubiertos",
+        "metric": "Turnos que quedan sin nadie asignado al publicar la rotación",
+        "target": "Cero: publicar con huecos debe ser imposible"
+      },
+      {
+        "id": "tiempo-de-armado",
+        "metric": "Tiempo que le toma al líder armar y publicar la rotación mensual",
+        "target": "Menos de 10 minutos, contra la hora aproximada de hoy"
+      },
+      {
+        "id": "consultas-por-chat",
+        "metric": "Mensajes al mes en el chat preguntando a quién le toca",
+        "target": "Menos de 2 al mes"
+      }
+    ],
+    "outOfScope": [
+      "Registrar las horas efectivamente trabajadas o calcular horas extra",
+      "Integrarse con la herramienta de tickets de soporte",
+      "Notificaciones push o por correo"
+    ]
+  },
+  "targetUsers": {
+    "personas": [
+      {
+        "id": "lider-de-soporte",
+        "name": "Líder de soporte",
+        "role": "lider",
+        "goals": [
+          "Armar la rotación del mes sin choques ni turnos descubiertos",
+          "Publicarla de forma que todo el equipo vea la misma versión"
+        ],
+        "painPoints": [
+          "Descubre los choques cuando el turno ya pasó",
+          "No sabe si el equipo vio la última versión de la planilla"
+        ],
+        "technicalProficiency": "media"
+      },
+      {
+        "id": "agente-de-soporte",
+        "name": "Agente de soporte",
+        "role": "agente",
+        "goals": ["Saber con certeza cuándo le toca turno"],
+        "painPoints": [
+          "Se entera tarde de que le tocaba",
+          "No distingue la versión vigente de la planilla de una anterior"
+        ],
+        "technicalProficiency": "baja"
+      }
+    ],
+    "primaryPersonaId": "lider-de-soporte"
+  },
+  "mvpScope": {
+    "primaryJourney": [
+      {
+        "order": 1,
+        "actorPersonaId": "lider-de-soporte",
+        "action": "Crea una rotación para un mes y elige qué agentes participan",
+        "systemResponse": "Crea la rotación en estado borrador con los turnos del mes vacíos"
+      },
+      {
+        "order": 2,
+        "actorPersonaId": "lider-de-soporte",
+        "action": "Asigna un agente a cada turno",
+        "systemResponse": "Registra la asignación y marca en el acto los turnos que quedan solapados o descubiertos"
+      },
+      {
+        "order": 3,
+        "actorPersonaId": "lider-de-soporte",
+        "action": "Publica la rotación",
+        "systemResponse": "Rechaza la publicación si quedan turnos descubiertos o solapados; si está limpia, la deja visible para el equipo"
+      },
+      {
+        "order": 4,
+        "actorPersonaId": "agente-de-soporte",
+        "action": "Abre el calendario de la rotación publicada",
+        "systemResponse": "Muestra los turnos del mes con los suyos destacados"
+      }
+    ],
+    "includedCapabilities": [
+      "Crear una rotación mensual con un conjunto de agentes",
+      "Asignar un agente a un turno",
+      "Detectar solapamientos y turnos descubiertos antes de publicar",
+      "Publicar la rotación y consultarla"
+    ],
+    "deferredCapabilities": [
+      "Intercambio de turnos entre agentes",
+      "Registro de disponibilidad o vacaciones",
+      "Generación automática de la rotación",
+      "Notificaciones cuando se publica una rotación"
+    ],
+    "assumptions": [
+      "Se asume que todos los agentes trabajan en la misma zona horaria y que los turnos no cruzan husos horarios.",
+      "Se asume que existe un solo equipo de soporte y que el producto no debe aislar datos entre organizaciones distintas.",
+      "Se asume que un turno lo cubre exactamente un agente, y no varios en paralelo.",
+      "Se asume que solo el líder asigna turnos, y que los agentes no pueden modificar la rotación.",
+      "Se asume que una rotación publicada puede volver a editarse, y que basta con que el equipo vea siempre la última versión.",
+      "Se asume que los turnos se definen por bloques de tiempo con inicio y fin, y no por días completos."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "crear-rotacion",
+      "kind": "funcional",
+      "statement": "El líder puede crear una rotación mensual eligiendo los agentes que participan",
+      "priority": "must",
+      "personaIds": ["lider-de-soporte"],
+      "acceptanceCriteria": [
+        "Dado un mes y una lista de al menos un agente, se crea la rotación en estado borrador",
+        "Crear una rotación para un mes que ya tiene una rotación es rechazado"
+      ]
+    },
+    {
+      "id": "asignar-turno",
+      "kind": "funcional",
+      "statement": "El líder puede asignar un agente a un turno de la rotación",
+      "priority": "must",
+      "personaIds": ["lider-de-soporte"],
+      "acceptanceCriteria": [
+        "Asignar un agente que no participa en la rotación es rechazado",
+        "Asignar un agente a un turno que se solapa con otro suyo queda registrado y marcado como conflicto"
+      ]
+    },
+    {
+      "id": "bloquear-publicacion-inconsistente",
+      "kind": "funcional",
+      "statement": "El sistema impide publicar una rotación con turnos solapados o descubiertos",
+      "priority": "must",
+      "personaIds": ["lider-de-soporte"],
+      "acceptanceCriteria": [
+        "Publicar con al menos un turno sin agente es rechazado y se listan los turnos afectados",
+        "Publicar con dos turnos solapados del mismo agente es rechazado y se listan los pares en conflicto",
+        "Publicar una rotación sin conflictos la deja visible para los agentes"
+      ]
+    },
+    {
+      "id": "consultar-turnos-propios",
+      "kind": "funcional",
+      "statement": "El agente puede ver los turnos del mes con los suyos destacados",
+      "priority": "must",
+      "personaIds": ["agente-de-soporte"],
+      "acceptanceCriteria": [
+        "Un agente ve únicamente rotaciones publicadas",
+        "Sus propios turnos se distinguen de los del resto"
+      ]
+    },
+    {
+      "id": "listado-rapido",
+      "kind": "no-funcional",
+      "statement": "El calendario del mes carga rápido con el volumen esperado del equipo",
+      "priority": "should",
+      "personaIds": [],
+      "acceptanceCriteria": ["El calendario de un mes con 250 turnos responde en menos de 2 segundos"]
+    }
+  ],
+  "businessRules": [
+    {
+      "id": "sin-turnos-solapados",
+      "statement": "Un agente no puede tener dos turnos cuyos rangos de tiempo se solapen",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "asignar-turno" },
+        { "kind": "requirement", "id": "bloquear-publicacion-inconsistente" }
+      ]
+    },
+    {
+      "id": "publicacion-sin-huecos",
+      "statement": "Una rotación solo puede publicarse si todos sus turnos tienen un agente asignado",
+      "enforcedAt": "backend",
+      "relatedRefs": [{ "kind": "requirement", "id": "bloquear-publicacion-inconsistente" }]
+    },
+    {
+      "id": "solo-lider-asigna",
+      "statement": "Solo el líder de la rotación puede crearla, asignarle turnos y publicarla",
+      "enforcedAt": "backend",
+      "relatedRefs": [{ "kind": "requirement", "id": "asignar-turno" }]
+    },
+    {
+      "id": "agentes-solo-ven-publicadas",
+      "statement": "Un agente solo puede consultar rotaciones en estado publicado",
+      "enforcedAt": "backend",
+      "relatedRefs": [{ "kind": "requirement", "id": "consultar-turnos-propios" }]
+    }
+  ],
+  "edgeCases": [
+    {
+      "id": "mes-sin-agentes-disponibles",
+      "scenario": "Un turno no tiene ningún agente que se le pueda asignar sin generar un solapamiento",
+      "expectedBehavior": "El turno queda marcado como descubierto, la publicación se bloquea y se le informa al líder qué turnos no pudo cubrir",
+      "severity": "alta"
+    },
+    {
+      "id": "agente-sale-del-equipo",
+      "scenario": "Un agente con turnos asignados deja de participar en la rotación",
+      "expectedBehavior": "Sus turnos vuelven a quedar descubiertos en vez de borrarse, y la rotación no puede publicarse hasta reasignarlos",
+      "severity": "alta"
+    },
+    {
+      "id": "edicion-simultanea",
+      "scenario": "Dos personas con permiso de líder asignan el mismo turno a la vez",
+      "expectedBehavior": "La segunda asignación es rechazada con un conflicto en vez de sobrescribir a la primera en silencio",
+      "severity": "media"
+    },
+    {
+      "id": "mes-sin-turnos",
+      "scenario": "Se consulta una rotación recién creada, sin ningún turno asignado",
+      "expectedBehavior": "Se muestra el calendario vacío con todos los turnos marcados como descubiertos, no un error",
+      "severity": "baja"
+    }
+  ],
+  "confidence": 0.82
+}

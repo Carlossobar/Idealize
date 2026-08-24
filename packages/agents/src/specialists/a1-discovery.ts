@@ -1,0 +1,85 @@
+import { A1Input, A1_Discovery, type DiscoveryOutput } from '@idealize/schemas';
+import { A1_PREFIX } from '../prompts/a1-discovery.js';
+import { SHARED_PREFIX, renderFeedback } from '../prompts/shared.js';
+import { danglingRefs, type Specialist } from '../specialist.js';
+
+export const a1Discovery: Specialist<typeof A1Input, typeof A1_Discovery.output> = {
+  contract: A1_Discovery,
+  stages: A1_Discovery.stages,
+  stablePrefix: `${SHARED_PREFIX}\n\n${A1_PREFIX}`,
+
+  buildInput(state, feedback) {
+    return A1Input.parse({
+      title: state.meta.title,
+      rawIdea: state.meta.rawIdea,
+      feedback,
+    });
+  },
+
+  renderUserContent(input) {
+    return [
+      `# Idea a especificar: ${input.title}`,
+      '',
+      'Esto es lo que escribió el usuario, tal cual:',
+      '',
+      `> ${input.rawIdea.split('\n').join('\n> ')}`,
+      '',
+      renderFeedback(input.feedback),
+      'Produce el objeto JSON con el problema, los usuarios objetivo, el alcance del MVP, los requisitos, las reglas de negocio y los casos borde.',
+    ].join('\n');
+  },
+
+  postcheck(output: DiscoveryOutput) {
+    const problemas: string[] = [];
+    const personaIds = new Set(output.targetUsers.personas.map((p) => p.id));
+
+    if (!personaIds.has(output.targetUsers.primaryPersonaId)) {
+      problemas.push(
+        `primaryPersonaId "${output.targetUsers.primaryPersonaId}" no corresponde a ninguna persona declarada.`,
+      );
+    }
+
+    for (const step of output.mvpScope.primaryJourney) {
+      if (!personaIds.has(step.actorPersonaId)) {
+        problemas.push(
+          `El paso ${step.order} del recorrido principal cita la persona "${step.actorPersonaId}", que no existe.`,
+        );
+      }
+    }
+
+    for (const requirement of output.requirements) {
+      const colgantes = danglingRefs(requirement.personaIds, personaIds);
+      if (colgantes.length > 0) {
+        problemas.push(
+          `El requisito "${requirement.id}" cita personas inexistentes: ${colgantes.join(', ')}.`,
+        );
+      }
+    }
+
+    const requirementIds = new Set(output.requirements.map((r) => r.id));
+    for (const rule of output.businessRules) {
+      for (const ref of rule.relatedRefs) {
+        if (ref.kind === 'requirement' && !requirementIds.has(ref.id)) {
+          problemas.push(`La regla "${rule.id}" cita el requisito "${ref.id}", que no existe.`);
+        }
+      }
+    }
+
+    // Los pasos del recorrido deben venir numerados y sin huecos.
+    const ordenes = output.mvpScope.primaryJourney.map((s) => s.order).sort((a, b) => a - b);
+    const esperado = ordenes.map((_, index) => index + 1);
+    if (ordenes.join(',') !== esperado.join(',')) {
+      problemas.push(
+        `El recorrido principal está numerado ${ordenes.join(', ')}; se esperaba 1..${ordenes.length} sin huecos ni repetidos.`,
+      );
+    }
+
+    if (!output.requirements.some((r) => r.priority === 'must')) {
+      problemas.push(
+        'Ningún requisito es "must": un MVP sin requisitos obligatorios no tiene alcance.',
+      );
+    }
+
+    return problemas;
+  },
+};
