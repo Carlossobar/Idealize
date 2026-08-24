@@ -1,0 +1,101 @@
+{
+  "basePath": "/api",
+  "endpoints": [
+    {
+      "id": "listar-rotaciones",
+      "method": "GET",
+      "path": "/rotaciones",
+      "summary": "Lista las rotaciones visibles para quien consulta",
+      "params": [
+        { "name": "estado", "in": "query", "type": "string", "required": false, "description": "Filtra por borrador o publicada" }
+      ],
+      "requestBodyShape": null,
+      "responses": [
+        { "status": 200, "description": "Listado de rotaciones", "bodyShape": "Rotacion[]" },
+        { "status": 401, "description": "No hay sesión", "bodyShape": null }
+      ],
+      "touchesEntityIds": ["rotacion"],
+      "allowedRoles": ["lider", "agente"],
+      "authorizationRule": "El líder ve todas las rotaciones; el agente solo las publicadas en las que participa"
+    },
+    {
+      "id": "crear-rotacion",
+      "method": "POST",
+      "path": "/rotaciones",
+      "summary": "Crea una rotación mensual en borrador con sus participantes",
+      "params": [],
+      "requestBodyShape": "{ mes: string (ISO, primer día del mes), participanteIds: string[] }",
+      "responses": [
+        { "status": 201, "description": "Rotación creada en borrador", "bodyShape": "Rotacion" },
+        { "status": 400, "description": "Mes inválido o lista de participantes vacía", "bodyShape": null },
+        { "status": 401, "description": "No hay sesión", "bodyShape": null },
+        { "status": 403, "description": "El usuario no es líder", "bodyShape": null },
+        { "status": 409, "description": "Ya existe una rotación para ese mes", "bodyShape": null }
+      ],
+      "touchesEntityIds": ["rotacion", "agente"],
+      "allowedRoles": ["lider"],
+      "authorizationRule": "El usuario autenticado debe tener el rol de líder; queda registrado como creador de la rotación"
+    },
+    {
+      "id": "listar-turnos",
+      "method": "GET",
+      "path": "/rotaciones/{rotacionId}/turnos",
+      "summary": "Lista los turnos de una rotación, con sus conflictos marcados",
+      "params": [
+        { "name": "rotacionId", "in": "path", "type": "uuid", "required": true, "description": "Rotación consultada" }
+      ],
+      "requestBodyShape": null,
+      "responses": [
+        { "status": 200, "description": "Turnos del mes, cada uno con su agente o descubierto", "bodyShape": "Turno[]" },
+        { "status": 401, "description": "No hay sesión", "bodyShape": null },
+        { "status": 404, "description": "La rotación no existe, o es un borrador y quien consulta es agente", "bodyShape": null }
+      ],
+      "touchesEntityIds": ["turno", "agente"],
+      "allowedRoles": ["lider", "agente"],
+      "authorizationRule": "El líder puede ver cualquier rotación; el agente solo las publicadas en las que participa. Un borrador consultado por un agente responde 404 y no 403, para no revelar que existe"
+    },
+    {
+      "id": "asignar-turno",
+      "method": "PUT",
+      "path": "/rotaciones/{rotacionId}/turnos/{turnoId}",
+      "summary": "Asigna un agente a un turno, o lo deja descubierto",
+      "params": [
+        { "name": "rotacionId", "in": "path", "type": "uuid", "required": true, "description": "Rotación a la que pertenece el turno" },
+        { "name": "turnoId", "in": "path", "type": "uuid", "required": true, "description": "Turno que se asigna" }
+      ],
+      "requestBodyShape": "{ agenteId: string | null }",
+      "responses": [
+        { "status": 200, "description": "Turno asignado, con los conflictos que genera", "bodyShape": "Turno" },
+        { "status": 400, "description": "El agente no participa en la rotación", "bodyShape": null },
+        { "status": 401, "description": "No hay sesión", "bodyShape": null },
+        { "status": 403, "description": "El usuario no es el líder de la rotación", "bodyShape": null },
+        { "status": 404, "description": "La rotación o el turno no existen", "bodyShape": null },
+        { "status": 409, "description": "La rotación ya está publicada, o el turno fue modificado por otra persona", "bodyShape": null }
+      ],
+      "touchesEntityIds": ["turno", "agente", "rotacion"],
+      "allowedRoles": ["lider"],
+      "authorizationRule": "El usuario debe ser el líder que creó esa rotación, y la rotación debe estar en borrador"
+    },
+    {
+      "id": "publicar-rotacion",
+      "method": "POST",
+      "path": "/rotaciones/{rotacionId}/publicacion",
+      "summary": "Publica la rotación si no tiene turnos descubiertos ni solapados",
+      "params": [
+        { "name": "rotacionId", "in": "path", "type": "uuid", "required": true, "description": "Rotación que se publica" }
+      ],
+      "requestBodyShape": null,
+      "responses": [
+        { "status": 200, "description": "Rotación publicada y visible para los participantes", "bodyShape": "Rotacion" },
+        { "status": 401, "description": "No hay sesión", "bodyShape": null },
+        { "status": 403, "description": "El usuario no es el líder de la rotación", "bodyShape": null },
+        { "status": 404, "description": "La rotación no existe", "bodyShape": null },
+        { "status": 409, "description": "Quedan turnos descubiertos o solapados; el cuerpo los enumera", "bodyShape": "{ descubiertos: string[], solapados: [string, string][] }" }
+      ],
+      "touchesEntityIds": ["rotacion", "turno"],
+      "allowedRoles": ["lider"],
+      "authorizationRule": "El usuario debe ser el líder que creó esa rotación; la validación de consistencia se ejecuta en el backend antes de cambiar el estado"
+    }
+  ],
+  "confidence": 0.74
+}

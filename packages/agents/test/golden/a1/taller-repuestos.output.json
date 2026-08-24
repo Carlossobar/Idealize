@@ -1,0 +1,199 @@
+{
+  "problem": {
+    "statement": "El taller no sabe qué repuestos tiene ni dónde quedaron, así que se compran piezas que ya estaban y otras se dan por perdidas.",
+    "context": "El inventario de repuestos no está registrado en ninguna parte. Las piezas entran por compras y salen al montarse en un vehículo, pero ninguno de los dos movimientos queda anotado, de modo que el stock real solo existe en la memoria de quien estuvo presente.",
+    "currentWorkarounds": [
+      "Revisar físicamente la estantería antes de comprar",
+      "Preguntarle al mecánico que recuerda dónde quedó la pieza",
+      "Recomprar el repuesto cuando no aparece"
+    ],
+    "successMetrics": [
+      {
+        "id": "diferencia-de-inventario",
+        "metric": "Diferencia entre el stock registrado y el conteo físico de un repuesto",
+        "target": "Menos del 5% de las unidades en un conteo mensual"
+      },
+      {
+        "id": "recompras-evitables",
+        "metric": "Repuestos comprados que ya estaban en stock",
+        "target": "Menos de 1 al mes"
+      }
+    ],
+    "outOfScope": [
+      "Facturación y cobro a los clientes del taller",
+      "Gestión de las órdenes de trabajo y su mano de obra",
+      "Compras automáticas o pedidos a proveedores"
+    ]
+  },
+  "targetUsers": {
+    "personas": [
+      {
+        "id": "encargado-de-taller",
+        "name": "Encargado del taller",
+        "role": "encargado",
+        "goals": [
+          "Saber qué hay en stock antes de comprar",
+          "Entender a dónde se fue un repuesto que ya no está"
+        ],
+        "painPoints": [
+          "Compra piezas que ya tenía",
+          "No puede reconstruir qué pasó con una pieza que falta"
+        ],
+        "technicalProficiency": "baja"
+      },
+      {
+        "id": "mecanico",
+        "name": "Mecánico",
+        "role": "mecanico",
+        "goals": ["Retirar el repuesto que necesita sin trámite que le quite tiempo"],
+        "painPoints": ["Anotar cada retiro le parece burocracia y por eso no lo hace"],
+        "technicalProficiency": "baja"
+      }
+    ],
+    "primaryPersonaId": "encargado-de-taller"
+  },
+  "mvpScope": {
+    "primaryJourney": [
+      {
+        "order": 1,
+        "actorPersonaId": "encargado-de-taller",
+        "action": "Registra un repuesto en el catálogo con su ubicación en el taller",
+        "systemResponse": "Crea el repuesto con stock inicial en cero"
+      },
+      {
+        "order": 2,
+        "actorPersonaId": "encargado-de-taller",
+        "action": "Registra la entrada de unidades cuando llega una compra",
+        "systemResponse": "Suma las unidades al stock y deja anotado el movimiento con su fecha y responsable"
+      },
+      {
+        "order": 3,
+        "actorPersonaId": "mecanico",
+        "action": "Registra la salida de un repuesto que se llevó para un trabajo",
+        "systemResponse": "Descuenta las unidades y anota quién las retiró y cuándo"
+      },
+      {
+        "order": 4,
+        "actorPersonaId": "encargado-de-taller",
+        "action": "Consulta un repuesto",
+        "systemResponse": "Muestra el stock actual, la ubicación y el historial de movimientos que explica cómo se llegó a ese número"
+      }
+    ],
+    "includedCapabilities": [
+      "Catálogo de repuestos con ubicación física",
+      "Registrar entradas y salidas de unidades",
+      "Consultar stock actual e historial de movimientos"
+    ],
+    "deferredCapabilities": [
+      "Alertas de stock mínimo",
+      "Órdenes de compra a proveedores",
+      "Lectura de códigos de barras",
+      "Asociar el consumo de repuestos a la orden de trabajo de un vehículo",
+      "Informes de costo del inventario"
+    ],
+    "assumptions": [
+      "Se asume que el producto es para un solo taller y que no debe aislar datos entre talleres distintos ni entre sucursales.",
+      "Se asume que el control es por cantidad de unidades y no por pieza individualmente identificada con número de serie.",
+      "Se asume que no se necesita valorizar el inventario en dinero, y que por lo tanto no hace falta registrar el costo de compra.",
+      "Se asume que el mecánico registra la salida él mismo, y no el encargado en su nombre.",
+      "Se asume que un movimiento registrado por error se corrige con un movimiento de ajuste en sentido contrario, y no borrando el original.",
+      "Se asume que no hace falta vincular la salida de un repuesto con el vehículo o el cliente al que se le montó.",
+      "Se asume que el stock puede quedar en cero pero nunca en negativo, y que un retiro que dejaría el stock negativo debe rechazarse."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "registrar-repuesto",
+      "kind": "funcional",
+      "statement": "El encargado puede registrar un repuesto con su nombre y ubicación en el taller",
+      "priority": "must",
+      "personaIds": ["encargado-de-taller"],
+      "acceptanceCriteria": [
+        "Un repuesto nuevo se crea con stock cero",
+        "Registrar un repuesto con un nombre que ya existe es rechazado"
+      ]
+    },
+    {
+      "id": "registrar-movimiento",
+      "kind": "funcional",
+      "statement": "Se puede registrar una entrada o una salida de unidades de un repuesto",
+      "priority": "must",
+      "personaIds": ["encargado-de-taller", "mecanico"],
+      "acceptanceCriteria": [
+        "Una entrada de N unidades incrementa el stock en N",
+        "Una salida de N unidades lo descuenta en N",
+        "Una salida que dejaría el stock por debajo de cero es rechazada",
+        "Todo movimiento queda con fecha y con quién lo registró"
+      ]
+    },
+    {
+      "id": "consultar-stock-e-historial",
+      "kind": "funcional",
+      "statement": "El encargado puede ver el stock actual de un repuesto y el historial que lo explica",
+      "priority": "must",
+      "personaIds": ["encargado-de-taller"],
+      "acceptanceCriteria": [
+        "El stock mostrado coincide con la suma de los movimientos registrados",
+        "El historial lista cada movimiento con su fecha, tipo, cantidad y responsable"
+      ]
+    },
+    {
+      "id": "buscar-repuesto",
+      "kind": "funcional",
+      "statement": "Se puede buscar un repuesto por nombre para no tener que recorrer el catálogo",
+      "priority": "should",
+      "personaIds": ["encargado-de-taller", "mecanico"],
+      "acceptanceCriteria": ["Buscar por una parte del nombre devuelve los repuestos que la contienen"]
+    }
+  ],
+  "businessRules": [
+    {
+      "id": "stock-no-negativo",
+      "statement": "El stock de un repuesto nunca puede quedar por debajo de cero",
+      "enforcedAt": "ambos",
+      "relatedRefs": [{ "kind": "requirement", "id": "registrar-movimiento" }]
+    },
+    {
+      "id": "stock-derivado-de-movimientos",
+      "statement": "El stock de un repuesto es siempre la suma de sus movimientos: no se edita directamente",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "registrar-movimiento" },
+        { "kind": "requirement", "id": "consultar-stock-e-historial" }
+      ]
+    },
+    {
+      "id": "movimientos-inmutables",
+      "statement": "Un movimiento registrado no se borra ni se edita; se corrige con un movimiento de ajuste en sentido contrario",
+      "enforcedAt": "backend",
+      "relatedRefs": [{ "kind": "requirement", "id": "registrar-movimiento" }]
+    }
+  ],
+  "edgeCases": [
+    {
+      "id": "retiro-mayor-al-stock",
+      "scenario": "Un mecánico intenta retirar más unidades de las que hay registradas",
+      "expectedBehavior": "El movimiento es rechazado indicando el stock disponible, en vez de dejar el stock negativo",
+      "severity": "alta"
+    },
+    {
+      "id": "conteo-fisico-no-coincide",
+      "scenario": "El conteo físico de la estantería no coincide con el stock registrado",
+      "expectedBehavior": "Se registra un movimiento de ajuste que deja constancia de la diferencia, sin borrar el historial previo",
+      "severity": "alta"
+    },
+    {
+      "id": "retiros-simultaneos",
+      "scenario": "Dos mecánicos retiran la última unidad del mismo repuesto al mismo tiempo",
+      "expectedBehavior": "Solo uno de los dos movimientos se registra; el otro es rechazado por stock insuficiente",
+      "severity": "media"
+    },
+    {
+      "id": "repuesto-sin-movimientos",
+      "scenario": "Se consulta un repuesto recién creado, sin ningún movimiento",
+      "expectedBehavior": "Se muestra stock cero con historial vacío, no un error",
+      "severity": "baja"
+    }
+  ],
+  "confidence": 0.55
+}

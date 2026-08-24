@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { INTERRUPT, createInitialProjectState, isInterrupted } from './helpers.js';
+import { createInitialProjectState, gateRequest, isInterrupted } from './helpers.js';
 import { Command, MemorySaver, buildIdealizeGraph } from '../src/index.js';
 import type { GateDecision, GateRequest } from '../src/index.js';
 import type { StageRecord, StateEvent } from '@idealize/schemas';
@@ -30,12 +30,7 @@ function setup(execution = new FakeExecution()) {
   return { graph, config, execution };
 }
 
-function interruptOf(values: unknown): GateRequest {
-  if (!isInterrupted<GateRequest>(values)) {
-    throw new Error('Se esperaba que el grafo se detuviera en un gate');
-  }
-  return values[INTERRUPT][0]!.value;
-}
+const interruptOf = (values: unknown): GateRequest => gateRequest<GateRequest>(values);
 
 const approve: GateDecision = { type: 'approve', by: USER_ID };
 

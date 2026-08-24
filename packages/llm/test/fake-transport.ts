@@ -1,5 +1,6 @@
 import type { z } from 'zod';
-import type { LlmRequest, LlmResponse, LlmTransport, TokenUsage } from '../src/index.js';
+import type { TokenUsage } from '@idealize/schemas';
+import type { LlmRequest, LlmResponse, LlmTransport } from '../src/index.js';
 
 export interface FakeReply {
   output: unknown;

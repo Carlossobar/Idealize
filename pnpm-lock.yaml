@@ -48,6 +48,21 @@ importers:
         specifier: ^8.2.2
         version: 8.2.2(@types/node@26.2.0)(esbuild@0.28.2)(tsx@4.23.12)
 
+  packages/agents:
+    dependencies:
+      '@idealize/graph':
+        specifier: workspace:*
+        version: link:../graph
+      '@idealize/llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@idealize/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+
   packages/graph:
     dependencies:
       '@idealize/llm':

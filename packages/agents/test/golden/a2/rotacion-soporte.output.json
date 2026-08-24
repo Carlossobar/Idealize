@@ -1,0 +1,112 @@
+{
+  "entities": [
+    {
+      "id": "agente",
+      "name": "Agente",
+      "tableName": "agente",
+      "description": "Persona que cubre turnos de soporte o los administra",
+      "attributes": [
+        { "id": "id", "name": "id", "type": "uuid", "typeParams": null, "nullable": false, "unique": false, "defaultValue": null, "enumValues": [], "description": "Identificador del agente" },
+        { "id": "nombre", "name": "nombre", "type": "varchar", "typeParams": "120", "nullable": false, "unique": false, "defaultValue": null, "enumValues": [], "description": "Nombre visible en la rotación" },
+        { "id": "correo", "name": "correo", "type": "varchar", "typeParams": "254", "nullable": false, "unique": true, "defaultValue": null, "enumValues": [], "description": "Correo con el que inicia sesión" },
+        { "id": "activo", "name": "activo", "type": "boolean", "typeParams": null, "nullable": false, "unique": false, "defaultValue": "true", "enumValues": [], "description": "Un agente inactivo ya no recibe turnos nuevos pero conserva los pasados" }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "rotacion",
+      "name": "Rotación",
+      "tableName": "rotacion",
+      "description": "Conjunto de turnos de un mes, que se publica cuando queda consistente",
+      "attributes": [
+        { "id": "id", "name": "id", "type": "uuid", "typeParams": null, "nullable": false, "unique": false, "defaultValue": null, "enumValues": [], "description": "Identificador de la rotación" },
+        { "id": "mes", "name": "mes", "type": "date", "typeParams": null, "nullable": false, "unique": true, "defaultValue": null, "enumValues": [], "description": "Primer día del mes que cubre; hay una sola rotación por mes" },
+        { "id": "estado", "name": "estado", "type": "enum", "typeParams": null, "nullable": false, "unique": false, "defaultValue": "borrador", "enumValues": ["borrador", "publicada"], "description": "Los agentes solo ven las publicadas" },
+        { "id": "creada-por", "name": "creada_por", "type": "uuid", "typeParams": null, "nullable": false, "unique": false, "defaultValue": null, "enumValues": [], "description": "Líder que la creó; sostiene la trazabilidad" },
+        { "id": "creada-en", "name": "creada_en", "type": "timestamptz", "typeParams": null, "nullable": false, "unique": false, "defaultValue": "now()", "enumValues": [], "description": "Momento de creación" },
+        { "id": "publicada-en", "name": "publicada_en", "type": "timestamptz", "typeParams": null, "nullable": true, "unique": false, "defaultValue": null, "enumValues": [], "description": "Nulo mientras siga en borrador" }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "turno",
+      "name": "Turno",
+      "tableName": "turno",
+      "description": "Bloque de tiempo de una rotación que debe quedar cubierto por un agente",
+      "attributes": [
+        { "id": "id", "name": "id", "type": "uuid", "typeParams": null, "nullable": false, "unique": false, "defaultValue": null, "enumValues": [], "description": "Identificador del turno" },
+        { "id": "rotacion-id", "name": "rotacion_id", "type": "uuid", "typeParams": null, "nullable": false, "unique": false, "defaultValue": null, "enumValues": [], "description": "Rotación a la que pertenece" },
+        { "id": "agente-id", "name": "agente_id", "type": "uuid", "typeParams": null, "nullable": true, "unique": false, "defaultValue": null, "enumValues": [], "description": "Agente asignado; nulo significa turno descubierto, que es un estado legítimo en borrador" },
+        { "id": "inicio", "name": "inicio", "type": "timestamptz", "typeParams": null, "nullable": false, "unique": false, "defaultValue": null, "enumValues": [], "description": "Inicio del bloque" },
+        { "id": "fin", "name": "fin", "type": "timestamptz", "typeParams": null, "nullable": false, "unique": false, "defaultValue": null, "enumValues": [], "description": "Fin del bloque" }
+      ],
+      "primaryKey": ["id"]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "turno-pertenece-a-rotacion",
+      "fromEntityId": "turno",
+      "toEntityId": "rotacion",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "rotacion-id",
+      "joinTableName": null,
+      "onDelete": "cascade",
+      "description": "Un turno no tiene sentido fuera de su rotación, así que se borra con ella"
+    },
+    {
+      "id": "turno-asignado-a-agente",
+      "fromEntityId": "turno",
+      "toEntityId": "agente",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "agente-id",
+      "joinTableName": null,
+      "onDelete": "set-null",
+      "description": "Si el agente deja de existir el turno queda descubierto, en vez de desaparecer sin dejar rastro"
+    },
+    {
+      "id": "rotacion-creada-por-agente",
+      "fromEntityId": "rotacion",
+      "toEntityId": "agente",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "creada-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "No se borra un agente que dejó rotaciones creadas: se perdería la trazabilidad"
+    },
+    {
+      "id": "rotacion-tiene-participantes",
+      "fromEntityId": "rotacion",
+      "toEntityId": "agente",
+      "cardinality": "N:M",
+      "foreignKeyAttributeId": null,
+      "joinTableName": "rotacion_participante",
+      "onDelete": "cascade",
+      "description": "Agentes que participan de la rotación y por tanto pueden recibir turnos en ella"
+    }
+  ],
+  "indexes": [
+    {
+      "id": "turno-por-rotacion",
+      "entityId": "turno",
+      "attributeIds": ["rotacion-id"],
+      "unique": false,
+      "rationale": "El calendario del mes lista todos los turnos de una rotación; es la consulta más frecuente"
+    },
+    {
+      "id": "turno-por-agente-e-inicio",
+      "entityId": "turno",
+      "attributeIds": ["agente-id", "inicio"],
+      "unique": false,
+      "rationale": "La detección de solapamientos busca los turnos de un agente ordenados por inicio"
+    },
+    {
+      "id": "rotacion-por-mes",
+      "entityId": "rotacion",
+      "attributeIds": ["mes"],
+      "unique": true,
+      "rationale": "Hace cumplir que exista una sola rotación por mes y acelera la búsqueda por mes"
+    }
+  ],
+  "confidence": 0.78
+}
