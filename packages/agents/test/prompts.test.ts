@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { SHARED_PREFIX, renderFeedback } from '../src/index.js';
-import { a1Discovery, a2DataModel, a3ApiDesigner, a4UxDesigner } from '../src/index.js';
+import {
+  a1Discovery,
+  a2DataModel,
+  a3ApiDesigner,
+  a4UxDesigner,
+  a5Architect,
+  a6DocWriter,
+} from '../src/index.js';
 
 const especialistas = [
   ['A1', a1Discovery],
   ['A2', a2DataModel],
   ['A3', a3ApiDesigner],
   ['A4', a4UxDesigner],
+  ['A5', a5Architect],
+  ['A6', a6DocWriter],
 ] as const;
 
 describe('prefijo estable y prompt caching', () => {

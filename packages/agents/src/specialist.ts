@@ -72,7 +72,9 @@ export interface ErasedSpecialist {
 }
 
 /** Sección aprobada o error explícito. */
-export function requireSection<K extends 'discovery' | 'dataModel' | 'apiSpec' | 'uxSpec'>(
+export function requireSection<
+  K extends 'discovery' | 'dataModel' | 'apiSpec' | 'uxSpec' | 'architecture' | 'documents',
+>(
   state: ProjectState,
   key: K,
   agentId: AgentId,

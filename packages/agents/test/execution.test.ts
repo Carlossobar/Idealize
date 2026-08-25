@@ -98,10 +98,24 @@ describe('runSpecialist', () => {
     ).rejects.toThrow(MissingApprovedStageError);
   });
 
-  it('falla con un error claro en una etapa cuyo agente aún no existe', async () => {
+  it('rutea la etapa architecture a A5 Architect', async () => {
+    const { execution } = build(GOLDEN.a5);
+    const result = await execution.runSpecialist({
+      stage: 'architecture',
+      state: fullState(),
+      feedback,
+    });
+    expect(result.producedBy).toBe('A5_ARCHITECT');
+  });
+
+  it('falla con un error claro en una etapa cuyo agente no existe', async () => {
     const { execution } = build(GOLDEN.a2);
     await expect(
-      execution.runSpecialist({ stage: 'architecture', state: fullState(), feedback }),
+      execution.runSpecialist({
+        stage: 'etapa-inexistente' as unknown as import('@idealize/schemas').StageId,
+        state: fullState(),
+        feedback,
+      }),
     ).rejects.toThrow(UnimplementedStageError);
   });
 });
