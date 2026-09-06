@@ -121,3 +121,82 @@ export type T1Output = z.infer<typeof T1Output>;
 export type CriterionScore = z.infer<typeof CriterionScore>;
 export type T4Input = z.infer<typeof T4Input>;
 export type T4Output = z.infer<typeof T4Output>;
+
+/**
+ * Quién intenta la llamada en un caso de la matriz de autorización.
+ *
+ * Los cuatro actores son las cuatro formas en que un endpoint privado puede
+ * ser atacado o usado, y cada uno tiene una respuesta correcta distinta. La
+ * matriz existe para que ninguna combinación se quede sin probar.
+ */
+export const AuthorizationActor = z.enum([
+  /** Sin credencial alguna. */
+  'anonimo',
+  /** Autenticado con un rol que el endpoint no autoriza. */
+  'rol-no-autorizado',
+  /** Autenticado con un rol autorizado, pero sobre un recurso de otro. */
+  'ajeno',
+  /** Autenticado, autorizado y dueño del recurso. */
+  'propietario',
+]);
+
+/** Una fila de la matriz: endpoint × actor, con el estado que debe devolver. */
+export const AuthorizationCase = z.object({
+  id: Slug,
+  endpointId: Slug,
+  method: NonEmptyText,
+  path: NonEmptyText,
+  actor: AuthorizationActor,
+  /** Rol con el que se llama. `null` para el actor anónimo. */
+  role: Slug.nullable().default(null),
+  expectedStatus: z.number().int().min(100).max(599),
+  /** Por qué ese estado y no otro. Va al nombre del test generado. */
+  reason: NonEmptyText,
+});
+
+export const T2Input = z.object({
+  /** Cómo se importa la app en el test, p. ej. `../src/app.js`. */
+  appModule: NonEmptyText,
+  /** Endpoints tal como los declaró A3, ya aprobados. */
+  endpoints: z
+    .array(
+      z.object({
+        id: Slug,
+        method: NonEmptyText,
+        path: NonEmptyText,
+        summary: NonEmptyText,
+        allowedRoles: z.array(Slug),
+        authorizationRule: NonEmptyText.nullable(),
+        requestBodyShape: z.string().nullable(),
+      }),
+    )
+    .min(1),
+  /** Roles del producto, con la persona que los encarna. */
+  roles: z.array(z.object({ role: Slug, personaId: Slug })).min(1),
+  /** Matriz ya derivada. El agente la escribe como tests; no la decide él. */
+  matrix: z.array(AuthorizationCase).min(1),
+  existingTests: z.array(z.object({ path: NonEmptyText, source: NonEmptyText })).default([]),
+});
+
+export const T2Output = z.object({
+  files: z.array(GeneratedTest).min(1),
+  /** Preparación compartida: sembrar usuarios, proyectos y tokens. */
+  fixtureNotes: z.array(NonEmptyText).default([]),
+  notCovered: z.array(NonEmptyText).default([]),
+});
+
+export const T2_ApiTest = defineAgent({
+  id: 'T2_APITEST',
+  kind: 'tester',
+  stages: TODAS_LAS_ETAPAS,
+  defaultModel: 'claude-sonnet-5',
+  description:
+    'Escribe la suite de Supertest que recorre la matriz de autorización. La matriz se le entrega derivada: el agente redacta los casos, no decide cuáles existen.',
+  input: T2Input,
+  output: T2Output,
+});
+
+export type AuthorizationActor = z.infer<typeof AuthorizationActor>;
+export type AuthorizationCase = z.infer<typeof AuthorizationCase>;
+export type T2Input = z.infer<typeof T2Input>;
+export type T2Output = z.infer<typeof T2Output>;

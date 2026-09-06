@@ -8,9 +8,9 @@ import { ConsistencyFinding, OpenQuestion } from '../quality.js';
 /**
  * Los agentes LLM del sistema. A1-A6 producen contenido y V1-V2 lo validan
  * antes de que llegue al gate humano: esos ocho son los que corren dentro del
- * grafo. T1 y T4 quedan fuera del grafo —operan sobre el código de Idealize y
- * sobre las salidas de los demás—, pero se rutean y se contabilizan igual, que
- * es la razón de que vivan en la misma lista.
+ * grafo. T1, T2 y T4 quedan fuera del grafo —operan sobre el código de
+ * Idealize y sobre las salidas de los demás—, pero se rutean y se contabilizan
+ * igual, que es la razón de que vivan en la misma lista.
  */
 export const AgentId = zod.enum([
   'A1_DISCOVERY',
@@ -22,6 +22,7 @@ export const AgentId = zod.enum([
   'V1_CONSISTENCY',
   'V2_BLOCKING',
   'T1_UNITTEST',
+  'T2_APITEST',
   'T4_AGENTEVAL',
 ]);
 

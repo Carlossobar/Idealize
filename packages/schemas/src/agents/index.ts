@@ -12,7 +12,7 @@ import {
   A6_DocWriter,
 } from './specialists.js';
 import { V1_Consistency, V2_BlockingGate } from './validators.js';
-import { T1_UnitTest, T4_AgentEval } from './testers.js';
+import { T1_UnitTest, T2_ApiTest, T4_AgentEval } from './testers.js';
 
 /** Registro de todos los contratos, indexado por id de agente. */
 export const AGENT_CONTRACTS = {
@@ -25,5 +25,6 @@ export const AGENT_CONTRACTS = {
   V1_CONSISTENCY: V1_Consistency,
   V2_BLOCKING: V2_BlockingGate,
   T1_UNITTEST: T1_UnitTest,
+  T2_APITEST: T2_ApiTest,
   T4_AGENTEVAL: T4_AgentEval,
 } as const;
