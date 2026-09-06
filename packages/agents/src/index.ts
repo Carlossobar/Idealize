@@ -10,4 +10,11 @@ export { a5Architect } from './specialists/a5-architect.js';
 export { a6DocWriter } from './specialists/a6-docwriter.js';
 export { A5_PREFIX } from './prompts/a5-architect.js';
 export { A6_PREFIX } from './prompts/a6-docwriter.js';
-
+export * from './validators/rules.js';
+export * from './validators/validator.js';
+export { v1Consistency, mergeVerdicts } from './validators/v1-consistency.js';
+export { v2BlockingGate, newQuestions } from './validators/v2-blocking.js';
+export { V1_PREFIX } from './prompts/v1-consistency.js';
+export { V2_PREFIX } from './prompts/v2-blocking.js';
+export * from './golden/compare.js';
+export * from './golden/runner.js';

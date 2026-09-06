@@ -10,8 +10,11 @@ import {
   isInterrupted,
 } from '@idealize/graph';
 import type { GateDecision, GateRequest } from '@idealize/graph';
+import type { OpenQuestion, ValidationVerdict } from '@idealize/schemas';
 import {
   LlmStageExecution,
+  V1_PREFIX,
+  V2_PREFIX,
   a1Discovery,
   a2DataModel,
   a3ApiDesigner,
@@ -31,14 +34,20 @@ import { GOLDEN, RUN_ID, USER_ID, stateWith } from './helpers.js';
  */
 class TransportePorAgente implements LlmTransport {
   readonly modelosUsados: string[] = [];
-  private readonly porPrefijo = new Map<string, unknown>([
-    [a1Discovery.stablePrefix, GOLDEN.a1[0].output],
-    [a2DataModel.stablePrefix, GOLDEN.a2],
-    [a3ApiDesigner.stablePrefix, GOLDEN.a3],
-    [a4UxDesigner.stablePrefix, GOLDEN.a4],
-    [a5Architect.stablePrefix, GOLDEN.a5],
-    [a6DocWriter.stablePrefix, GOLDEN.a6],
-  ]);
+  private readonly porPrefijo: Map<string, unknown>;
+
+  constructor(veredictos: { v1?: ValidationVerdict; v2?: ValidationVerdict } = {}) {
+    this.porPrefijo = new Map<string, unknown>([
+      [a1Discovery.stablePrefix, GOLDEN.a1[0].output],
+      [a2DataModel.stablePrefix, GOLDEN.a2],
+      [a3ApiDesigner.stablePrefix, GOLDEN.a3],
+      [a4UxDesigner.stablePrefix, GOLDEN.a4],
+      [a5Architect.stablePrefix, GOLDEN.a5],
+      [a6DocWriter.stablePrefix, GOLDEN.a6],
+      [V1_PREFIX, veredictos.v1 ?? APRUEBA],
+      [V2_PREFIX, veredictos.v2 ?? APRUEBA],
+    ]);
+  }
 
   async send<TSchema extends z.ZodType>(
     request: LlmRequest<TSchema>,
@@ -62,10 +71,11 @@ class TransportePorAgente implements LlmTransport {
   }
 }
 
+const APRUEBA: ValidationVerdict = { passed: true, findings: [], openQuestions: [] };
 const approve: GateDecision = { type: 'approve', by: USER_ID };
 
-function setup() {
-  const transport = new TransportePorAgente();
+function setup(veredictos: { v1?: ValidationVerdict; v2?: ValidationVerdict } = {}) {
+  const transport = new TransportePorAgente(veredictos);
   const ledger = new CostLedger(RUN_ID, 500_000);
   const router = new LlmRouter(transport, loadRouterConfig({}), ledger);
   const graph = buildIdealizeGraph({
@@ -81,6 +91,16 @@ function etapaDelGate(values: unknown): string {
   const peticion = values[INTERRUPT][0]?.value;
   if (peticion === undefined) throw new Error('La interrupción no trae petición de gate');
   return peticion.stage;
+}
+
+/** Preguntas que el gate pide responder, o error si el gate no es de bloqueantes. */
+function bloqueantesDelGate(values: unknown): OpenQuestion[] {
+  if (!isInterrupted<GateRequest>(values)) throw new Error('Se esperaba un gate');
+  const peticion = values[INTERRUPT][0]?.value;
+  if (peticion === undefined || peticion.type !== 'answer-blockers') {
+    throw new Error(`Se esperaba un gate de bloqueantes, llegó "${peticion?.type}"`);
+  }
+  return peticion.questions;
 }
 
 type Contexto = ReturnType<typeof setup>;
@@ -156,6 +176,9 @@ describe('grafo + agentes', () => {
       'A4_UXDESIGNER',
       'A5_ARCHITECT',
       'A6_DOCWRITER',
+      // Los validadores gastan como cualquier otro agente y se contabilizan igual.
+      'V1_CONSISTENCY',
+      'V2_BLOCKING',
     ]);
     expect(ctx.ledger.formatBreakdown()).toContain('Costo total');
   });
@@ -163,8 +186,10 @@ describe('grafo + agentes', () => {
   it('usa los modelos declarados por cada contrato (Sonnet para A1-A4, Opus para A5-A6)', async () => {
     const ctx = setup();
     await correrHasta(ctx, 8);
+    // A1-A4 y V2 en Sonnet, A5-A6 en Opus, y V1 en Haiku, que es lo que lo
+    // vuelve barato de ejecutar en cada etapa.
     expect(new Set(ctx.transport.modelosUsados)).toEqual(
-      new Set(['claude-sonnet-5', 'claude-opus-5']),
+      new Set(['claude-sonnet-5', 'claude-opus-5', 'claude-haiku-4-5']),
     );
   });
 
@@ -179,3 +204,54 @@ describe('grafo + agentes', () => {
   });
 });
 
+/** ID-20: el efecto de una pregunta bloqueante sobre la corrida entera. */
+describe('V2 detiene el grafo', () => {
+  const bloqueante: OpenQuestion = {
+    id: 'multi-organizacion',
+    stage: 'problem-definition',
+    question: '¿Varias organizaciones comparten la misma base de datos?',
+    severity: 'blocking',
+    rationale: 'Cambia la clave primaria de todas las entidades.',
+    suggestedAnswers: ['Una sola', 'Varias'],
+    fallbackAssumption: null,
+    answer: null,
+    answeredBy: null,
+    answeredAt: null,
+  };
+
+  const conBloqueante = () =>
+    setup({ v2: { passed: false, findings: [], openQuestions: [bloqueante] } });
+
+  it('el primer gate pide respuestas en vez de aprobación', async () => {
+    const ctx = conBloqueante();
+    const values = await ctx.graph.invoke(stateWith(), ctx.config);
+    expect(bloqueantesDelGate(values).map((q) => q.id)).toEqual(['multi-organizacion']);
+  });
+
+  it('rechaza aprobar una etapa con bloqueantes sin responder', async () => {
+    const ctx = conBloqueante();
+    await ctx.graph.invoke(stateWith(), ctx.config);
+    await expect(
+      ctx.graph.invoke(new Command({ resume: approve }), ctx.config),
+    ).rejects.toThrow(/bloqueante/);
+  });
+
+  it('con la respuesta dada, la etapa deja de estar bloqueada', async () => {
+    const ctx = conBloqueante();
+    await ctx.graph.invoke(stateWith(), ctx.config);
+
+    const respuesta: GateDecision = {
+      type: 'answers',
+      by: USER_ID,
+      answers: { 'multi-organizacion': 'Una sola organización' },
+    };
+    await ctx.graph.invoke(new Command({ resume: respuesta }), ctx.config);
+
+    const snapshot = await ctx.graph.getState(ctx.config);
+    const guardada = snapshot.values.openQuestions.find(
+      (q: OpenQuestion) => q.id === 'multi-organizacion',
+    );
+    expect(guardada?.answer).toBe('Una sola organización');
+    expect(guardada?.answeredBy).toBe(USER_ID);
+  });
+});

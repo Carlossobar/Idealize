@@ -10,8 +10,8 @@ describe('defaultRoutes', () => {
     }
   });
 
-  it('cubre los ocho agentes', () => {
-    expect(Object.keys(defaultRoutes())).toHaveLength(8);
+  it('rutea todos los agentes declarados, sin dejar ninguno fuera', () => {
+    expect(Object.keys(defaultRoutes()).sort()).toEqual([...AgentId.options].sort());
   });
 });
 

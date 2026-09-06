@@ -5,6 +5,10 @@ on:
     branches: ["main", "master", "dev"]
   pull_request:
     branches: ["main", "master", "dev"]
+  workflow_dispatch:
+  schedule:
+    # Lunes a las 6:00 UTC: la evaluación de agentes de la semana.
+    - cron: '0 6 * * 1'
 
 jobs:
   build-and-test:
@@ -62,3 +66,36 @@ jobs:
 
       - name: Run tests
         run: pnpm test
+
+  # T4 puntúa las salidas del golden set con un juez LLM (ID-23). Gasta
+  # presupuesto y depende de un modelo, así que no corre en cada push: se
+  # dispara a mano o una vez por semana, y falla si un agente cae bajo su
+  # umbral o baja respecto del último commit evaluado.
+  evaluacion-de-agentes:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build project
+        run: pnpm build
+
+      - name: Evaluar agentes contra la rúbrica
+        run: pnpm --filter @idealize/testing eval
