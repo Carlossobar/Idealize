@@ -10,6 +10,13 @@ import type { ModelId, TokenUsage } from '@idealize/schemas';
 export const CACHE_WRITE_MULTIPLIER = 1.25;
 export const CACHE_READ_MULTIPLIER = 0.1;
 
+/**
+ * La Batch API cobra la mitad, a cambio de que la respuesta llegue cuando
+ * llegue. Es lo que hace viable correr el golden set completo en cada cambio
+ * de prompt sin vaciar el presupuesto del curso.
+ */
+export const BATCH_DISCOUNT = 0.5;
+
 export interface ModelPricing {
   /** USD por millón de tokens de entrada. */
   readonly inputPerMTok: number;
@@ -65,6 +72,15 @@ export function computeCostUsd(model: ModelId, usage: TokenUsage, at: Date = new
   const outputCost = usage.outputTokens * (outputPerMTok / 1_000_000);
 
   return inputCost + cacheWriteCost + cacheReadCost + outputCost;
+}
+
+/** Costo de una llamada enviada por lote, con el descuento ya aplicado. */
+export function computeBatchCostUsd(
+  model: ModelId,
+  usage: TokenUsage,
+  at: Date = new Date(),
+): number {
+  return computeCostUsd(model, usage, at) * BATCH_DISCOUNT;
 }
 
 /** Total de tokens de una llamada, para contrastar contra el tope de la corrida. */
