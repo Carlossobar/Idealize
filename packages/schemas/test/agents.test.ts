@@ -5,7 +5,7 @@ import { validApiSpec, validDataModel, validDiscovery, validUxSpec } from './fix
 const contracts = Object.values(AGENT_CONTRACTS);
 
 describe('registro de contratos', () => {
-  it('declara los ocho agentes de AgentId', () => {
+  it('declara un contrato por cada agente de AgentId', () => {
     expect(Object.keys(AGENT_CONTRACTS).sort()).toEqual([...AgentId.options].sort());
   });
 
