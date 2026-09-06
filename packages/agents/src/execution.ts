@@ -1,24 +1,29 @@
 import type {
   AgentFeedback as AgentFeedbackType,
   ConsistencyFinding,
+  OpenQuestion,
   ProjectState,
   StageId,
   ValidationVerdict,
 } from '@idealize/schemas';
-import { AgentFeedback } from '@idealize/schemas';
+import { AgentFeedback, ValidationVerdict as ValidationVerdictSchema } from '@idealize/schemas';
+import type { z } from 'zod';
 import type { LlmRouter } from '@idealize/llm';
 import type { SpecialistResult, StageExecution } from '@idealize/graph';
 import { specialistForStage } from './registry.js';
+import { hasBlockingError, projectGraph, runDeterministicRules } from './validators/rules.js';
+import { mergeVerdicts, v1Consistency } from './validators/v1-consistency.js';
+import { newQuestions, v2BlockingGate } from './validators/v2-blocking.js';
+import type { Validator } from './validators/validator.js';
 
 /** Feedback neutro, para reconstruir la entrada de un agente sin reintento en curso. */
 const SIN_FEEDBACK: AgentFeedbackType = AgentFeedback.parse({});
 
-function finding(index: number, message: string): ConsistencyFinding {
+function finding(code: string, index: number, message: string): ConsistencyFinding {
   return {
-    id: `postcheck-${index + 1}`,
+    id: `${code.toLowerCase()}-${index + 1}`,
     detectedBy: 'deterministic',
-    // ID-19 introduce códigos por regla; por ahora el código dice de dónde salió.
-    code: 'POSTCHECK',
+    code,
     message,
     severity: 'error',
     refs: [],
@@ -26,22 +31,55 @@ function finding(index: number, message: string): ConsistencyFinding {
   };
 }
 
+/** Un mismo problema visto por el postcheck del especialista y por una regla es uno solo. */
+function dedupe(findings: readonly ConsistencyFinding[]): ConsistencyFinding[] {
+  const vistos = new Set<string>();
+  return findings.filter((hallazgo) => {
+    const clave = `${hallazgo.code}|${hallazgo.message}`;
+    if (vistos.has(clave)) return false;
+    vistos.add(clave);
+    return true;
+  });
+}
+
+export interface ExecutionOptions {
+  /**
+   * Corre el residuo semántico de V1 y la clasificación de huecos de V2.
+   *
+   * Apagarlo deja solo las reglas deterministas, que es lo que quieren los
+   * tests unitarios y las corridas de depuración: sin llave de API y sin gasto.
+   */
+  semanticValidation?: boolean;
+}
+
 /**
  * Implementación LLM del puerto que consume el grafo.
  *
  * `runSpecialist` rutea la etapa a su especialista, arma la entrada desde el
  * estado ya aprobado y delega en el LlmRouter, que aplica el prompt caching y
- * anota el costo. La salida ya viene validada contra el schema del contrato:
- * el router usa structured outputs y parsea antes de devolver.
+ * anota el costo.
  *
- * `validate` es la **mitad determinista** de V1: recorre las referencias
- * cruzadas entre etapas. El residuo semántico (contradicciones que solo se ven
- * leyendo) llega en ID-19, y la clasificación de preguntas bloqueantes en
- * ID-20. Hasta entonces nunca produce `openQuestions`, así que el grafo no se
- * va a detener pidiendo respuestas.
+ * `validate` encadena cuatro capas cada vez más caras, y corta en la primera
+ * que encuentre un error:
+ *
+ *   1. el schema del contrato,
+ *   2. el postcheck del especialista (invariantes dentro de la etapa),
+ *   3. las reglas deterministas de V1 (referencias entre etapas),
+ *   4. V1 semántico y luego V2, que son las únicas que gastan tokens.
+ *
+ * El corte importa: si una referencia quedó colgante, el especialista va a
+ * reintentar de todos modos, y pagarle a un modelo para que confirme lo que el
+ * código ya sabe es tirar presupuesto.
  */
 export class LlmStageExecution implements StageExecution {
-  constructor(private readonly router: LlmRouter) {}
+  private readonly semanticValidation: boolean;
+
+  constructor(
+    private readonly router: LlmRouter,
+    options: ExecutionOptions = {},
+  ) {
+    this.semanticValidation = options.semanticValidation ?? true;
+  }
 
   async runSpecialist(input: {
     stage: StageId;
@@ -71,22 +109,76 @@ export class LlmStageExecution implements StageExecution {
 
     const parsed = specialist.contract.output.safeParse(input.candidate);
     if (!parsed.success) {
-      return {
+      return ValidationVerdictSchema.parse({
         passed: false,
         findings: parsed.error.issues.map((issue, index) =>
-          finding(index, `${issue.path.join('.') || '(raíz)'}: ${issue.message}`),
+          finding('SCHEMA', index, `${issue.path.join('.') || '(raíz)'}: ${issue.message}`),
         ),
         openQuestions: [],
-      };
+      });
     }
 
     const agentInput = specialist.buildInput(input.state, SIN_FEEDBACK);
-    const problemas = specialist.postcheck(parsed.data as never, agentInput as never);
+    const postcheck = specialist
+      .postcheck(parsed.data as never, agentInput as never)
+      .map((mensaje, index) => finding('POSTCHECK', index, mensaje));
 
-    return {
-      passed: problemas.length === 0,
-      findings: problemas.map((mensaje, index) => finding(index, mensaje)),
-      openQuestions: [],
-    };
+    const graph = projectGraph(input.stage, input.state, parsed.data);
+    const deterministic = dedupe([...postcheck, ...runDeterministicRules(graph)]);
+
+    // Corte barato: con una referencia rota, el especialista reintenta igual.
+    if (hasBlockingError(deterministic) || !this.semanticValidation) {
+      return mergeVerdicts(deterministic, null);
+    }
+
+    const consistency = await this.runValidator(v1Consistency, {
+      stage: input.stage,
+      state: input.state,
+      candidate: parsed.data,
+      deterministicFindings: deterministic,
+    });
+    const merged = mergeVerdicts(deterministic, consistency);
+    if (!merged.passed) return merged;
+
+    const blocking = await this.runValidator(v2BlockingGate, {
+      stage: input.stage,
+      state: input.state,
+      candidate: parsed.data,
+      deterministicFindings: deterministic,
+    });
+
+    const preguntas = newQuestions(blocking.openQuestions, input.state.openQuestions, input.stage);
+    return ValidationVerdictSchema.parse({
+      passed: merged.passed && !hayBloqueantes(preguntas),
+      findings: merged.findings,
+      openQuestions: preguntas,
+    });
   }
+
+  /** Invoca un validador LLM y devuelve su veredicto ya parseado. */
+  private async runValidator(
+    validator: Validator<z.ZodType>,
+    args: {
+      stage: StageId;
+      state: ProjectState;
+      candidate: unknown;
+      deterministicFindings: ConsistencyFinding[];
+    },
+  ): Promise<ValidationVerdict> {
+    const validatorInput = validator.buildInput(args);
+    const { data } = await this.router.invoke({
+      agentId: validator.contract.id,
+      stablePrefix: validator.stablePrefix,
+      userContent: validator.renderUserContent(validatorInput),
+      outputSchema: validator.contract.output,
+    });
+    return ValidationVerdictSchema.parse(data);
+  }
+}
+
+/** Una pregunta bloqueante sin responder detiene la etapa. */
+function hayBloqueantes(questions: readonly OpenQuestion[]): boolean {
+  return questions.some(
+    (question) => question.severity === 'blocking' && question.answer === null,
+  );
 }

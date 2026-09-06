@@ -2,24 +2,44 @@ import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { CostLedger, LlmRouter, loadRouterConfig } from '@idealize/llm';
 import type { LlmRequest, LlmResponse, LlmTransport } from '@idealize/llm';
+import type { ValidationVerdict } from '@idealize/schemas';
 import {
   LlmStageExecution,
   MissingApprovedStageError,
   UnimplementedStageError,
+  V1_PREFIX,
+  V2_PREFIX,
   a2DataModel,
+  type ExecutionOptions,
 } from '../src/index.js';
 import { GOLDEN, RUN_ID, clone, fullState, stateWith } from './helpers.js';
 
+/**
+ * El transporte no sabe qué agente lo llama, pero sí qué prefijo estable
+ * recibió: es lo que distingue a un especialista de V1 y de V2 sin acoplar el
+ * doble al router.
+ */
 class FakeTransport implements LlmTransport {
   readonly requests: LlmRequest<z.ZodType>[] = [];
-  constructor(private readonly output: unknown) {}
+
+  constructor(
+    private readonly outputs: { specialist: unknown; v1?: ValidationVerdict; v2?: ValidationVerdict },
+  ) {}
 
   async send<TSchema extends z.ZodType>(
     request: LlmRequest<TSchema>,
   ): Promise<LlmResponse<z.infer<TSchema>>> {
     this.requests.push(request as LlmRequest<z.ZodType>);
+    const prefix = request.system[0]!.text;
+    const output =
+      prefix === V1_PREFIX
+        ? (this.outputs.v1 ?? APRUEBA)
+        : prefix === V2_PREFIX
+          ? (this.outputs.v2 ?? APRUEBA)
+          : this.outputs.specialist;
+
     return {
-      parsedOutput: this.output as z.infer<TSchema>,
+      parsedOutput: output as z.infer<TSchema>,
       usage: {
         inputTokens: 4_000,
         outputTokens: 2_000,
@@ -31,33 +51,49 @@ class FakeTransport implements LlmTransport {
       model: request.model,
     };
   }
+
+  /** Prefijos estables con los que se llamó al modelo, en orden. */
+  get calledPrefixes(): string[] {
+    return this.requests.map((request) => request.system[0]!.text);
+  }
 }
 
-function build(output: unknown) {
-  const transport = new FakeTransport(output);
+const APRUEBA: ValidationVerdict = { passed: true, findings: [], openQuestions: [] };
+
+function build(
+  outputs: { specialist: unknown; v1?: ValidationVerdict; v2?: ValidationVerdict },
+  options: ExecutionOptions = {},
+) {
+  const transport = new FakeTransport(outputs);
   const ledger = new CostLedger(RUN_ID, 500_000);
   const router = new LlmRouter(transport, loadRouterConfig({}), ledger);
-  return { transport, ledger, execution: new LlmStageExecution(router) };
+  return { transport, ledger, execution: new LlmStageExecution(router, options) };
+}
+
+/** Ejecución sin llamadas al modelo en la validación: solo reglas deterministas. */
+function buildDeterminista(specialist: unknown) {
+  return build({ specialist }, { semanticValidation: false });
 }
 
 const feedback = { attempt: 1, findings: [], answeredQuestions: [], rejectionNotes: [] };
+const estadoConDiscovery = () => stateWith({ discovery: GOLDEN.a1[0].output });
 
 describe('runSpecialist', () => {
   it('rutea la etapa a su especialista y devuelve quién la produjo', async () => {
-    const { execution } = build(GOLDEN.a2);
+    const { execution } = buildDeterminista(GOLDEN.a2);
     const result = await execution.runSpecialist({
       stage: 'data-model',
-      state: stateWith({ discovery: GOLDEN.a1[0].output }),
+      state: estadoConDiscovery(),
       feedback,
     });
     expect(result.producedBy).toBe('A2_DATAMODEL');
   });
 
   it('usa el modelo configurado para ese agente y su prefijo estable', async () => {
-    const { transport, execution } = build(GOLDEN.a2);
+    const { transport, execution } = buildDeterminista(GOLDEN.a2);
     await execution.runSpecialist({
       stage: 'data-model',
-      state: stateWith({ discovery: GOLDEN.a1[0].output }),
+      state: estadoConDiscovery(),
       feedback,
     });
 
@@ -68,10 +104,10 @@ describe('runSpecialist', () => {
   });
 
   it('manda los datos del proyecto en el mensaje, fuera del prefijo cacheado', async () => {
-    const { transport, execution } = build(GOLDEN.a2);
+    const { transport, execution } = buildDeterminista(GOLDEN.a2);
     await execution.runSpecialist({
       stage: 'data-model',
-      state: stateWith({ discovery: GOLDEN.a1[0].output }),
+      state: estadoConDiscovery(),
       feedback,
     });
 
@@ -81,10 +117,10 @@ describe('runSpecialist', () => {
   });
 
   it('anota el costo de la llamada en el libro de la corrida', async () => {
-    const { ledger, execution } = build(GOLDEN.a2);
+    const { ledger, execution } = buildDeterminista(GOLDEN.a2);
     await execution.runSpecialist({
       stage: 'data-model',
-      state: stateWith({ discovery: GOLDEN.a1[0].output }),
+      state: estadoConDiscovery(),
       feedback,
     });
     expect(ledger.byAgent()[0]!.agentId).toBe('A2_DATAMODEL');
@@ -92,40 +128,40 @@ describe('runSpecialist', () => {
   });
 
   it('falla con un error claro si la etapa anterior no fue aprobada', async () => {
-    const { execution } = build(GOLDEN.a2);
+    const { execution } = buildDeterminista(GOLDEN.a2);
     await expect(
       execution.runSpecialist({ stage: 'data-model', state: stateWith({}), feedback }),
     ).rejects.toThrow(MissingApprovedStageError);
   });
 
   it('falla con un error claro en una etapa cuyo agente aún no existe', async () => {
-    const { execution } = build(GOLDEN.a2);
+    const { execution } = buildDeterminista(GOLDEN.a2);
     await expect(
       execution.runSpecialist({ stage: 'architecture', state: fullState(), feedback }),
     ).rejects.toThrow(UnimplementedStageError);
   });
 });
 
-describe('validate — mitad determinista de V1', () => {
+describe('validate — capas deterministas', () => {
   it('aprueba un candidato coherente', async () => {
-    const { execution } = build(GOLDEN.a2);
+    const { execution } = buildDeterminista(GOLDEN.a2);
     const verdict = await execution.validate({
       stage: 'data-model',
-      state: stateWith({ discovery: GOLDEN.a1[0].output }),
+      state: estadoConDiscovery(),
       candidate: GOLDEN.a2,
     });
     expect(verdict.passed).toBe(true);
-    expect(verdict.findings).toEqual([]);
+    expect(verdict.findings.filter((f) => f.severity === 'error')).toEqual([]);
   });
 
   it('convierte los postchecks fallidos en hallazgos', async () => {
     const roto = clone(GOLDEN.a2) as { relationships: { toEntityId: string }[] };
     roto.relationships[0]!.toEntityId = 'departamento';
 
-    const { execution } = build(GOLDEN.a2);
+    const { execution } = buildDeterminista(GOLDEN.a2);
     const verdict = await execution.validate({
       stage: 'data-model',
-      state: stateWith({ discovery: GOLDEN.a1[0].output }),
+      state: estadoConDiscovery(),
       candidate: roto,
     });
 
@@ -135,23 +171,233 @@ describe('validate — mitad determinista de V1', () => {
   });
 
   it('rechaza un candidato que ni siquiera valida contra el schema', async () => {
-    const { execution } = build(GOLDEN.a2);
+    const { execution } = buildDeterminista(GOLDEN.a2);
     const verdict = await execution.validate({
       stage: 'data-model',
-      state: stateWith({ discovery: GOLDEN.a1[0].output }),
+      state: estadoConDiscovery(),
       candidate: { entities: [] },
     });
     expect(verdict.passed).toBe(false);
-    expect(verdict.findings.length).toBeGreaterThan(0);
+    expect(verdict.findings[0]!.code).toBe('SCHEMA');
   });
 
-  it('no produce preguntas bloqueantes: eso llega en ID-20', async () => {
-    const { execution } = build(GOLDEN.a2);
+  it('aplica también las reglas entre etapas, no solo el postcheck de la etapa', async () => {
+    // El postcheck de A4 no mira si la API autoriza al rol que ve la pantalla;
+    // esa contradicción solo se ve con las dos secciones a la vista.
+    const uxRoto = clone(GOLDEN.a4);
+    uxRoto.screens[0]!.consumesEndpointIds = ['endpoint-que-no-existe'];
+
+    const { execution } = buildDeterminista(GOLDEN.a4);
+    const verdict = await execution.validate({
+      stage: 'frontend-design',
+      state: fullState(),
+      candidate: uxRoto,
+    });
+
+    expect(verdict.passed).toBe(false);
+    expect(verdict.findings.map((f) => f.code)).toContain('PANTALLA_SIN_ENDPOINT');
+  });
+
+  it('no gasta tokens cuando las reglas deterministas ya encontraron un error', async () => {
+    const roto = clone(GOLDEN.a2) as { relationships: { toEntityId: string }[] };
+    roto.relationships[0]!.toEntityId = 'departamento';
+
+    const { transport, execution } = build({ specialist: GOLDEN.a2 });
+    await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: roto,
+    });
+
+    expect(transport.requests).toEqual([]);
+  });
+});
+
+describe('validate — V1 semántico y V2', () => {
+  it('llama primero a V1 y después a V2 cuando lo determinista pasa', async () => {
+    const { transport, execution } = build({ specialist: GOLDEN.a2 });
     const verdict = await execution.validate({
       stage: 'data-model',
-      state: stateWith({ discovery: GOLDEN.a1[0].output }),
+      state: estadoConDiscovery(),
       candidate: GOLDEN.a2,
     });
+
+    expect(transport.calledPrefixes).toEqual([V1_PREFIX, V2_PREFIX]);
+    expect(verdict.passed).toBe(true);
+  });
+
+  it('rutea V1 a Haiku, que es lo que lo hace barato', async () => {
+    const { transport, execution } = build({ specialist: GOLDEN.a2 });
+    await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+    expect(transport.requests[0]!.model).toBe('claude-haiku-4-5');
+  });
+
+  it('un hallazgo semántico detiene la etapa y no se llega a V2', async () => {
+    const v1: ValidationVerdict = {
+      passed: false,
+      findings: [
+        {
+          id: 'modelo-no-soporta-recorrido-1',
+          detectedBy: 'semantic',
+          code: 'MODELO_NO_SOPORTA_RECORRIDO',
+          message: 'El recorrido exige historial de cambios y ninguna entidad lo guarda.',
+          severity: 'error',
+          refs: [{ kind: 'entity', id: 'rotacion' }],
+          suggestedFix: 'Agrega la entidad de historial.',
+        },
+      ],
+      openQuestions: [],
+    };
+
+    const { transport, execution } = build({ specialist: GOLDEN.a2, v1 });
+    const verdict = await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+
+    expect(verdict.passed).toBe(false);
+    expect(verdict.findings.map((f) => f.code)).toContain('MODELO_NO_SOPORTA_RECORRIDO');
+    expect(transport.calledPrefixes).toEqual([V1_PREFIX]);
+  });
+
+  it('un aviso semántico no detiene la etapa', async () => {
+    const v1: ValidationVerdict = {
+      passed: true,
+      findings: [
+        {
+          id: 'metrica-sin-soporte-1',
+          detectedBy: 'semantic',
+          code: 'METRICA_SIN_SOPORTE',
+          message: 'La métrica de tiempo de alta no se puede medir con lo que se guarda.',
+          severity: 'warning',
+          refs: [{ kind: 'requirement', id: 'alta-rapida' }],
+          suggestedFix: null,
+        },
+      ],
+      openQuestions: [],
+    };
+
+    const { execution } = build({ specialist: GOLDEN.a2, v1 });
+    const verdict = await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+
+    expect(verdict.passed).toBe(true);
+    expect(verdict.findings).toHaveLength(1);
+  });
+
+  it('una pregunta bloqueante de V2 detiene la etapa', async () => {
+    const v2: ValidationVerdict = {
+      passed: false,
+      findings: [],
+      openQuestions: [
+        {
+          id: 'multi-organizacion',
+          stage: 'data-model',
+          question: '¿Varias organizaciones comparten la misma base?',
+          severity: 'blocking',
+          rationale: 'Cambia la clave primaria de todas las entidades.',
+          suggestedAnswers: ['Una sola', 'Varias'],
+          fallbackAssumption: null,
+          answer: null,
+          answeredBy: null,
+          answeredAt: null,
+        },
+      ],
+    };
+
+    const { execution } = build({ specialist: GOLDEN.a2, v2 });
+    const verdict = await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+
+    expect(verdict.passed).toBe(false);
+    expect(verdict.openQuestions).toHaveLength(1);
+    expect(verdict.openQuestions[0]!.severity).toBe('blocking');
+  });
+
+  it('una pregunta diferible se anota pero deja avanzar', async () => {
+    const v2: ValidationVerdict = {
+      passed: true,
+      findings: [],
+      openQuestions: [
+        {
+          id: 'orden-por-defecto',
+          stage: 'data-model',
+          question: '¿Cómo se ordena la lista por defecto?',
+          severity: 'deferrable',
+          rationale: 'Solo afecta la presentación.',
+          suggestedAnswers: ['Por fecha', 'Por nombre'],
+          fallbackAssumption: 'Se asume orden por fecha descendente.',
+          answer: null,
+          answeredBy: null,
+          answeredAt: null,
+        },
+      ],
+    };
+
+    const { execution } = build({ specialist: GOLDEN.a2, v2 });
+    const verdict = await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+
+    expect(verdict.passed).toBe(true);
+    expect(verdict.openQuestions[0]!.fallbackAssumption).not.toBeNull();
+  });
+
+  it('no vuelve a bloquear con una pregunta que el usuario ya respondió', async () => {
+    const v2: ValidationVerdict = {
+      passed: false,
+      findings: [],
+      openQuestions: [
+        {
+          id: 'multi-organizacion',
+          stage: 'data-model',
+          question: '¿Varias organizaciones comparten la misma base?',
+          severity: 'blocking',
+          rationale: 'Cambia la clave primaria.',
+          suggestedAnswers: [],
+          fallbackAssumption: null,
+          answer: null,
+          answeredBy: null,
+          answeredAt: null,
+        },
+      ],
+    };
+
+    const state = estadoConDiscovery();
+    state.openQuestions = [{ ...v2.openQuestions[0]!, answer: 'Una sola organización' }];
+
+    const { execution } = build({ specialist: GOLDEN.a2, v2 });
+    const verdict = await execution.validate({
+      stage: 'data-model',
+      state,
+      candidate: GOLDEN.a2,
+    });
+
+    expect(verdict.passed).toBe(true);
     expect(verdict.openQuestions).toEqual([]);
+  });
+
+  it('la validación semántica se puede apagar entera', async () => {
+    const { transport, execution } = buildDeterminista(GOLDEN.a2);
+    const verdict = await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+    expect(transport.requests).toEqual([]);
+    expect(verdict.passed).toBe(true);
   });
 });

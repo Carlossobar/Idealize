@@ -35,8 +35,12 @@ export const ConsistencyFinding = z.object({
   code: NonEmptyText.describe('Código estable de la regla, p. ej. ENDPOINT_SIN_ENTIDAD'),
   message: NonEmptyText,
   severity: z.enum(['error', 'warning']),
-  /** Los dos extremos de la contradicción. */
-  refs: z.array(StateRef).min(1),
+  /**
+   * Los extremos de la contradicción. Un hallazgo entre etapas cita los dos
+   * lados; uno de esquema o de postcheck puede no tener ninguno que citar,
+   * porque el artefacto ni siquiera llegó a existir con un id válido.
+   */
+  refs: z.array(StateRef).default([]),
   suggestedFix: NonEmptyText.nullable().default(null),
 });
 
