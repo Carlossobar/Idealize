@@ -39,12 +39,14 @@ const registro = (overrides: Partial<EvalRecord> = {}): EvalRecord => ({
 describe('rúbricas', () => {
   const agentes = Object.keys(RUBRICS) as AgentId[];
 
-  it('cubre los cuatro agentes implementados', () => {
+  it('cubre los seis agentes especialistas', () => {
     expect(agentes.sort()).toEqual([
       'A1_DISCOVERY',
       'A2_DATAMODEL',
       'A3_APIDESIGNER',
       'A4_UXDESIGNER',
+      'A5_ARCHITECT',
+      'A6_DOCWRITER',
     ]);
   });
 
@@ -82,7 +84,11 @@ describe('rúbricas', () => {
   });
 
   it('falla claro si se pide la rúbrica de un agente que no tiene', () => {
-    expect(() => rubricFor('A6_DOCWRITER')).toThrow(/No hay rúbrica/);
+    expect(() => rubricFor('V1_CONSISTENCY')).toThrow(/No hay rúbrica/);
+  });
+
+  it('al documento final se le exige tanto como a la API', () => {
+    expect(DEFAULT_THRESHOLDS.A6_DOCWRITER!).toBe(DEFAULT_THRESHOLDS.A3_APIDESIGNER!);
   });
 });
 

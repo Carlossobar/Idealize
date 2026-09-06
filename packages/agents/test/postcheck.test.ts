@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { a1Discovery, a2DataModel, a3ApiDesigner, a4UxDesigner } from '../src/index.js';
+import {
+  a1Discovery,
+  a2DataModel,
+  a3ApiDesigner,
+  a4UxDesigner,
+  a5Architect,
+  a6DocWriter,
+} from '../src/index.js';
 import { GOLDEN, clone, fullState, stateWith } from './helpers.js';
 
 const feedback = { attempt: 1, findings: [], answeredQuestions: [], rejectionNotes: [] };
@@ -197,3 +204,79 @@ describe('A4 — postchecks', () => {
     expect(a4UxDesigner.postcheck(output, input).join(' ')).toContain('bloque-inventado');
   });
 });
+
+describe('A5 — postchecks', () => {
+  const input = a5Architect.buildInput(fullState(), feedback);
+  const base = () => a5Architect.contract.output.parse(clone(GOLDEN.a5));
+
+  it('detecta una versión de catálogo que no coincide con la entrada', () => {
+    const output = base();
+    output.catalogVersion = 99;
+    expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/no coincide con la versión/);
+  });
+
+  it('detecta si la arquitectura seleccionada figura en las alternativas descartadas', () => {
+    const output = base();
+    output.rejected.push({
+      id: output.selectedId,
+      reason: 'Motivo contradictorio',
+    });
+    expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/no puede figurar en la lista/);
+  });
+
+  it('detecta alternativas descartadas duplicadas', () => {
+    const output = base();
+    output.rejected = [
+      { id: 'microservicios', reason: 'Razón 1' },
+      { id: 'microservicios', reason: 'Razón 2' },
+    ];
+    expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/duplicada/);
+  });
+
+  it('detecta una justificación que no menciona ambos ejes', () => {
+    const output = base();
+    output.rationale = 'Esta arquitectura es muy buena porque es rápida y moderna.';
+    expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/ambos ejes/);
+  });
+
+  it('detecta componentes de despliegue duplicados', () => {
+    const output = base();
+    output.components = [
+      { id: 'api', name: 'API 1', responsibility: 'Resp 1', technology: 'Node' },
+      { id: 'api', name: 'API 2', responsibility: 'Resp 2', technology: 'Node' },
+    ];
+    expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/declarado más de una vez/);
+  });
+});
+
+describe('A6 — postchecks', () => {
+  const input = a6DocWriter.buildInput(fullState(), feedback);
+  const base = () => a6DocWriter.contract.output.parse(clone(GOLDEN.a6));
+
+  it('detecta si falta la estrategia de testing en especificacion-producto.md', () => {
+    const output = base();
+    const docSpec = output.documents.find((d) => d.kind === 'especificacion-producto')!;
+    docSpec.markdown = docSpec.markdown.replace(/testing|pruebas|unitarias/gi, 'verificación genérica');
+    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/estrategia de testing/);
+  });
+
+  it('detecta si no se generan exactamente dos documentos', () => {
+    const output = base();
+    output.documents = [output.documents[0]!];
+    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/exactamente 2 documentos/);
+  });
+
+  it('detecta referencias colgantes no resueltas', () => {
+    const output = base();
+    output.documents[0]!.danglingReferences = ['seccion-inexistente'];
+    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/referencias colgantes/);
+  });
+
+  it('detecta un nombre de archivo incorrecto para arquitectura', () => {
+    const output = base();
+    const docArch = output.documents.find((d) => d.kind === 'arquitectura')!;
+    docArch.fileName = 'arch.md';
+    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/debe ser "arquitectura.md"/);
+  });
+});
+

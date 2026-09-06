@@ -26,7 +26,7 @@ function finding(code: string, index: number, message: string): ConsistencyFindi
     code,
     message,
     severity: 'error',
-    refs: [],
+    refs: [{ kind: 'requirement', id: 'postcheck' }],
     suggestedFix: null,
   };
 }

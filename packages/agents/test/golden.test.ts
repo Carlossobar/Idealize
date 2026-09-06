@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { a1Discovery, a2DataModel, a3ApiDesigner, a4UxDesigner } from '../src/index.js';
+import {
+  a1Discovery,
+  a2DataModel,
+  a3ApiDesigner,
+  a4UxDesigner,
+  a5Architect,
+  a6DocWriter,
+} from '../src/index.js';
 import { GOLDEN, fullState, stateWith } from './helpers.js';
 
 /**
- * DoD de ID-13: el agente produce JSON válido contra su schema en los dos
- * casos del golden set. Para ID-14 a ID-16 (versión v0) es un caso cada uno.
+ * DoD de ID-13 a ID-18: los agentes producen JSON válido contra su schema en los
+ * casos del golden set.
  *
  * Este archivo corre sin llave de API: valida la salida de referencia del
  * golden contra el contrato y contra los postchecks. Que el modelo real
@@ -154,3 +161,89 @@ describe('A4 UxDesigner — golden set', () => {
     expect(a4UxDesigner.postcheck(output, input())).toEqual([]);
   });
 });
+
+describe('A5 Architect — golden set', () => {
+  const input = () =>
+    a5Architect.buildInput(fullState(), {
+      attempt: 1,
+      findings: [],
+      answeredQuestions: [],
+      rejectionNotes: [],
+    });
+
+  it('valida contra el schema del contrato', () => {
+    const result = a5Architect.contract.output.safeParse(GOLDEN.a5);
+    if (!result.success) {
+      throw new Error(`No valida:\n${JSON.stringify(result.error.issues, null, 2)}`);
+    }
+    expect(result.success).toBe(true);
+  });
+
+  it('pasa los postchecks', () => {
+    const output = a5Architect.contract.output.parse(GOLDEN.a5);
+    expect(a5Architect.postcheck(output, input())).toEqual([]);
+  });
+
+  it('explica el match en ambos ejes (topología y despliegue)', () => {
+    const output = a5Architect.contract.output.parse(GOLDEN.a5);
+    const lower = output.rationale.toLowerCase();
+    expect(lower).toMatch(/topolog|desacoplad|monolit|distribuid/);
+    expect(lower).toMatch(/despliegue|servidor|proveedor|contenedor|docker/);
+  });
+
+  it('justifica el descarte de alternativas con motivos no vacíos', () => {
+    const output = a5Architect.contract.output.parse(GOLDEN.a5);
+    expect(output.rejected.length).toBeGreaterThan(0);
+    for (const r of output.rejected) {
+      expect(r.reason.length).toBeGreaterThan(10);
+      expect(r.id).not.toBe(output.selectedId);
+    }
+  });
+});
+
+describe('A6 DocWriter — golden set', () => {
+  const input = () =>
+    a6DocWriter.buildInput(fullState(), {
+      attempt: 1,
+      findings: [],
+      answeredQuestions: [],
+      rejectionNotes: [],
+    });
+
+  it('valida contra el schema del contrato', () => {
+    const result = a6DocWriter.contract.output.safeParse(GOLDEN.a6);
+    if (!result.success) {
+      throw new Error(`No valida:\n${JSON.stringify(result.error.issues, null, 2)}`);
+    }
+    expect(result.success).toBe(true);
+  });
+
+  it('pasa los postchecks', () => {
+    const output = a6DocWriter.contract.output.parse(GOLDEN.a6);
+    expect(a6DocWriter.postcheck(output, input())).toEqual([]);
+  });
+
+  it('genera exactamente los dos documentos finales autocontenidos', () => {
+    const output = a6DocWriter.contract.output.parse(GOLDEN.a6);
+    expect(output.documents).toHaveLength(2);
+    const kinds = output.documents.map((d) => d.kind).sort();
+    expect(kinds).toEqual(['arquitectura', 'especificacion-producto']);
+  });
+
+  it('especificacion-producto.md incluye un párrafo/sección de estrategia de testing', () => {
+    const output = a6DocWriter.contract.output.parse(GOLDEN.a6);
+    const docSpec = output.documents.find((d) => d.kind === 'especificacion-producto')!;
+    const lower = docSpec.markdown.toLowerCase();
+    expect(lower).toContain('testing');
+    expect(lower).toContain('unitarias');
+  });
+
+  it('ambos documentos no contienen referencias colgantes', () => {
+    const output = a6DocWriter.contract.output.parse(GOLDEN.a6);
+    for (const doc of output.documents) {
+      expect(doc.danglingReferences).toEqual([]);
+      expect(doc.markdown.length).toBeGreaterThanOrEqual(500);
+    }
+  });
+});
+

@@ -237,6 +237,114 @@ export const RUBRICS: Partial<Record<AgentId, readonly Criterion[]>> = {
       },
     },
   ],
+
+  A5_ARCHITECT: [
+    {
+      id: 'decision-justificada',
+      name: 'Decisión justificada',
+      weight: 0.3,
+      description:
+        'Elige una arquitectura del catálogo y explica por qué esa y no las otras, con los criterios a la vista.',
+      anchors: {
+        low: 'Elige y describe la elegida, sin decir qué descartó ni por qué.',
+        high: 'Contrasta contra las alternativas con los criterios del catálogo y nombra lo que se pierde al elegirla.',
+      },
+    },
+    {
+      id: 'proporcional-al-mvp',
+      name: 'Proporcional al MVP',
+      weight: 0.25,
+      description: 'La arquitectura corresponde al tamaño real del alcance aprobado.',
+      anchors: {
+        low: 'Microservicios y colas para un MVP de dos semanas con cinco entidades.',
+        high: 'Lo más simple que sostiene el alcance, con el camino de crecimiento anotado.',
+      },
+    },
+    {
+      id: 'riesgos-y-antipatrones',
+      name: 'Riesgos y antipatrones',
+      weight: 0.2,
+      description: 'Nombra lo que puede salir mal con esta elección para este equipo.',
+      anchors: {
+        low: 'Riesgos genéricos que valdrían para cualquier proyecto.',
+        high: 'Riesgos atados a este alcance y a esta arquitectura, con su mitigación.',
+      },
+    },
+    {
+      id: 'operabilidad',
+      name: 'Operabilidad',
+      weight: 0.15,
+      description: 'Dice cómo se despliega, se observa y se recupera.',
+      anchors: {
+        low: 'Nada sobre despliegue ni sobre qué mirar cuando falle.',
+        high: 'Despliegue, observabilidad y recuperación resueltos con el detalle que el MVP necesita.',
+      },
+    },
+    {
+      id: 'coherencia-con-el-producto',
+      name: 'Coherencia con el producto',
+      weight: 0.1,
+      description: 'La decisión se apoya en el modelo, la API y las pantallas aprobadas.',
+      anchors: {
+        low: 'Podría ser la arquitectura de cualquier otro producto.',
+        high: 'Cita las cargas y restricciones concretas que salen de las etapas anteriores.',
+      },
+    },
+  ],
+
+  A6_DOCWRITER: [
+    {
+      id: 'autocontenido',
+      name: 'Autocontenido',
+      weight: 0.35,
+      description:
+        'Otra IA sin ningún contexto previo puede implementar el producto leyendo solo estos documentos.',
+      anchors: {
+        low: 'Referencias a "lo definido antes" o a etapas que el documento no incluye.',
+        high: 'Todo lo necesario está en el documento: entidades, endpoints, pantallas, reglas y decisiones.',
+      },
+    },
+    {
+      id: 'fidelidad-al-estado',
+      name: 'Fidelidad al estado aprobado',
+      weight: 0.25,
+      description: 'No agrega, quita ni cambia nada de lo que las etapas aprobaron.',
+      anchors: {
+        low: 'Aparecen entidades, endpoints o decisiones que ninguna etapa aprobó.',
+        high: 'Todo lo que dice el documento se puede rastrear a una sección aprobada.',
+      },
+    },
+    {
+      id: 'accionable',
+      name: 'Accionable',
+      weight: 0.2,
+      description: 'Lo que pide se puede implementar y verificar sin interpretar.',
+      anchors: {
+        low: 'Descripciones que hay que traducir a decisiones antes de poder programar.',
+        high: 'Tipos, rutas, códigos de estado y reglas de autorización listos para escribir.',
+      },
+    },
+    {
+      id: 'estructura',
+      name: 'Estructura',
+      weight: 0.1,
+      description: 'Se navega: secciones claras y ordenadas por cómo se va a implementar.',
+      anchors: {
+        low: 'Un muro de texto sin jerarquía.',
+        high: 'Secciones que siguen el orden en que alguien construiría el producto.',
+      },
+    },
+    {
+      id: 'sin-relleno',
+      name: 'Sin relleno',
+      weight: 0.1,
+      description: 'Nada de prosa que no aporte una decisión o un dato.',
+      anchors: {
+        low: 'Introducciones, justificaciones y resúmenes que repiten lo mismo.',
+        high: 'Cada párrafo agrega algo que la IA que implemente necesita.',
+      },
+    },
+  ],
 };
 
 /** Rúbrica de un agente, o error si no tiene una definida. */
@@ -256,4 +364,8 @@ export const DEFAULT_THRESHOLDS: Partial<Record<AgentId, number>> = {
   // del curso: se le exige más que a los demás.
   A3_APIDESIGNER: 3.8,
   A4_UXDESIGNER: 3.3,
+  A5_ARCHITECT: 3.5,
+  // A6 produce el entregable final: es literalmente lo que lee la IA que
+  // implementa, así que se le exige tanto como a A3.
+  A6_DOCWRITER: 3.8,
 };

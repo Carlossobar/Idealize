@@ -19,12 +19,14 @@ import {
   a2DataModel,
   a3ApiDesigner,
   a4UxDesigner,
+  a5Architect,
+  a6DocWriter,
 } from '../src/index.js';
 import { GOLDEN, RUN_ID, USER_ID, stateWith } from './helpers.js';
 
 /**
  * Prueba que las tres piezas encajan: el grafo (ID-12) llama al puerto, la
- * implementación (ID-13 a ID-16) rutea al especialista correcto y el router
+ * implementación (ID-13 a ID-18) rutea al especialista correcto y el router
  * (ID-11) contabiliza el costo, todo sin tocar la API.
  *
  * El transporte elige la respuesta por el prefijo estable, que es lo único que
@@ -40,6 +42,8 @@ class TransportePorAgente implements LlmTransport {
       [a2DataModel.stablePrefix, GOLDEN.a2],
       [a3ApiDesigner.stablePrefix, GOLDEN.a3],
       [a4UxDesigner.stablePrefix, GOLDEN.a4],
+      [a5Architect.stablePrefix, GOLDEN.a5],
+      [a6DocWriter.stablePrefix, GOLDEN.a6],
       [V1_PREFIX, veredictos.v1 ?? APRUEBA],
       [V2_PREFIX, veredictos.v2 ?? APRUEBA],
     ]);
@@ -117,36 +121,38 @@ async function correrHasta(ctx: Contexto, hastaGate: number): Promise<string[]> 
 }
 
 /**
- * Aprueba las seis etapas que cubren A1 a A4. La sexta aprobación empuja la
- * corrida a `architecture`, cuyo agente llega en ID-17, así que esa última
- * llamada falla a propósito: es el límite real de lo implementado hoy.
+ * Aprueba las ocho etapas completas del grafo (A1 a A6).
  */
-async function aprobarLasSeisEtapas(ctx: Contexto): Promise<unknown> {
-  await correrHasta(ctx, 6);
+async function aprobarTodasLasEtapas(ctx: Contexto): Promise<unknown> {
+  await correrHasta(ctx, 8);
   return ctx.graph.invoke(new Command({ resume: approve }), ctx.config);
 }
 
 describe('grafo + agentes', () => {
-  it('recorre las seis etapas que cubren A1 a A4 y se detiene en cada gate', async () => {
-    expect(await correrHasta(setup(), 6)).toEqual([
+  it('recorre las ocho etapas completas (A1 a A6) y se detiene en cada gate', async () => {
+    expect(await correrHasta(setup(), 8)).toEqual([
       'problem-definition',
       'target-users',
       'mvp-scope',
       'data-model',
       'api-design',
       'frontend-design',
+      'architecture',
+      'final-review',
     ]);
   });
 
   it('escribe cada sección con la procedencia del agente que la produjo', async () => {
     const ctx = setup();
-    await expect(aprobarLasSeisEtapas(ctx)).rejects.toThrow();
+    await aprobarTodasLasEtapas(ctx);
 
     const snapshot = await ctx.graph.getState(ctx.config);
     expect(snapshot.values.discovery.provenance.producedBy).toBe('A1_DISCOVERY');
     expect(snapshot.values.dataModel.provenance.producedBy).toBe('A2_DATAMODEL');
     expect(snapshot.values.apiSpec.provenance.producedBy).toBe('A3_APIDESIGNER');
     expect(snapshot.values.uxSpec.provenance.producedBy).toBe('A4_UXDESIGNER');
+    expect(snapshot.values.architecture.provenance.producedBy).toBe('A5_ARCHITECT');
+    expect(snapshot.values.documents.provenance.producedBy).toBe('A6_DOCWRITER');
   });
 
   it('llama a A1 una sola vez para sus tres etapas', async () => {
@@ -155,9 +161,9 @@ describe('grafo + agentes', () => {
     expect(ctx.ledger.byAgent().find((fila) => fila.agentId === 'A1_DISCOVERY')?.calls).toBe(1);
   });
 
-  it('emite el desglose de costo por agente al terminar', async () => {
+  it('emite el desglose de costo por agente al terminar cubriendo A1 a A6', async () => {
     const ctx = setup();
-    await expect(aprobarLasSeisEtapas(ctx)).rejects.toThrow();
+    await aprobarTodasLasEtapas(ctx);
 
     const agentes = ctx.ledger
       .byAgent()
@@ -168,6 +174,8 @@ describe('grafo + agentes', () => {
       'A2_DATAMODEL',
       'A3_APIDESIGNER',
       'A4_UXDESIGNER',
+      'A5_ARCHITECT',
+      'A6_DOCWRITER',
       // Los validadores gastan como cualquier otro agente y se contabilizan igual.
       'V1_CONSISTENCY',
       'V2_BLOCKING',
@@ -175,19 +183,24 @@ describe('grafo + agentes', () => {
     expect(ctx.ledger.formatBreakdown()).toContain('Costo total');
   });
 
-  it('usa el modelo declarado por cada contrato', async () => {
+  it('usa los modelos declarados por cada contrato (Sonnet para A1-A4, Opus para A5-A6)', async () => {
     const ctx = setup();
-    await correrHasta(ctx, 4);
-    // Los especialistas y V2 corren en Sonnet; V1 en Haiku, que es lo que lo
+    await correrHasta(ctx, 8);
+    // A1-A4 y V2 en Sonnet, A5-A6 en Opus, y V1 en Haiku, que es lo que lo
     // vuelve barato de ejecutar en cada etapa.
     expect(new Set(ctx.transport.modelosUsados)).toEqual(
-      new Set(['claude-sonnet-5', 'claude-haiku-4-5']),
+      new Set(['claude-sonnet-5', 'claude-opus-5', 'claude-haiku-4-5']),
     );
   });
 
-  it('se detiene con un error claro al llegar a arquitectura', async () => {
+  it('finaliza el flujo generando los documentos Markdown tras el último gate', async () => {
     const ctx = setup();
-    await expect(aprobarLasSeisEtapas(ctx)).rejects.toThrow(/A5 Architect \(ID-17\)/);
+    const finalValues = (await aprobarTodasLasEtapas(ctx)) as {
+      documents: { value: { documents: { kind: string }[] } };
+    };
+    expect(finalValues.documents.value.documents).toHaveLength(2);
+    const kinds = finalValues.documents.value.documents.map((d) => d.kind).sort();
+    expect(kinds).toEqual(['arquitectura', 'especificacion-producto']);
   });
 });
 

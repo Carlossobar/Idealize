@@ -1,0 +1,48 @@
+{
+  "selectedId": "cliente-servidor-desacoplado",
+  "catalogVersion": 1,
+  "rationale": "El proyecto de rotación de soporte requiere una interfaz de usuario interactiva (calendario de turnos para líderes y agentes) conectada a un backend con validación estricta de reglas de negocio. En cuanto a la topología de la aplicación, el match es desacoplada (SPA web + API REST) porque separa claramente la vista del calendario de la lógica de negocio y autorización. En cuanto al modelo de despliegue, el match es servidor-gestionado debido a la escala esperada moderada, sensibilidad a costo y mínima sobrecarga operacional.",
+  "projectScores": {
+    "escala-esperada": 2,
+    "complejidad-de-dominio": 2,
+    "cargas-asincronas": 2,
+    "madurez-operacional": 4,
+    "sensibilidad-a-costo": 4,
+    "portabilidad": 4
+  },
+  "rejected": [
+    {
+      "id": "microservicios",
+      "reason": "Antipatrón: dominio con pocas entidades y equipo reducido no justifica la sobrecarga operacional y de red de microservicios."
+    },
+    {
+      "id": "monolito-tradicional",
+      "reason": "Dificulta la evolución desacoplada de la interfaz interactiva tipo SPA frente al backend de API."
+    },
+    {
+      "id": "serverless-baas",
+      "reason": "No requiere escalado a cero y presenta riesgo de latencias de arranque en frío en consultas frecuentes de calendario."
+    }
+  ],
+  "components": [
+    {
+      "id": "web-spa",
+      "name": "Frontend Web SPA",
+      "responsibility": "Interfaz interactiva de calendario de turnos y gestión de rotaciones",
+      "technology": "React + TypeScript"
+    },
+    {
+      "id": "api-backend",
+      "name": "API Backend REST",
+      "responsibility": "Reglas de negocio, validación de solapamiento de turnos y autorización",
+      "technology": "Node.js + Express"
+    },
+    {
+      "id": "base-datos",
+      "name": "Base de Datos Relacional",
+      "responsibility": "Persistencia de agentes, turnos y rotaciones con integridad referencial",
+      "technology": "PostgreSQL 15"
+    }
+  ],
+  "confidence": 0.9
+}

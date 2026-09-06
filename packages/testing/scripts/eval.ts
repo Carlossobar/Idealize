@@ -46,6 +46,18 @@ const EVALUACIONES: { agentId: AgentId; carpeta: string; caseId: string; context
     caseId: 'rotacion-soporte',
     contexto: ['a1', 'a2', 'a3'],
   },
+  {
+    agentId: 'A5_ARCHITECT',
+    carpeta: 'a5',
+    caseId: 'rotacion-soporte',
+    contexto: ['a1', 'a2', 'a3', 'a4'],
+  },
+  {
+    agentId: 'A6_DOCWRITER',
+    carpeta: 'a6',
+    caseId: 'rotacion-soporte',
+    contexto: ['a1', 'a2', 'a3', 'a4', 'a5'],
+  },
 ];
 
 const leerJson = async (ruta: string): Promise<unknown> =>

@@ -30,6 +30,8 @@ import a1Taller from '../test/golden/a1/taller-repuestos.output.json' with { typ
 import a2Rotacion from '../test/golden/a2/rotacion-soporte.output.json' with { type: 'json' };
 import a3Rotacion from '../test/golden/a3/rotacion-soporte.output.json' with { type: 'json' };
 import a4Rotacion from '../test/golden/a4/rotacion-soporte.output.json' with { type: 'json' };
+import a5Rotacion from '../test/golden/a5/rotacion-soporte.output.json' with { type: 'json' };
+import a6Rotacion from '../test/golden/a6/rotacion-soporte.output.json' with { type: 'json' };
 
 const GOLDEN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'test', 'golden');
 
@@ -45,6 +47,8 @@ const SNAPSHOTS: GoldenSnapshots = {
   A2_DATAMODEL: { 'rotacion-soporte': a2Rotacion },
   A3_APIDESIGNER: { 'rotacion-soporte': a3Rotacion },
   A4_UXDESIGNER: { 'rotacion-soporte': a4Rotacion },
+  A5_ARCHITECT: { 'rotacion-soporte': a5Rotacion },
+  A6_DOCWRITER: { 'rotacion-soporte': a6Rotacion },
 };
 
 const CARPETA_POR_AGENTE: Record<string, string> = {
@@ -52,6 +56,8 @@ const CARPETA_POR_AGENTE: Record<string, string> = {
   A2_DATAMODEL: 'a2',
   A3_APIDESIGNER: 'a3',
   A4_UXDESIGNER: 'a4',
+  A5_ARCHITECT: 'a5',
+  A6_DOCWRITER: 'a6',
 };
 
 function describir(resultado: StageResult): string {
@@ -92,7 +98,7 @@ async function main(): Promise<void> {
   const ledger = new CostLedger(randomUUID(), config.tokenBudgetPerRun);
 
   console.log(
-    `Golden set: ${CASES.length} casos × 4 etapas por lotes${actualizar ? ' (grabando snapshots)' : ''}.\n`,
+    `Golden set: ${CASES.length} casos × 6 etapas por lotes${actualizar ? ' (grabando snapshots)' : ''}.\n`,
   );
 
   const report = await runGoldenSet({

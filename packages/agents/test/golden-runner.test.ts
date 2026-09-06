@@ -12,6 +12,8 @@ import {
   a2DataModel,
   a3ApiDesigner,
   a4UxDesigner,
+  a5Architect,
+  a6DocWriter,
   diffStructural,
   esRegresion,
   formatDifferences,
@@ -70,13 +72,22 @@ class LoteFalso implements BatchTransport {
 const CASO_ROTACION = GOLDEN.a1[0].input as GoldenCase;
 
 function salidasDelGolden(
-  overrides: { a1?: unknown; a2?: unknown; a3?: unknown; a4?: unknown } = {},
+  overrides: {
+    a1?: unknown;
+    a2?: unknown;
+    a3?: unknown;
+    a4?: unknown;
+    a5?: unknown;
+    a6?: unknown;
+  } = {},
 ): Map<string, (caseId: string) => unknown> {
   return new Map([
     [a1Discovery.stablePrefix, () => overrides.a1 ?? GOLDEN.a1[0].output],
     [a2DataModel.stablePrefix, () => overrides.a2 ?? GOLDEN.a2],
     [a3ApiDesigner.stablePrefix, () => overrides.a3 ?? GOLDEN.a3],
     [a4UxDesigner.stablePrefix, () => overrides.a4 ?? GOLDEN.a4],
+    [a5Architect.stablePrefix, () => overrides.a5 ?? GOLDEN.a5],
+    [a6DocWriter.stablePrefix, () => overrides.a6 ?? GOLDEN.a6],
   ]);
 }
 
@@ -85,6 +96,8 @@ const SNAPSHOTS: GoldenSnapshots = {
   A2_DATAMODEL: { 'rotacion-soporte': GOLDEN.a2 },
   A3_APIDESIGNER: { 'rotacion-soporte': GOLDEN.a3 },
   A4_UXDESIGNER: { 'rotacion-soporte': GOLDEN.a4 },
+  A5_ARCHITECT: { 'rotacion-soporte': GOLDEN.a5 },
+  A6_DOCWRITER: { 'rotacion-soporte': GOLDEN.a6 },
 };
 
 function correr(
@@ -108,7 +121,7 @@ function correr(
 }
 
 describe('runner del golden set', () => {
-  it('recorre las cuatro etapas y no reporta regresiones contra su propio snapshot', async () => {
+  it('recorre el pipeline completo y no reporta regresiones contra su propio snapshot', async () => {
     const { report } = correr(salidasDelGolden());
     const resultado = await report;
 
@@ -117,6 +130,8 @@ describe('runner del golden set', () => {
       'A2_DATAMODEL',
       'A3_APIDESIGNER',
       'A4_UXDESIGNER',
+      'A5_ARCHITECT',
+      'A6_DOCWRITER',
     ]);
     expect(resultado.regressions).toEqual([]);
   });
@@ -126,7 +141,7 @@ describe('runner del golden set', () => {
     const { transport, report } = correr(salidasDelGolden(), { cases: dosCasos });
     await report;
 
-    expect(transport.lotes).toHaveLength(4);
+    expect(transport.lotes).toHaveLength(6);
     for (const lote of transport.lotes) {
       expect(lote.map((item) => item.customId)).toEqual([
         'rotacion-soporte',
