@@ -1,5 +1,6 @@
 import { createPool } from '@idealize/db';
 import { createApp } from './app.js';
+import { entraIdConfig } from './auth/oidc.js';
 
 /**
  * Arranque del proceso. Todo lo que se prueba vive en `createApp`; acá solo
@@ -12,8 +13,27 @@ if (sessionSecret === undefined || sessionSecret.length < 32) {
   throw new Error('Falta SESSION_SECRET (mínimo 32 caracteres).');
 }
 
+/**
+ * El SSO es opcional en el arranque: si el tenant todavía no permite registrar
+ * la aplicación (riesgo declarado de ID-25), la plataforma sigue funcionando
+ * con login local y solo las rutas del proveedor responden 503.
+ */
+const tenantId = process.env['ENTRA_TENANT_ID'];
+const clientId = process.env['ENTRA_CLIENT_ID'];
+const clientSecret = process.env['ENTRA_CLIENT_SECRET'];
+const redirectUri = process.env['ENTRA_REDIRECT_URI'];
+
+const oidc =
+  tenantId && clientId && clientSecret && redirectUri
+    ? entraIdConfig({ tenantId, clientId, clientSecret, redirectUri })
+    : undefined;
+
+if (oidc === undefined) {
+  console.warn('SSO deshabilitado: faltan las variables ENTRA_*. El login local sigue activo.');
+}
+
 const pool = createPool();
-const app = createApp({ pool, sessionSecret });
+const app = createApp({ pool, sessionSecret, ...(oidc ? { oidc } : {}) });
 const port = Number(process.env['PORT'] ?? 3000);
 
 const server = app.listen(port, () => {

@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { OptimisticLockError, DuplicateError, NotFoundError } from '@idealize/db';
 import { InvalidSessionError } from './auth/session.js';
+import { OidcError } from './auth/oidc.js';
 
 /** Error con estado HTTP explícito. */
 export class HttpError extends Error {
@@ -51,6 +52,17 @@ export function errorHandler(
 
   if (error instanceof InvalidSessionError) {
     res.status(401).json({ error: 'SESION_INVALIDA', message: 'Tu sesión no es válida.' });
+    return;
+  }
+
+  if (error instanceof OidcError) {
+    // El detalle se registra pero no se devuelve: decirle a quien lo intenta
+    // qué parte de la validación falló le enseña cómo acercarse.
+    console.warn('Inicio de sesión federado rechazado:', error.reason);
+    res.status(401).json({
+      error: 'SSO_RECHAZADO',
+      message: 'No se pudo completar el inicio de sesión con el proveedor.',
+    });
     return;
   }
 

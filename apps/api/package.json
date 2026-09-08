@@ -15,6 +15,7 @@
     "@idealize/db": "workspace:*",
     "@idealize/schemas": "workspace:*",
     "express": "^5.2.1",
+    "jose": "^6.2.12",
     "zod": "^4.4.3"
   },
   "devDependencies": {
