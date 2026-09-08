@@ -1,0 +1,96 @@
+import { z } from 'zod';
+import { NonEmptyText, Timestamp, UserId } from './common.js';
+import { StageId } from './stages.js';
+
+/**
+ * Roles dentro de un proyecto, del que más puede al que menos.
+ *
+ * No hay rol "público": un proyecto es privado por defecto y el acceso existe
+ * solo si hay membresía. Quien no aparece en la tabla no ve nada, tenga el id
+ * que tenga.
+ */
+export const ProjectRole = z.enum(['owner', 'editor', 'viewer']);
+
+/** Orden de capacidad. Un rol puede todo lo que puede cualquiera por debajo. */
+export const ROLE_RANK: Record<ProjectRole, number> = {
+  viewer: 0,
+  editor: 1,
+  owner: 2,
+};
+
+export type ProjectRole = z.infer<typeof ProjectRole>;
+
+/** `role` alcanza para lo que exige `required`. */
+export function roleSatisfies(role: ProjectRole, required: ProjectRole): boolean {
+  return ROLE_RANK[role] >= ROLE_RANK[required];
+}
+
+/** Usuario de la plataforma tal como se expone: sin credenciales, nunca. */
+export const PlatformUser = z.object({
+  id: UserId,
+  email: z.email(),
+  displayName: NonEmptyText,
+  /** Proveedor de identidad externo, o `null` si la cuenta es local. */
+  externalProvider: NonEmptyText.nullable().default(null),
+  createdAt: Timestamp,
+  version: z.number().int().min(1),
+});
+
+export const ProjectSummary = z.object({
+  id: z.uuid(),
+  title: NonEmptyText,
+  rawIdea: NonEmptyText,
+  ownerId: UserId,
+  currentStage: StageId,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  version: z.number().int().min(1),
+});
+
+export const Membership = z.object({
+  projectId: z.uuid(),
+  userId: UserId,
+  role: ProjectRole,
+  invitedBy: UserId.nullable().default(null),
+  createdAt: Timestamp,
+});
+
+/** Decisión humana sobre una etapa, tal como queda registrada. */
+export const StageDecision = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  runId: z.uuid(),
+  stage: StageId,
+  decision: z.enum(['approved', 'rejected']),
+  decidedBy: UserId,
+  decidedAt: Timestamp,
+  comment: NonEmptyText.nullable().default(null),
+  rejectionNotes: z.array(NonEmptyText).default([]),
+});
+
+export const AuditEntityType = z.enum([
+  'user',
+  'project',
+  'membership',
+  'stage_approval',
+  'run',
+]);
+
+export const AuditEntry = z.object({
+  id: z.string(),
+  at: Timestamp,
+  /** `null` solo para acciones del propio sistema. */
+  actorId: UserId.nullable().default(null),
+  action: NonEmptyText,
+  entityType: AuditEntityType,
+  entityId: z.string().nullable().default(null),
+  projectId: z.uuid().nullable().default(null),
+  detail: z.record(z.string(), z.unknown()).default({}),
+});
+
+export type PlatformUser = z.infer<typeof PlatformUser>;
+export type ProjectSummary = z.infer<typeof ProjectSummary>;
+export type Membership = z.infer<typeof Membership>;
+export type StageDecision = z.infer<typeof StageDecision>;
+export type AuditEntry = z.infer<typeof AuditEntry>;
+export type AuditEntityType = z.infer<typeof AuditEntityType>;

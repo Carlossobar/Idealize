@@ -63,6 +63,22 @@ importers:
         specifier: ^4.4.3
         version: 4.4.3
 
+  packages/db:
+    dependencies:
+      '@idealize/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      pg:
+        specifier: ^8.23.0
+        version: 8.23.0
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+
   packages/graph:
     dependencies:
       '@idealize/llm':
