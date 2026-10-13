@@ -104,6 +104,8 @@ async function main(): Promise<void> {
   const report = await runGoldenSet({
     cases: CASES,
     snapshots: SNAPSHOTS,
+    // Siempre contra la API de Anthropic, aunque LLM_PROVIDER=foundry:
+    // Foundry no tiene Batch API (docs/adr/0002).
     transport: new AnthropicBatchTransport(),
     config,
     ledger,

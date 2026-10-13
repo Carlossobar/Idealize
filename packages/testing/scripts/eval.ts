@@ -14,7 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { AnthropicTransport, CostLedger, LlmRouter, loadRouterConfig } from '@idealize/llm';
+import { CostLedger, LlmRouter, createTransport, loadRouterConfig } from '@idealize/llm';
 import type { AgentId } from '@idealize/schemas';
 import {
   appendHistory,
@@ -78,7 +78,7 @@ async function main(): Promise<void> {
 
   const config = loadRouterConfig();
   const ledger = new CostLedger(randomUUID(), config.tokenBudgetPerRun);
-  const router = new LlmRouter(new AnthropicTransport(), config, ledger);
+  const router = new LlmRouter(createTransport(), config, ledger);
 
   console.log(`T4 sobre ${EVALUACIONES.length} salidas del golden set (commit ${commit}).\n`);
 

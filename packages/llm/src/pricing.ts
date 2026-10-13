@@ -2,7 +2,9 @@ import type { ModelId, TokenUsage } from '@idealize/schemas';
 
 /**
  * Precios de la API de Anthropic en USD por millón de tokens.
- * Fuente: tarifas de primera parte de la API de Claude.
+ * Fuente: tarifas de primera parte de la API de Claude. Claude en Microsoft
+ * Foundry se factura a estas mismas tarifas (vía Microsoft Marketplace), así
+ * que la tabla sirve para los dos proveedores.
  *
  * Escribir en caché cuesta ~1.25x el input y leerla ~0.1x; esos multiplicadores
  * son los que hacen que el prompt caching valga la pena para el prefijo estable.

@@ -13,7 +13,7 @@ import { access, readFile, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { AnthropicTransport, CostLedger, LlmRouter, loadRouterConfig } from '@idealize/llm';
+import { CostLedger, LlmRouter, createTransport, loadRouterConfig } from '@idealize/llm';
 import { ApiSpec, DiscoveryOutput } from '@idealize/schemas';
 import {
   authorizationGaps,
@@ -116,7 +116,7 @@ async function main(): Promise<void> {
 
   const config = loadRouterConfig();
   const ledger = new CostLedger(randomUUID(), config.tokenBudgetPerRun);
-  const router = new LlmRouter(new AnthropicTransport(), config, ledger);
+  const router = new LlmRouter(createTransport(), config, ledger);
 
   const propuesta = await generateApiTests(router, {
     apiSpec,
