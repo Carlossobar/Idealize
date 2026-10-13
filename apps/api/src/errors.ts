@@ -32,6 +32,13 @@ export const notFound = (mensaje = 'No existe, o no tienes acceso.'): HttpError 
 export const badRequest = (mensaje: string): HttpError =>
   new HttpError(400, mensaje, 'ENTRADA_INVALIDA');
 
+/** El recurso existe, pero no está en el estado que la acción necesita. */
+export const conflict = (mensaje: string, code: string): HttpError =>
+  new HttpError(409, mensaje, code);
+
+export const unavailable = (mensaje: string, code: string): HttpError =>
+  new HttpError(503, mensaje, code);
+
 /**
  * Traduce los errores del dominio a respuestas HTTP.
  *

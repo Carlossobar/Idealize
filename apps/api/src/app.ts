@@ -4,6 +4,8 @@ import { errorHandler, notFound } from './errors.js';
 import { authenticate } from './middleware/authenticate.js';
 import { authRoutes, type AuthDeps } from './routes/auth.js';
 import { projectRoutes } from './routes/projects.js';
+import { runRoutes } from './routes/runs.js';
+import type { RunDeps } from './runs/ports.js';
 
 export interface AppDeps {
   pool: Pool;
@@ -15,6 +17,11 @@ export interface AppDeps {
   fetchImpl?: AuthDeps['fetchImpl'];
   keyStore?: AuthDeps['keyStore'];
   secureCookies?: boolean;
+  /**
+   * Cola y lector del checkpointer para ejecutar etapas. Sin ellos, las rutas
+   * de corridas responden 503 pero la autorización se sigue verificando.
+   */
+  runs?: RunDeps;
 }
 
 /**
@@ -48,7 +55,12 @@ export function createApp(deps: AppDeps): Express {
 
   // De acá para abajo, todo pide sesión. Es una decisión de orden: una ruta
   // nueva queda protegida por omisión, y abrirla requiere un acto deliberado.
-  app.use('/proyectos', authenticate(deps.sessionSecret), projectRoutes(deps.pool));
+  app.use(
+    '/proyectos',
+    authenticate(deps.sessionSecret),
+    projectRoutes(deps.pool),
+    runRoutes(deps.pool, deps.runs),
+  );
 
   app.use((_req, _res, next) => {
     next(notFound('Esa ruta no existe.'));

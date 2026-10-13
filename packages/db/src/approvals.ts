@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { StageDecision, StageId } from '@idealize/schemas';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { recordAudit } from './audit.js';
 import { inTransaction } from './pool.js';
 
@@ -52,36 +52,45 @@ export async function recordStageDecision(
   pool: Pool,
   input: RecordDecisionInput,
 ): Promise<StageDecision> {
+  return inTransaction(pool, (cliente) => insertStageDecision(cliente, input));
+}
+
+/**
+ * Lo mismo que `recordStageDecision`, dentro de una transacción ya abierta.
+ * Existe para que reanudar una corrida (runs.ts) registre la decisión y cambie
+ * el estado de la corrida de forma atómica.
+ */
+export async function insertStageDecision(
+  cliente: PoolClient,
+  input: RecordDecisionInput,
+): Promise<StageDecision> {
   const id = randomUUID();
+  const { rows } = await cliente.query<ApprovalRow>(
+    `INSERT INTO stage_approvals
+       (id, project_id, run_id, stage, decision, decided_by, comment, rejection_notes)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${CAMPOS}`,
+    [
+      id,
+      input.projectId,
+      input.runId,
+      input.stage,
+      input.decision,
+      input.decidedBy,
+      input.comment ?? null,
+      input.rejectionNotes ?? [],
+    ],
+  );
 
-  return inTransaction(pool, async (cliente) => {
-    const { rows } = await cliente.query<ApprovalRow>(
-      `INSERT INTO stage_approvals
-         (id, project_id, run_id, stage, decision, decided_by, comment, rejection_notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${CAMPOS}`,
-      [
-        id,
-        input.projectId,
-        input.runId,
-        input.stage,
-        input.decision,
-        input.decidedBy,
-        input.comment ?? null,
-        input.rejectionNotes ?? [],
-      ],
-    );
-
-    await recordAudit(cliente, {
-      actorId: input.decidedBy,
-      action: `stage.${input.decision}`,
-      entityType: 'stage_approval',
-      entityId: id,
-      projectId: input.projectId,
-      detail: { stage: input.stage, runId: input.runId },
-    });
-
-    return aDecision(rows[0]!);
+  await recordAudit(cliente, {
+    actorId: input.decidedBy,
+    action: `stage.${input.decision}`,
+    entityType: 'stage_approval',
+    entityId: id,
+    projectId: input.projectId,
+    detail: { stage: input.stage, runId: input.runId },
   });
+
+  return aDecision(rows[0]!);
 }
 
 export async function listDecisions(pool: Pool, projectId: string): Promise<StageDecision[]> {

@@ -15,6 +15,7 @@ import {
 } from '@idealize/db';
 import { ProjectRole, StageId } from '@idealize/schemas';
 import { badRequest, notFound } from '../errors.js';
+import { parseBody as parse } from '../body.js';
 import { pathParam } from '../params.js';
 import { currentUser } from '../middleware/authenticate.js';
 import { currentMembership, requireRole } from '../middleware/authorize.js';
@@ -42,19 +43,6 @@ const InvitarMiembro = z.object({
 });
 
 const CambiarRol = z.object({ role: ProjectRole.exclude(['owner']) });
-
-/** Cuerpo validado, o 400 con el motivo. */
-function parse<T extends z.ZodType>(schema: T, cuerpo: unknown): z.infer<T> {
-  const resultado = schema.safeParse(cuerpo);
-  if (!resultado.success) {
-    throw badRequest(
-      resultado.error.issues
-        .map((issue) => `${issue.path.join('.') || '(raíz)'}: ${issue.message}`)
-        .join('; '),
-    );
-  }
-  return resultado.data;
-}
 
 export function projectRoutes(pool: Pool): Router {
   const router = Router();

@@ -47,18 +47,8 @@ export type GateRequest =
       warnings: ValidationVerdict['findings'];
     };
 
-/** Respuesta con la que se reanuda la corrida. */
-export type GateDecision =
-  | {
-      type: 'answers';
-      by: string;
-      /** Respuesta por id de pregunta. */
-      answers: Record<string, string>;
-    }
-  | {
-      type: 'approve';
-      by: string;
-      comment?: string;
-      /** Edición manual del contenido. */ edited?: unknown;
-    }
-  | { type: 'reject'; by: string; notes: string[] };
+/**
+ * Respuesta con la que se reanuda la corrida. Vive en `@idealize/schemas`
+ * porque también viaja por la cola de corridas, de la API al worker.
+ */
+export type { GateDecision } from '@idealize/schemas';

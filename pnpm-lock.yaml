@@ -38,6 +38,9 @@ importers:
       '@idealize/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@idealize/graph':
+        specifier: workspace:*
+        version: link:../../packages/graph
       '@idealize/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
