@@ -10,16 +10,17 @@ import {
   recordAudit,
 } from '@idealize/db';
 import type { PlatformUser } from '@idealize/schemas';
-import { badRequest, unauthorized } from '../errors.js';
+import { badRequest, conflict, unauthorized } from '../errors.js';
 import { authenticate, currentUser } from '../middleware/authenticate.js';
 import { hashPassword, verifyPassword } from '../auth/passwords.js';
-import { signSession } from '../auth/session.js';
+import { bearerToken, signSession, type SessionVia } from '../auth/session.js';
 import {
   buildAuthorizationRequest,
   exchangeCodeForIdentity,
   type FetchLike,
   type OidcConfig,
 } from '../auth/oidc.js';
+import { verifyClerkSessionToken, type ClerkConfig } from '../auth/clerk.js';
 import {
   FLOW_COOKIE,
   clearFlowCookie,
@@ -47,6 +48,10 @@ export interface AuthDeps {
   keyStore?: Parameters<typeof exchangeCodeForIdentity>[0]['keyStore'];
   /** `false` solo en desarrollo local sin HTTPS. */
   secureCookies?: boolean;
+  /** Instancia de Clerk. Sin ella, `POST /auth/clerk` responde 503. */
+  clerk?: ClerkConfig;
+  /** Resolutor de claves de Clerk, para probar sin salir a la red. */
+  clerkKeyStore?: Parameters<typeof verifyClerkSessionToken>[0]['keyStore'];
 }
 
 function parse<T extends z.ZodType>(schema: T, cuerpo: unknown): z.infer<T> {
@@ -61,7 +66,7 @@ export function authRoutes(deps: AuthDeps): Router {
   const router = Router();
   const secureCookies = deps.secureCookies ?? process.env['NODE_ENV'] === 'production';
 
-  const emitirSesion = (usuario: PlatformUser, via: 'local' | 'entra-id') => ({
+  const emitirSesion = (usuario: PlatformUser, via: SessionVia) => ({
     token: signSession({ sub: usuario.id, email: usuario.email, via }, deps.sessionSecret),
     user: usuario,
   });
@@ -196,6 +201,71 @@ export function authRoutes(deps: AuthDeps): Router {
     });
 
     res.json(emitirSesion(usuario, 'entra-id'));
+  });
+
+  /**
+   * Canje del token de sesión de Clerk por la sesión de Idealize (ID-195).
+   *
+   * El navegador ya se autenticó en Clerk —con passkey o por SSO— y manda acá
+   * el token que le dio `getToken()`. Viaja en la cabecera `Authorization` y no
+   * en una cookie, así que otra página no puede provocar el canje por su cuenta.
+   */
+  router.post('/clerk', async (req, res) => {
+    if (deps.clerk === undefined) {
+      res.status(503).json({
+        error: 'SSO_NO_CONFIGURADO',
+        message: 'El inicio de sesión con Clerk no está configurado en este entorno.',
+      });
+      return;
+    }
+
+    const token = bearerToken(req.headers.authorization);
+    if (token === null) throw unauthorized('Falta el token de sesión de Clerk.');
+
+    const identidad = await verifyClerkSessionToken({
+      config: deps.clerk,
+      token,
+      ...(deps.clerkKeyStore ? { keyStore: deps.clerkKeyStore } : {}),
+    });
+
+    const existente = await findUserByExternalIdentity(deps.pool, 'clerk', identidad.subject);
+    let usuario = existente;
+    if (usuario === null) {
+      try {
+        usuario = await createUser(deps.pool, {
+          email: identidad.email,
+          displayName: identidad.displayName,
+          externalProvider: 'clerk',
+          externalSubject: identidad.subject,
+        });
+      } catch (error) {
+        if (!(error instanceof DuplicateError)) throw error;
+
+        // Dos canjes simultáneos de la misma persona nueva: el otro ganó la
+        // carrera y la cuenta ya existe. Se usa esa.
+        usuario = await findUserByExternalIdentity(deps.pool, 'clerk', identidad.subject);
+        if (usuario === null) {
+          // El correo es de una cuenta que entra por otro camino. No se fusionan
+          // solas: casar por correo es justo lo que `findUserByExternalIdentity`
+          // evita. Decirlo no filtra nada, porque Clerk ya verificó que quien
+          // pregunta es dueño de ese buzón.
+          throw conflict(
+            'Ya hay una cuenta con ese correo que entra de otra forma. Inicia sesión como lo haces habitualmente.',
+            'CUENTA_EXISTENTE',
+          );
+        }
+      }
+    }
+
+    await recordAudit(deps.pool, {
+      actorId: usuario.id,
+      action: 'session.started',
+      entityType: 'user',
+      entityId: usuario.id,
+      detail: { via: 'clerk', nuevo: existente === null },
+    });
+
+    res.json(emitirSesion(usuario, 'clerk'));
   });
 
   return router;

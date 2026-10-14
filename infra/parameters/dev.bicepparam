@@ -13,3 +13,8 @@ param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD',
 
 param apiImageTag = readEnvironmentVariable('API_IMAGE_TAG', 'latest')
 param keyVaultAdminObjectId = readEnvironmentVariable('KEYVAULT_ADMIN_OBJECT_ID', '')
+
+// Clerk (ID-195). Vacíos dejan Clerk deshabilitado sin romper el despliegue.
+param clerkFrontendApiUrl = readEnvironmentVariable('CLERK_FRONTEND_API_URL', '')
+param clerkAuthorizedParties = readEnvironmentVariable('CLERK_AUTHORIZED_PARTIES', '')
+param clerkWebhookSecret = readEnvironmentVariable('CLERK_WEBHOOK_SECRET', '')

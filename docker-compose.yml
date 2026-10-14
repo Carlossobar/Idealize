@@ -33,6 +33,11 @@ services:
       - DATABASE_URL=postgres://idealize_user:idealize_password@db:5432/idealize_db
       # Secreto de desarrollo. En Azure sale de Key Vault, nunca del compose.
       - SESSION_SECRET=desarrollo-local-secreto-de-mas-de-32-caracteres
+      # Clerk (ID-195) es opcional: se toman del .env o del shell. Vacíos, la API
+      # arranca igual y solo /auth/clerk y /webhooks/clerk responden 503.
+      - CLERK_FRONTEND_API_URL=${CLERK_FRONTEND_API_URL:-}
+      - CLERK_AUTHORIZED_PARTIES=${CLERK_AUTHORIZED_PARTIES:-http://localhost:5173}
+      - CLERK_WEBHOOK_SECRET=${CLERK_WEBHOOK_SECRET:-}
     depends_on:
       db:
         condition: service_healthy

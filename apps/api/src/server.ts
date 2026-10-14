@@ -1,6 +1,7 @@
 import { createPool } from '@idealize/db';
 import { createApp } from './app.js';
 import { entraIdConfig } from './auth/oidc.js';
+import { clerkConfig } from './auth/clerk.js';
 
 /**
  * Arranque del proceso. Todo lo que se prueba vive en `createApp`; acá solo
@@ -33,6 +34,31 @@ if (oidc === undefined) {
 }
 
 /**
+ * Clerk (ID-195) también es opcional: sin su Frontend API y los orígenes
+ * autorizados, `POST /auth/clerk` responde 503 y el resto sigue igual. Los
+ * orígenes son los de la app web, separados por comas.
+ */
+const clerkFrontendApiUrl = process.env['CLERK_FRONTEND_API_URL'];
+const clerkAuthorizedParties = (process.env['CLERK_AUTHORIZED_PARTIES'] ?? '')
+  .split(',')
+  .map((origen) => origen.trim())
+  .filter((origen) => origen !== '');
+
+const clerk =
+  clerkFrontendApiUrl && clerkAuthorizedParties.length > 0
+    ? clerkConfig({ frontendApiUrl: clerkFrontendApiUrl, authorizedParties: clerkAuthorizedParties })
+    : undefined;
+
+if (clerk === undefined) {
+  console.warn('Clerk deshabilitado: faltan CLERK_FRONTEND_API_URL o CLERK_AUTHORIZED_PARTIES.');
+}
+
+const clerkWebhookSecret = process.env['CLERK_WEBHOOK_SECRET'] || undefined;
+if (clerk !== undefined && clerkWebhookSecret === undefined) {
+  console.warn('Webhooks de Clerk deshabilitados: falta CLERK_WEBHOOK_SECRET.');
+}
+
+/**
  * La ejecución de etapas necesita la cola que consume el worker. Hasta que
  * ID-155 traiga el adaptador de Azure Storage Queue, las rutas de corridas
  * responden 503 y el resto de la API funciona igual.
@@ -40,7 +66,13 @@ if (oidc === undefined) {
 console.warn('Ejecución de etapas deshabilitada: falta la cola de corridas (ID-155).');
 
 const pool = createPool();
-const app = createApp({ pool, sessionSecret, ...(oidc ? { oidc } : {}) });
+const app = createApp({
+  pool,
+  sessionSecret,
+  ...(oidc ? { oidc } : {}),
+  ...(clerk ? { clerk } : {}),
+  ...(clerkWebhookSecret ? { clerkWebhookSecret } : {}),
+});
 const port = Number(process.env['PORT'] ?? 3000);
 
 const server = app.listen(port, () => {

@@ -3,6 +3,7 @@ import type { Pool } from '@idealize/db';
 import { errorHandler, notFound } from './errors.js';
 import { authenticate } from './middleware/authenticate.js';
 import { authRoutes, type AuthDeps } from './routes/auth.js';
+import { clerkWebhookRoutes } from './routes/clerk-webhooks.js';
 import { projectRoutes } from './routes/projects.js';
 import { runRoutes } from './routes/runs.js';
 import type { RunDeps } from './runs/ports.js';
@@ -17,6 +18,13 @@ export interface AppDeps {
   fetchImpl?: AuthDeps['fetchImpl'];
   keyStore?: AuthDeps['keyStore'];
   secureCookies?: boolean;
+  /** Instancia de Clerk (ID-195). Sin ella, `POST /auth/clerk` responde 503. */
+  clerk?: AuthDeps['clerk'];
+  clerkKeyStore?: AuthDeps['clerkKeyStore'];
+  /** Secreto de firma de los webhooks de Clerk. Sin él, el webhook responde 503. */
+  clerkWebhookSecret?: string;
+  /** Reloj inyectable para probar la ventana de antigüedad de los webhooks. */
+  now?: () => number;
   /**
    * Cola y lector del checkpointer para ejecutar etapas. Sin ellos, las rutas
    * de corridas responden 503 pero la autorización se sigue verificando.
@@ -32,6 +40,20 @@ export interface AppDeps {
  */
 export function createApp(deps: AppDeps): Express {
   const app = express();
+
+  // Los avisos de Clerk van antes del parser de JSON: su firma es sobre el
+  // cuerpo crudo, y una vez parseado ya no se pueden reconstruir esos bytes.
+  // No llevan sesión porque los manda Clerk, no una persona; los autentica la
+  // firma.
+  app.use(
+    '/webhooks/clerk',
+    clerkWebhookRoutes({
+      pool: deps.pool,
+      ...(deps.clerkWebhookSecret ? { secret: deps.clerkWebhookSecret } : {}),
+      ...(deps.now ? { now: deps.now } : {}),
+    }),
+  );
+
   app.use(express.json({ limit: '1mb' }));
 
   // Lo único que no exige identidad: sirve para el smoke test del despliegue.
@@ -50,6 +72,8 @@ export function createApp(deps: AppDeps): Express {
       ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
       ...(deps.keyStore ? { keyStore: deps.keyStore } : {}),
       ...(deps.secureCookies !== undefined ? { secureCookies: deps.secureCookies } : {}),
+      ...(deps.clerk ? { clerk: deps.clerk } : {}),
+      ...(deps.clerkKeyStore ? { clerkKeyStore: deps.clerkKeyStore } : {}),
     }),
   );
 

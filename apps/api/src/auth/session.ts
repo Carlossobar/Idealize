@@ -9,6 +9,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * aparte y contra sus claves públicas; lo que se emite después de ese
  * intercambio es esto.
  */
+/** Cómo se autenticó la persona antes de recibir la sesión. */
+export type SessionVia = 'local' | 'entra-id' | 'clerk';
+
 export interface SessionClaims {
   /** Id del usuario en `users`. */
   sub: string;
@@ -16,7 +19,7 @@ export interface SessionClaims {
   /** Expiración en segundos desde la época. */
   exp: number;
   /** Cómo entró: sirve para auditar y para forzar re-login por proveedor. */
-  via: 'local' | 'entra-id';
+  via: SessionVia;
 }
 
 export class InvalidSessionError extends Error {

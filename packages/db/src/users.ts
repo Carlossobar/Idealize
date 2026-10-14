@@ -109,3 +109,64 @@ export async function findUserByExternalIdentity(
   );
   return rows[0] ? aUsuario(rows[0]) : null;
 }
+
+export interface ExternalProfileInput {
+  provider: string;
+  subject: string;
+  email: string;
+  displayName: string;
+}
+
+/**
+ * Sincroniza correo y nombre de una cuenta federada con lo que dice su IdP.
+ *
+ * Devuelve `null` si nadie entró nunca con esa identidad: el proveedor avisa de
+ * cambios en todas sus cuentas, no solo en las que ya usaron Idealize, y crear
+ * acá una cuenta por cada aviso poblaría la plataforma con gente que no vino.
+ *
+ * No lleva bloqueo optimista: quien manda es el proveedor y el último aviso
+ * describe el estado vigente, así que no hay una edición ajena que proteger.
+ */
+export async function updateExternalUserProfile(
+  pool: Pool,
+  input: ExternalProfileInput,
+): Promise<PlatformUser | null> {
+  try {
+    return await inTransaction(pool, async (cliente) => {
+      const { rows } = await cliente.query<UserRow>(
+        `UPDATE users
+            SET email = $3, display_name = $4, version = version + 1
+          WHERE external_provider = $1 AND external_subject = $2
+            AND (email IS DISTINCT FROM $3 OR display_name IS DISTINCT FROM $4)
+          RETURNING ${CAMPOS}`,
+        [input.provider, input.subject, input.email, input.displayName],
+      );
+
+      const fila = rows[0];
+      if (fila === undefined) {
+        // O no existe, o ya estaba al día: un reintento del proveedor no debe
+        // dejar una entrada nueva en la bitácora por un cambio que no ocurrió.
+        const { rows: actuales } = await cliente.query<UserRow>(
+          `SELECT ${CAMPOS} FROM users WHERE external_provider = $1 AND external_subject = $2`,
+          [input.provider, input.subject],
+        );
+        return actuales[0] ? aUsuario(actuales[0]) : null;
+      }
+
+      await recordAudit(cliente, {
+        actorId: null,
+        action: 'user.profile_synced',
+        entityType: 'user',
+        entityId: fila.id,
+        detail: { via: input.provider },
+      });
+
+      return aUsuario(fila);
+    });
+  } catch (error) {
+    if (esViolacionDeUnicidad(error)) {
+      throw new DuplicateError('un usuario', input.email);
+    }
+    throw error;
+  }
+}
