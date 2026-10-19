@@ -12,6 +12,14 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # La API espera a que la base acepte conexiones, no solo a que el contenedor
+    # exista: `depends_on` a secas deja arrancar contra un Postgres que todavía
+    # no escucha.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U idealize_user -d idealize_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   # 2. Backend (Node.js + Express)
   api:
@@ -23,8 +31,11 @@ services:
     environment:
       - PORT=3000
       - DATABASE_URL=postgres://idealize_user:idealize_password@db:5432/idealize_db
+      # Secreto de desarrollo. En Azure sale de Key Vault, nunca del compose.
+      - SESSION_SECRET=desarrollo-local-secreto-de-mas-de-32-caracteres
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   # 3. Frontend (React)
   web:

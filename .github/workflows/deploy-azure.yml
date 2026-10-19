@@ -1,0 +1,168 @@
+name: Despliegue a Azure
+
+# Un merge a main llega a producción sin intervención manual (ID-29). La
+# validación de la infraestructura corre también en los PR, porque un Bicep que
+# no compila conviene descubrirlo antes de mezclarlo, no al desplegar.
+on:
+  push:
+    branches: ['main']
+  # Todos los PR que tocan infra, también los apilados sobre otra rama.
+  pull_request:
+    paths:
+      - 'infra/**'
+      - '.github/workflows/deploy-azure.yml'
+  workflow_dispatch:
+
+# Sin secretos de larga vida: el token de acceso se pide en cada ejecución con
+# credenciales federadas, y vive lo que dura el job.
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AZURE_RESOURCE_GROUP: rg-idealize-dev
+  CONTAINER_APP: ca-idealize-dev-api
+  MIGRATIONS_JOB: caj-idealize-dev-migrate
+  IMAGE_NAME: idealize-api
+
+concurrency:
+  # Dos despliegues simultáneos a la misma revisión terminan en un estado que
+  # nadie pidió. El nuevo espera; no se cancela el que ya está aplicando.
+  group: despliegue-azure
+  cancel-in-progress: false
+
+jobs:
+  validar-infra:
+    name: Validar Bicep
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Compila las plantillas sin tocar Azure: atrapa errores de sintaxis, de
+      # tipos y de referencias entre módulos sin necesitar credenciales.
+      - name: Compilar las plantillas
+        run: |
+          az bicep install
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          for modulo in infra/modules/*.bicep; do
+            echo "  $modulo"
+            az bicep build --file "$modulo" --stdout > /dev/null
+          done
+
+      - name: Revisar el linter de Bicep
+        run: az bicep lint --file infra/main.bicep
+
+  desplegar:
+    name: Construir, migrar y desplegar
+    needs: validar-infra
+    # Hasta que la suscripción esté preparada (docs/despliegue-azure.md), un
+    # merge a main no intenta desplegar: fallaría a medias, dejando recursos
+    # creados y main en rojo. Se activa con la variable AZURE_DEPLOY_ENABLED.
+    if: github.event_name != 'pull_request' && vars.AZURE_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Iniciar sesión en Azure con OIDC federado
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Aprovisionar o actualizar la infraestructura
+        env:
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+          API_IMAGE_TAG: ${{ github.sha }}
+          KEYVAULT_ADMIN_OBJECT_ID: ${{ secrets.KEYVAULT_ADMIN_OBJECT_ID }}
+        run: |
+          az deployment sub create \
+            --name "idealize-${{ github.sha }}" \
+            --location eastus2 \
+            --template-file infra/main.bicep \
+            --parameters infra/parameters/dev.bicepparam
+
+      - name: Leer el registro del despliegue
+        id: infra
+        run: |
+          REGISTRY=$(az deployment sub show --name "idealize-${{ github.sha }}" \
+            --query properties.outputs.registryLoginServer.value -o tsv)
+          FQDN=$(az deployment sub show --name "idealize-${{ github.sha }}" \
+            --query properties.outputs.apiFqdn.value -o tsv)
+          echo "registry=$REGISTRY" >> "$GITHUB_OUTPUT"
+          echo "fqdn=$FQDN" >> "$GITHUB_OUTPUT"
+
+      # La imagen se etiqueta con el sha del commit y no con `latest`: así una
+      # revisión siempre dice exactamente qué código está corriendo, y volver
+      # atrás es apuntar a otra etiqueta en vez de reconstruir.
+      - name: Construir y publicar la imagen
+        run: |
+          az acr login --name "${{ steps.infra.outputs.registry }}"
+          IMAGEN="${{ steps.infra.outputs.registry }}/${IMAGE_NAME}:${{ github.sha }}"
+          docker build -f apps/api/Dockerfile -t "$IMAGEN" .
+          docker push "$IMAGEN"
+
+      # Las migraciones van antes de la nueva revisión y en un job de un solo
+      # uso: si fallan, el despliegue se detiene con la versión anterior
+      # sirviendo, que es preferible a media migración y código nuevo encima.
+      - name: Migrar la base
+        run: |
+          az containerapp job start \
+            --name "$MIGRATIONS_JOB" --resource-group "$AZURE_RESOURCE_GROUP" \
+            --image "${{ steps.infra.outputs.registry }}/${IMAGE_NAME}:${{ github.sha }}"
+
+          for intento in $(seq 1 60); do
+            ESTADO=$(az containerapp job execution list \
+              --name "$MIGRATIONS_JOB" --resource-group "$AZURE_RESOURCE_GROUP" \
+              --query "[0].properties.status" -o tsv)
+            echo "  migraciones: $ESTADO"
+            case "$ESTADO" in
+              Succeeded) exit 0 ;;
+              Failed|Degraded) echo "Las migraciones fallaron; no se despliega."; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "Las migraciones no terminaron a tiempo."
+          exit 1
+
+      - name: Desplegar la revisión nueva
+        run: |
+          az containerapp update \
+            --name "$CONTAINER_APP" --resource-group "$AZURE_RESOURCE_GROUP" \
+            --image "${{ steps.infra.outputs.registry }}/${IMAGE_NAME}:${{ github.sha }}"
+
+      # El despliegue no termina cuando Azure dice que terminó, sino cuando la
+      # aplicación responde. Sin esto, una revisión que arranca y muere en
+      # bucle se reporta como éxito.
+      - name: Smoke test contra /health
+        run: |
+          URL="https://${{ steps.infra.outputs.fqdn }}/health"
+          for intento in $(seq 1 30); do
+            CODIGO=$(curl -s -o /tmp/health.json -w '%{http_code}' "$URL" || echo 000)
+            if [ "$CODIGO" = "200" ]; then
+              echo "La API responde: $(cat /tmp/health.json)"
+              exit 0
+            fi
+            echo "  intento $intento: HTTP $CODIGO"
+            sleep 10
+          done
+          echo "La API no respondió tras el despliegue."
+          exit 1
+
+      # Si el smoke test falla, la revisión anterior sigue siendo la buena: se
+      # le devuelve todo el tráfico en vez de dejar la nueva sirviendo errores.
+      - name: Volver a la revisión anterior si el smoke test falló
+        if: failure()
+        run: |
+          ANTERIOR=$(az containerapp revision list \
+            --name "$CONTAINER_APP" --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query "[?properties.active && properties.healthState=='Healthy'] | [1].name" -o tsv)
+          if [ -n "$ANTERIOR" ]; then
+            echo "Devolviendo el tráfico a $ANTERIOR"
+            az containerapp ingress traffic set \
+              --name "$CONTAINER_APP" --resource-group "$AZURE_RESOURCE_GROUP" \
+              --revision-weight "$ANTERIOR=100"
+          else
+            echo "No hay revisión sana anterior a la que volver; revisar a mano."
+          fi

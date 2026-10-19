@@ -9,4 +9,5 @@ export * from './quality.js';
 export * from './cost.js';
 export * from './documents.js';
 export * from './project-state.js';
+export * from './platform.js';
 export * from './agents/index.js';
