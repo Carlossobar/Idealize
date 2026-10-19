@@ -16,7 +16,7 @@ Proyecto semestral    = 80% Ideator (Idealize) + 20% Jira y GitHub
 Nota final             = 70% Nota de presentación + 30% Expo Pro
 ```
 
-Duración: 10 semanas, sprints semanales (Scrum). Equipo: 2 personas.
+Duración: 10 semanas, sprints semanales (Scrum). Equipo: 3 personas (Carlos, Valentín y Aníbal, que se sumó en la semana 6).
 
 Criterios de evaluación del proyecto: calidad de las preguntas que hace la app, detección de ambigüedades y preguntas bloqueantes, consistencia entre etapas, y — sobre todo — si una IA externa puede implementar correctamente el producto usando solo los `.md` generados, sin inventar decisiones ni quedarse corta de información.
 
@@ -37,7 +37,7 @@ Criterios de evaluación del proyecto: calidad de las preguntas que hace la app,
 - **Backend:** Node.js + Express
 - **Frontend:** React
 - **Orquestación de agentes:** LangGraph.js — grafo con estado único (`ProjectState`, tipado con Zod), checkpointer en Postgres, `interrupt()` entre etapas para gates de aprobación humana (permite pausar y reanudar sin perder estado).
-- **LLM:** Claude, vía API de Anthropic (presupuesto universitario limitado → ruteo de modelos por agente).
+- **LLM:** Claude servido desde **Microsoft Foundry** (despliegues de Haiku/Sonnet/Opus en el recurso Foundry del proyecto, autenticación con identidad administrada, facturado contra la suscripción de Azure). La orquestación sigue en LangGraph; Foundry reemplaza solo el proveedor de modelos (`FoundryTransport` detrás de `LlmTransport`). `AnthropicTransport` se mantiene como respaldo seleccionable por configuración. Presupuesto limitado → ruteo de modelos por agente.
 - **Persistencia:** PostgreSQL Flexible Server (Azure).
 - **Despliegue:** Azure — Container Apps (api/worker), App Service for Containers (web), Container Apps Job (worker de agentes con cola), Azure Functions (contenedorizadas, sobre el mismo entorno de Container Apps o Premium EP1 — decisión pendiente), Key Vault, Application Insights, ACR. **Docker obligatorio en todo el stack.** AKS explícitamente descartado.
 - **IaC:** Bicep.
@@ -111,6 +111,7 @@ El catálogo se implementa como datos versionados en Postgres (no texto fijo en 
 1. **Verificar permiso para registrar aplicación en Entra ID** de la universidad — bloqueante para el SSO del Sprint 2. Si no hay permiso, buscar tenant propio o proveedor alternativo.
 2. **Hospedaje de Azure Functions:** el plan Consumption no admite imágenes de contenedor propias, y Docker es obligatorio. Decidir entre correr sobre el entorno de Container Apps o plan Premium EP1 (spike con ADR, Sprint 2).
 3. **Presupuesto de LLM:** optimizar con ruteo de modelos por agente, prompt caching sobre el prefijo estable compartido, y Batch API para el golden set de regresión (50% descuento). Instrumentar costo por corrida desde el Sprint 1.
+4. **Claude en Microsoft Foundry (decisión: opción A, 2026-09-29):** verificar que la suscripción de Azure del curso pueda desplegar modelos Claude y en qué región; confirmar que el prompt caching se aplica realmente vía Foundry (medir `cache_read_input_tokens` en el ledger) y si la Batch API está disponible para el runner de T4. Si Batch no está, T4 corre en modo síncrono o usa `AnthropicTransport` como respaldo.
 
 ## 9. Plan de sprints (resumen, 10 semanas)
 
