@@ -39,11 +39,27 @@ export interface LlmTransport {
   ): Promise<LlmResponse<z.infer<TSchema>>>;
 }
 
+/**
+ * Lo único que el transporte usa del SDK. Lo cumplen tanto `Anthropic` como
+ * `AnthropicFoundry`, y un doble de prueba no necesita más que esto.
+ */
+export interface MessagesParseClient {
+  messages: Pick<Anthropic['messages'], 'parse'>;
+}
+
 /** Transporte real contra la API de Anthropic. */
 export class AnthropicTransport implements LlmTransport {
-  private readonly client: Anthropic;
+  private readonly client: MessagesParseClient;
 
-  constructor(client?: Anthropic) {
+  /**
+   * @param modelName Traduce el id de modelo al nombre que espera el
+   *   proveedor. En la API de Anthropic es el mismo id; en Foundry es el
+   *   nombre del despliegue.
+   */
+  constructor(
+    client?: MessagesParseClient,
+    private readonly modelName: (model: ModelId) => string = (model) => model,
+  ) {
     // Sin argumentos, el SDK resuelve la credencial del entorno
     // (ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN o el perfil de `ant auth login`).
     this.client = client ?? new Anthropic();
@@ -66,7 +82,7 @@ export class AnthropicTransport implements LlmTransport {
     }));
 
     const response = await this.client.messages.parse({
-      model: request.model,
+      model: this.modelName(request.model),
       max_tokens: request.maxTokens,
       thinking: { type: 'adaptive' },
       output_config: {

@@ -7,3 +7,9 @@ export * from './errors.js';
 export { pathParam } from './params.js';
 export { authenticate, currentUser } from './middleware/authenticate.js';
 export { requireRole, currentMembership } from './middleware/authorize.js';
+export {
+  InMemoryRunQueue,
+  type RunQueue,
+  type RunDeps,
+  type PendingGateReader,
+} from './runs/ports.js';

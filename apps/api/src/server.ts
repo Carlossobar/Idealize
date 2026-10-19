@@ -32,6 +32,13 @@ if (oidc === undefined) {
   console.warn('SSO deshabilitado: faltan las variables ENTRA_*. El login local sigue activo.');
 }
 
+/**
+ * La ejecución de etapas necesita la cola que consume el worker. Hasta que
+ * ID-155 traiga el adaptador de Azure Storage Queue, las rutas de corridas
+ * responden 503 y el resto de la API funciona igual.
+ */
+console.warn('Ejecución de etapas deshabilitada: falta la cola de corridas (ID-155).');
+
 const pool = createPool();
 const app = createApp({ pool, sessionSecret, ...(oidc ? { oidc } : {}) });
 const port = Number(process.env['PORT'] ?? 3000);
