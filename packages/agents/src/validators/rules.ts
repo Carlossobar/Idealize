@@ -1,3 +1,4 @@
+import { DATA_MODEL_RULES } from './data-model-rules.js';
 import {
   ApiSpec,
   DataModel,
@@ -304,47 +305,6 @@ export const DETERMINISTIC_RULES: readonly Rule[] = [
     },
   },
   {
-    code: 'RELACION_SIN_ENTIDAD',
-    severity: 'error',
-    description: 'Toda relación conecta entidades declaradas, con una FK que existe.',
-    run(graph) {
-      if (!graph.dataModel) return [];
-      const entidades = entidadesDe(graph);
-      const atributosPorEntidad = new Map(
-        graph.dataModel.entities.map((entidad) => [
-          entidad.id,
-          new Set(entidad.attributes.map((atributo) => atributo.id)),
-        ]),
-      );
-
-      return graph.dataModel.relationships.flatMap((relacion) => {
-        const colgantes = faltantes([relacion.fromEntityId, relacion.toEntityId], entidades);
-        if (colgantes.length > 0) {
-          return [
-            {
-              message: `La relación "${relacion.id}" conecta entidades inexistentes: ${colgantes.join(', ')}.`,
-              refs: colgantes.map((id) => ref('entity', id)),
-              suggestedFix: 'Corrige el id, o declara la entidad que falta.',
-            },
-          ];
-        }
-
-        const fk = relacion.foreignKeyAttributeId;
-        if (fk === null) return [];
-        const atributos = atributosPorEntidad.get(relacion.fromEntityId);
-        if (atributos?.has(fk)) return [];
-
-        return [
-          {
-            message: `La relación "${relacion.id}" usa la clave foránea "${fk}", que la entidad "${relacion.fromEntityId}" no declara como atributo.`,
-            refs: [ref('entity', relacion.fromEntityId), ref('attribute', fk)],
-            suggestedFix: 'Agrega el atributo a la entidad origen, o apunta a uno existente.',
-          },
-        ];
-      });
-    },
-  },
-  {
     code: 'REGLA_CITA_INEXISTENTE',
     severity: 'error',
     description: 'Toda regla de negocio cita artefactos que existen en el estado.',
@@ -458,6 +418,14 @@ export const DETERMINISTIC_RULES: readonly Rule[] = [
         }));
     },
   },
+  // Las del modelo físico de datos (ID-115) solo miran esa sección. Viven en su
+  // propio módulo porque A2 las reutiliza como postcheck.
+  ...DATA_MODEL_RULES.map((rule): Rule => ({
+    code: rule.code,
+    severity: rule.severity,
+    description: rule.description,
+    run: (graph) => (graph.dataModel ? rule.check(graph.dataModel) : []),
+  })),
 ];
 
 /**

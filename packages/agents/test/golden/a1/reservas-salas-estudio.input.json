@@ -1,0 +1,6 @@
+{
+  "id": "reservas-salas-estudio",
+  "nota": "Caso claro con reglas temporales explícitas (2 horas, una reserva activa, liberación a los 15 minutos): ejercita reglas de negocio con umbrales y un modelo con enum de estado, timestamptz, boolean, FK N:1 con restrict e índices único y compuesto.",
+  "title": "Reservas de salas de estudio",
+  "rawIdea": "Trabajo en la biblioteca de la universidad y tenemos 12 salas de estudio grupal. Hoy los estudiantes las reservan anotándose en un cuaderno en el mesón, y pasa mucho que alguien reserva y no llega, o que un grupo se queda más de las 2 horas permitidas. Quiero que los estudiantes reserven una sala desde el celular con su correo de la universidad, que no puedan reservar más de 2 horas seguidas ni tener más de una reserva activa, y que si no hacen check-in en los primeros 15 minutos la reserva se libere sola. El personal de la biblioteca tiene que poder ver la ocupación del día y bloquear una sala por mantención."
+}

@@ -13,7 +13,17 @@ import a1Rotacion from './golden/a1/rotacion-soporte.output.json' with { type: '
 import a1RotacionInput from './golden/a1/rotacion-soporte.input.json' with { type: 'json' };
 import a1Taller from './golden/a1/taller-repuestos.output.json' with { type: 'json' };
 import a1TallerInput from './golden/a1/taller-repuestos.input.json' with { type: 'json' };
+import a1Reservas from './golden/a1/reservas-salas-estudio.output.json' with { type: 'json' };
+import a1ReservasInput from './golden/a1/reservas-salas-estudio.input.json' with { type: 'json' };
+import a1Colaciones from './golden/a1/pedidos-colaciones.output.json' with { type: 'json' };
+import a1ColacionesInput from './golden/a1/pedidos-colaciones.input.json' with { type: 'json' };
+import a1Voluntariado from './golden/a1/voluntariado-ong.output.json' with { type: 'json' };
+import a1VoluntariadoInput from './golden/a1/voluntariado-ong.input.json' with { type: 'json' };
 import a2Rotacion from './golden/a2/rotacion-soporte.output.json' with { type: 'json' };
+import a2Taller from './golden/a2/taller-repuestos.output.json' with { type: 'json' };
+import a2Reservas from './golden/a2/reservas-salas-estudio.output.json' with { type: 'json' };
+import a2Colaciones from './golden/a2/pedidos-colaciones.output.json' with { type: 'json' };
+import a2Voluntariado from './golden/a2/voluntariado-ong.output.json' with { type: 'json' };
 import a3Rotacion from './golden/a3/rotacion-soporte.output.json' with { type: 'json' };
 import a4Rotacion from './golden/a4/rotacion-soporte.output.json' with { type: 'json' };
 import a5Rotacion from './golden/a5/rotacion-soporte.output.json' with { type: 'json' };
@@ -34,8 +44,22 @@ export const GOLDEN = {
   a1: [
     { input: a1RotacionInput as GoldenCase, output: a1Rotacion },
     { input: a1TallerInput as GoldenCase, output: a1Taller },
+    { input: a1ReservasInput as GoldenCase, output: a1Reservas },
+    { input: a1ColacionesInput as GoldenCase, output: a1Colaciones },
+    { input: a1VoluntariadoInput as GoldenCase, output: a1Voluntariado },
   ],
   a2: a2Rotacion,
+  /**
+   * Casos de A2 (ID-117), cada uno con la salida de A1 de la que se deriva. El
+   * primero es `a2`, que el resto de las etapas del golden toma como base.
+   */
+  a2Casos: [
+    { id: 'rotacion-soporte', discovery: a1Rotacion, dataModel: a2Rotacion },
+    { id: 'taller-repuestos', discovery: a1Taller, dataModel: a2Taller },
+    { id: 'reservas-salas-estudio', discovery: a1Reservas, dataModel: a2Reservas },
+    { id: 'pedidos-colaciones', discovery: a1Colaciones, dataModel: a2Colaciones },
+    { id: 'voluntariado-ong', discovery: a1Voluntariado, dataModel: a2Voluntariado },
+  ],
   a3: a3Rotacion,
   a4: a4Rotacion,
   a5: a5Rotacion,
@@ -89,7 +113,10 @@ export function stateWith(
       ? { value: sections.uxSpec as UxSpec, provenance: provenance('A4_UXDESIGNER') }
       : null,
     architecture: sections.architecture
-      ? { value: sections.architecture as ArchitectureDecision, provenance: provenance('A5_ARCHITECT') }
+      ? {
+          value: sections.architecture as ArchitectureDecision,
+          provenance: provenance('A5_ARCHITECT'),
+        }
       : null,
     documents: sections.documents
       ? { value: sections.documents as GeneratedDocuments, provenance: provenance('A6_DOCWRITER') }

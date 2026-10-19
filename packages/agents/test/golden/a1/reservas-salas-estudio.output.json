@@ -1,0 +1,406 @@
+{
+  "problem": {
+    "statement": "Las 12 salas de estudio grupal se reservan en un cuaderno en el mesón que no hace cumplir ninguna regla: las salas quedan retenidas por grupos que nunca llegan y por grupos que se quedan más de las 2 horas permitidas, mientras otros estudiantes no consiguen sala.",
+    "context": "La biblioteca de la universidad tiene 12 salas de estudio grupal. Los estudiantes se anotan a mano en un cuaderno que está en el mesón, así que para reservar tienen que ir físicamente a la biblioteca. Nada impide anotarse por más de 2 horas o en varias salas, nadie registra si el grupo llegó, y el personal solo sabe qué salas están ocupadas recorriéndolas o leyendo el cuaderno.",
+    "currentWorkarounds": [
+      "Cuaderno en el mesón donde el estudiante anota sala, horario y nombre",
+      "El personal recorre las salas para ver si el grupo anotado llegó o si alguien se quedó de más",
+      "Un cartel pegado en la puerta cuando una sala está en mantención"
+    ],
+    "successMetrics": [
+      {
+        "id": "sala-retenida-por-ausentes",
+        "metric": "Tiempo que una sala reservada queda retenida cuando el grupo no se presenta",
+        "target": "Nunca más de 16 minutos desde el inicio de la reserva (15 de tolerancia y 1 de procesamiento)"
+      },
+      {
+        "id": "reservas-fuera-de-regla",
+        "metric": "Reservas registradas con más de 2 horas de duración, o estudiantes con más de una reserva activa a la vez",
+        "target": "Cero: el sistema debe hacerlas imposibles"
+      },
+      {
+        "id": "adopcion-sobre-cuaderno",
+        "metric": "Proporción de reservas de salas hechas en la app en vez del cuaderno",
+        "target": "100% a las 4 semanas del lanzamiento, con el cuaderno retirado del mesón"
+      },
+      {
+        "id": "tiempo-para-reservar",
+        "metric": "Tiempo que le toma a un estudiante con sesión iniciada pasar de abrir la app a tener una reserva confirmada",
+        "target": "Menos de 1 minuto"
+      }
+    ],
+    "outOfScope": [
+      "Sacar físicamente a un grupo que sigue en la sala después de que su reserva terminó: el sistema solo deja la sala disponible para la siguiente reserva",
+      "Reservar otros espacios o recursos de la biblioteca, como cubículos individuales, computadores o libros",
+      "Sanciones o bloqueos automáticos a estudiantes que no se presentan",
+      "Notificaciones o recordatorios por correo o push",
+      "Integrarse con el sistema de cuentas o el inicio de sesión único de la universidad"
+    ]
+  },
+  "targetUsers": {
+    "personas": [
+      {
+        "id": "estudiante",
+        "name": "Estudiante",
+        "role": "estudiante",
+        "goals": [
+          "Conseguir una sala para su grupo sin tener que ir al mesón",
+          "Saber con certeza que la sala reservada va a estar libre cuando llegue"
+        ],
+        "painPoints": [
+          "Tiene que ir a la biblioteca solo para anotarse en el cuaderno",
+          "Llega a su hora y encuentra la sala ocupada por un grupo que se quedó de más",
+          "Ve salas anotadas como ocupadas que en realidad están vacías porque el grupo no llegó"
+        ],
+        "technicalProficiency": "alta"
+      },
+      {
+        "id": "personal-de-biblioteca",
+        "name": "Personal de biblioteca",
+        "role": "personal-biblioteca",
+        "goals": [
+          "Ver de un vistazo qué salas están ocupadas, reservadas o libres durante el día",
+          "Sacar una sala de circulación mientras está en mantención sin que nadie la reserve"
+        ],
+        "painPoints": [
+          "Tiene que recorrer las salas para saber si el grupo anotado llegó",
+          "Arbitra a mano los conflictos entre grupos que reclaman la misma sala",
+          "Un cartel en la puerta no impide que alguien anote la sala en mantención en el cuaderno"
+        ],
+        "technicalProficiency": "media"
+      }
+    ],
+    "primaryPersonaId": "estudiante"
+  },
+  "mvpScope": {
+    "primaryJourney": [
+      {
+        "order": 1,
+        "actorPersonaId": "estudiante",
+        "action": "Abre la app en el celular e ingresa su correo de la universidad",
+        "systemResponse": "Verifica que el correo pertenezca al dominio de la universidad, le envía un código de un solo uso y, al ingresarlo, inicia la sesión"
+      },
+      {
+        "order": 2,
+        "actorPersonaId": "estudiante",
+        "action": "Elige un día y un rango horario",
+        "systemResponse": "Muestra las 12 salas con su disponibilidad en ese rango, descontando las reservas vigentes y los bloqueos por mantención, sin mostrar quién tiene cada reserva"
+      },
+      {
+        "order": 3,
+        "actorPersonaId": "estudiante",
+        "action": "Reserva una sala libre por un máximo de 2 horas",
+        "systemResponse": "Valida duración, solapamientos, bloqueos y que no tenga otra reserva activa; crea la reserva confirmada y muestra la hora límite para hacer check-in"
+      },
+      {
+        "order": 4,
+        "actorPersonaId": "estudiante",
+        "action": "Llega a la sala y escanea con el celular el código QR pegado en la puerta",
+        "systemResponse": "Comprueba que el código corresponde a la sala de su reserva y que está dentro de la ventana de check-in; marca la reserva como en curso"
+      },
+      {
+        "order": 5,
+        "actorPersonaId": "personal-de-biblioteca",
+        "action": "Abre la vista de ocupación del día",
+        "systemResponse": "Muestra cada sala con sus reservas y bloqueos del día, su estado (confirmada, en curso, liberada, cancelada, finalizada) y quién la reservó"
+      }
+    ],
+    "includedCapabilities": [
+      "Inicio de sesión restringido a correos del dominio de la universidad",
+      "Consultar la disponibilidad de las salas por día y rango horario",
+      "Reservar una sala con un máximo de 2 horas y una sola reserva activa por estudiante",
+      "Cancelar la reserva propia antes de que empiece",
+      "Hacer check-in escaneando el código QR de la sala",
+      "Liberar automáticamente la reserva sin check-in a los 15 minutos del inicio",
+      "Vista de ocupación del día para el personal",
+      "Bloquear una sala por mantención en un rango horario y levantar el bloqueo antes de tiempo"
+    ],
+    "deferredCapabilities": [
+      "Recordatorios y avisos por correo o push",
+      "Sanciones a estudiantes que acumulan reservas sin check-in",
+      "Extender una reserva en curso",
+      "Reservas recurrentes",
+      "Check-out o registro de salida de la sala",
+      "Alta, baja y edición de salas desde la app",
+      "Administración de cuentas del personal desde la app",
+      "Reportes históricos de uso de las salas",
+      "Check-in hecho por el personal en nombre de un estudiante"
+    ],
+    "assumptions": [
+      "Se asume que hay una sola biblioteca y una sola universidad, y que el producto no debe aislar datos entre organizaciones distintas.",
+      "Se asume que todas las salas y todos los usuarios están en la zona horaria de la biblioteca.",
+      "Se asume que la biblioteca tiene un único horario de atención, igual para todas las salas, fijado en la configuración del sistema y no editable desde la app, y que toda reserva debe empezar y terminar dentro de ese horario.",
+      "Se asume que el correo se verifica con un código de un solo uso enviado al correo institucional, y que basta con que el dominio del correo sea el de la universidad para poder reservar.",
+      "Se asume que la reserva la hace un solo estudiante a nombre de su grupo, y que no se registra a los demás integrantes ni se valida la capacidad de la sala.",
+      "Se asume que las reservas se hacen en bloques de 30 minutos, con un mínimo de 30 minutos y un máximo de 2 horas.",
+      "Se asume que se puede reservar para el mismo día o con hasta 7 días de anticipación.",
+      "Se asume que 'no más de 2 horas seguidas' limita la duración de cada reserva; como solo se permite una reserva activa, el estudiante no puede encadenar una segunda reserva mientras la primera no termine, pero al terminar sí puede volver a reservar la misma sala si está libre.",
+      "Se asume que una reserva cuenta como activa mientras está confirmada o en curso y su hora de fin no ha pasado; las canceladas, liberadas y finalizadas no cuentan.",
+      "Se asume que el check-in se hace escaneando un código QR fijo pegado en la puerta de cada sala, desde 5 minutos antes del inicio hasta 15 minutos después, y que solo lo puede hacer el estudiante que reservó.",
+      "Se asume que la liberación por falta de check-in la hace el sistema de forma automática aunque nadie abra la app, y que el tiempo restante de esa sala queda disponible para otros.",
+      "Se asume que al bloquear una sala por mantención las reservas confirmadas que se cruzan con el bloqueo se cancelan, y que el estudiante afectado lo ve al abrir la app, sin recibir un correo.",
+      "Se asume que el personal indica el fin del bloqueo al crearlo, aunque luego pueda levantarlo antes si la mantención termina antes de lo previsto.",
+      "Se asume que los estudiantes ven si una sala está libre u ocupada pero no quién la reservó, y que el personal sí lo ve.",
+      "Se asume que las cuentas del personal se dan de alta por configuración, fuera de la app, y que ninguna cuenta se borra: el acceso de quien deja la biblioteca se revoca desactivando su cuenta, para conservar quién reservó o bloqueó qué.",
+      "Se asume que no hay dinero de por medio: las reservas son gratuitas."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "iniciar-sesion-correo-institucional",
+      "kind": "funcional",
+      "statement": "Un usuario inicia sesión con su correo de la universidad verificado con un código de un solo uso",
+      "priority": "must",
+      "personaIds": ["estudiante", "personal-de-biblioteca"],
+      "acceptanceCriteria": [
+        "Un correo de un dominio distinto al de la universidad es rechazado antes de enviar el código",
+        "Un código incorrecto o vencido no inicia la sesión",
+        "Un estudiante que inicia sesión por primera vez queda registrado con su correo",
+        "Una cuenta desactivada no puede iniciar sesión"
+      ]
+    },
+    {
+      "id": "consultar-disponibilidad",
+      "kind": "funcional",
+      "statement": "El estudiante puede ver qué salas están libres en un día y rango horario",
+      "priority": "must",
+      "personaIds": ["estudiante"],
+      "acceptanceCriteria": [
+        "Una sala con una reserva confirmada o en curso que se cruza con el rango aparece como ocupada",
+        "Una sala con un bloqueo vigente que se cruza con el rango aparece como no disponible",
+        "Una sala cuya reserva fue liberada o cancelada aparece libre en ese rango",
+        "La respuesta no incluye el nombre ni el correo de quien reservó"
+      ]
+    },
+    {
+      "id": "reservar-sala",
+      "kind": "funcional",
+      "statement": "El estudiante puede reservar una sala libre por un máximo de 2 horas, siempre que no tenga otra reserva activa",
+      "priority": "must",
+      "personaIds": ["estudiante"],
+      "acceptanceCriteria": [
+        "Una reserva de más de 2 horas es rechazada",
+        "Una reserva que no empieza y termina en múltiplos de 30 minutos es rechazada",
+        "Una reserva fuera del horario de atención o con más de 7 días de anticipación es rechazada",
+        "Una reserva que se solapa con otra reserva activa o con un bloqueo de la misma sala es rechazada",
+        "Si el estudiante ya tiene una reserva activa, la nueva es rechazada y se le muestra la que tiene",
+        "Una reserva aceptada queda confirmada y muestra la hora límite de check-in"
+      ]
+    },
+    {
+      "id": "cancelar-reserva",
+      "kind": "funcional",
+      "statement": "El estudiante puede cancelar su reserva confirmada antes de que empiece",
+      "priority": "should",
+      "personaIds": ["estudiante"],
+      "acceptanceCriteria": [
+        "Cancelar una reserva confirmada la deja cancelada y libera el horario en el acto",
+        "Cancelar una reserva en curso, finalizada o de otro estudiante es rechazado",
+        "Después de cancelar, el estudiante puede hacer una reserva nueva"
+      ]
+    },
+    {
+      "id": "hacer-check-in",
+      "kind": "funcional",
+      "statement": "El estudiante confirma su llegada escaneando el código QR de la sala reservada",
+      "priority": "must",
+      "personaIds": ["estudiante"],
+      "acceptanceCriteria": [
+        "Un check-in entre 5 minutos antes del inicio y 15 minutos después deja la reserva en curso y registra la hora",
+        "Un check-in con el código de otra sala es rechazado indicando cuál es la sala reservada",
+        "Un check-in sobre una reserva ya liberada es rechazado"
+      ]
+    },
+    {
+      "id": "liberar-reserva-sin-check-in",
+      "kind": "funcional",
+      "statement": "El sistema libera sola la reserva que no tiene check-in a los 15 minutos de su inicio",
+      "priority": "must",
+      "personaIds": ["estudiante", "personal-de-biblioteca"],
+      "acceptanceCriteria": [
+        "Una reserva confirmada sin check-in pasa a liberada a más tardar 1 minuto después de cumplidos los 15 minutos desde su inicio",
+        "El tiempo restante de esa reserva queda disponible para otras reservas",
+        "La liberación ocurre aunque ningún usuario tenga la app abierta"
+      ]
+    },
+    {
+      "id": "ver-ocupacion-del-dia",
+      "kind": "funcional",
+      "statement": "El personal puede ver la ocupación del día de todas las salas",
+      "priority": "must",
+      "personaIds": ["personal-de-biblioteca"],
+      "acceptanceCriteria": [
+        "Se listan las 12 salas con sus reservas y bloqueos del día ordenados por hora",
+        "Cada reserva muestra su estado, su horario y el correo de quien reservó",
+        "Un estudiante que intenta abrir esta vista recibe un rechazo de autorización"
+      ]
+    },
+    {
+      "id": "bloquear-sala",
+      "kind": "funcional",
+      "statement": "El personal puede bloquear una sala por mantención en un rango horario y levantar el bloqueo antes de su fin",
+      "priority": "must",
+      "personaIds": ["personal-de-biblioteca"],
+      "acceptanceCriteria": [
+        "Un bloqueo exige sala, inicio, fin posterior al inicio y un motivo",
+        "Mientras el bloqueo esté vigente, la sala no se puede reservar en ese rango",
+        "Al crear el bloqueo, las reservas confirmadas que se cruzan con él quedan canceladas y el personal ve cuántas fueron",
+        "Levantar el bloqueo deja la sala disponible desde ese momento y registra quién lo levantó y cuándo"
+      ]
+    },
+    {
+      "id": "disponibilidad-rapida",
+      "kind": "no-funcional",
+      "statement": "La consulta de disponibilidad y la vista de ocupación responden rápido desde el celular",
+      "priority": "should",
+      "personaIds": [],
+      "acceptanceCriteria": [
+        "La disponibilidad de las 12 salas para un día responde en menos de 1 segundo con 200 reservas en ese día",
+        "La vista de ocupación del día responde en menos de 2 segundos con 200 reservas en ese día"
+      ]
+    },
+    {
+      "id": "uso-desde-celular",
+      "kind": "no-funcional",
+      "statement": "El estudiante puede completar todo el recorrido desde el navegador del celular",
+      "priority": "must",
+      "personaIds": ["estudiante"],
+      "acceptanceCriteria": [
+        "Iniciar sesión, reservar, cancelar y hacer check-in funcionan en pantallas de 360 px de ancho sin desplazamiento horizontal"
+      ]
+    }
+  ],
+  "businessRules": [
+    {
+      "id": "solo-correo-institucional",
+      "statement": "Solo pueden iniciar sesión correos del dominio de la universidad que pertenezcan a cuentas activas",
+      "enforcedAt": "backend",
+      "relatedRefs": [{ "kind": "requirement", "id": "iniciar-sesion-correo-institucional" }]
+    },
+    {
+      "id": "duracion-maxima-dos-horas",
+      "statement": "Una reserva dura entre 30 minutos y 2 horas, en bloques de 30 minutos, dentro del horario de atención",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "reservar-sala" },
+        { "kind": "edge-case", "id": "reserva-que-cruza-el-cierre" }
+      ]
+    },
+    {
+      "id": "una-reserva-activa-por-estudiante",
+      "statement": "Un estudiante no puede tener más de una reserva confirmada o en curso cuya hora de fin no haya pasado",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "reservar-sala" },
+        { "kind": "edge-case", "id": "estudiante-reserva-dos-veces-a-la-vez" }
+      ]
+    },
+    {
+      "id": "sin-solapamiento-en-sala",
+      "statement": "Una sala no puede tener dos reservas activas, ni una reserva activa y un bloqueo vigente, cuyos rangos de tiempo se solapen",
+      "enforcedAt": "ambos",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "reservar-sala" },
+        { "kind": "requirement", "id": "bloquear-sala" },
+        { "kind": "edge-case", "id": "dos-estudiantes-misma-sala" }
+      ]
+    },
+    {
+      "id": "liberacion-a-los-quince-minutos",
+      "statement": "Una reserva confirmada sin check-in pasa a liberada cuando se cumplen 15 minutos desde su inicio, medidos con la hora del servidor",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "liberar-reserva-sin-check-in" },
+        { "kind": "requirement", "id": "hacer-check-in" },
+        { "kind": "edge-case", "id": "check-in-en-el-limite" }
+      ]
+    },
+    {
+      "id": "check-in-solo-del-titular",
+      "statement": "Solo el estudiante que hizo la reserva puede hacer su check-in, y solo con el código de la sala reservada",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "hacer-check-in" },
+        { "kind": "edge-case", "id": "codigo-de-otra-sala" }
+      ]
+    },
+    {
+      "id": "estudiante-solo-gestiona-lo-suyo",
+      "statement": "Un estudiante solo puede ver el detalle de sus propias reservas y cancelar las suyas; de las demás solo ve que la sala está ocupada",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "consultar-disponibilidad" },
+        { "kind": "requirement", "id": "cancelar-reserva" }
+      ]
+    },
+    {
+      "id": "solo-personal-bloquea-y-ve-ocupacion",
+      "statement": "Solo el personal de biblioteca puede crear o levantar bloqueos y ver la ocupación del día con los datos de quien reservó",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "ver-ocupacion-del-dia" },
+        { "kind": "requirement", "id": "bloquear-sala" }
+      ]
+    },
+    {
+      "id": "bloqueo-cancela-reservas-cruzadas",
+      "statement": "Crear un bloqueo cancela en la misma operación las reservas confirmadas de esa sala que se cruzan con su rango",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "bloquear-sala" },
+        { "kind": "edge-case", "id": "bloqueo-sobre-reservas-existentes" }
+      ]
+    }
+  ],
+  "edgeCases": [
+    {
+      "id": "dos-estudiantes-misma-sala",
+      "scenario": "Dos estudiantes reservan la misma sala en rangos que se solapan casi en el mismo instante",
+      "expectedBehavior": "Solo la primera reserva en confirmarse queda registrada; la segunda es rechazada con un mensaje de que la sala ya no está libre y se le muestra la disponibilidad actualizada",
+      "severity": "alta"
+    },
+    {
+      "id": "estudiante-reserva-dos-veces-a-la-vez",
+      "scenario": "Un estudiante envía dos reservas para salas distintas casi al mismo tiempo, por ejemplo desde dos pestañas",
+      "expectedBehavior": "Solo una queda confirmada; la otra es rechazada por la regla de una reserva activa",
+      "severity": "alta"
+    },
+    {
+      "id": "bloqueo-sobre-reservas-existentes",
+      "scenario": "El personal bloquea una sala en un rango donde ya hay reservas confirmadas o una reserva en curso",
+      "expectedBehavior": "Las reservas confirmadas se cancelan y el estudiante las ve canceladas por mantención al abrir la app; si hay una reserva en curso, el bloqueo se rechaza hasta que el personal ajuste el inicio después de su fin",
+      "severity": "alta"
+    },
+    {
+      "id": "check-in-en-el-limite",
+      "scenario": "El estudiante escanea el código justo cuando se cumplen los 15 minutos, mientras el sistema está liberando la reserva",
+      "expectedBehavior": "Gana lo que se registre primero según la hora del servidor: si la reserva ya está liberada, el check-in es rechazado y se le ofrece reservar si la sala sigue libre; nunca quedan ambos estados a la vez",
+      "severity": "media"
+    },
+    {
+      "id": "codigo-de-otra-sala",
+      "scenario": "El estudiante escanea el código QR de una sala distinta a la que reservó",
+      "expectedBehavior": "El check-in es rechazado indicando el nombre de la sala reservada, y la reserva sigue confirmada hasta que se cumpla el plazo",
+      "severity": "media"
+    },
+    {
+      "id": "reserva-que-cruza-el-cierre",
+      "scenario": "Un estudiante intenta reservar 2 horas empezando 1 hora antes del cierre de la biblioteca",
+      "expectedBehavior": "La reserva es rechazada indicando la hora de cierre, y se le ofrece la duración máxima que cabe antes del cierre",
+      "severity": "baja"
+    },
+    {
+      "id": "grupo-que-se-queda-de-mas",
+      "scenario": "Termina una reserva en curso y el grupo sigue en la sala cuando llega el grupo de la siguiente reserva",
+      "expectedBehavior": "La reserva anterior queda finalizada a su hora de fin y la sala aparece asignada a la siguiente reserva en la vista de ocupación, para que el personal pueda intervenir con ese respaldo",
+      "severity": "media"
+    },
+    {
+      "id": "sin-salas-libres",
+      "scenario": "En el rango elegido las 12 salas están reservadas o bloqueadas",
+      "expectedBehavior": "Se muestra que no hay salas libres en ese rango y el próximo horario libre de cada sala en el mismo día, no una lista vacía sin explicación",
+      "severity": "baja"
+    }
+  ],
+  "confidence": 0.84
+}

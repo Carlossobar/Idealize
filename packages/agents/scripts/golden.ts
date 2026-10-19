@@ -25,9 +25,19 @@ import {
 
 import rotacionInput from '../test/golden/a1/rotacion-soporte.input.json' with { type: 'json' };
 import tallerInput from '../test/golden/a1/taller-repuestos.input.json' with { type: 'json' };
+import reservasInput from '../test/golden/a1/reservas-salas-estudio.input.json' with { type: 'json' };
+import colacionesInput from '../test/golden/a1/pedidos-colaciones.input.json' with { type: 'json' };
+import voluntariadoInput from '../test/golden/a1/voluntariado-ong.input.json' with { type: 'json' };
 import a1Rotacion from '../test/golden/a1/rotacion-soporte.output.json' with { type: 'json' };
 import a1Taller from '../test/golden/a1/taller-repuestos.output.json' with { type: 'json' };
+import a1Reservas from '../test/golden/a1/reservas-salas-estudio.output.json' with { type: 'json' };
+import a1Colaciones from '../test/golden/a1/pedidos-colaciones.output.json' with { type: 'json' };
+import a1Voluntariado from '../test/golden/a1/voluntariado-ong.output.json' with { type: 'json' };
 import a2Rotacion from '../test/golden/a2/rotacion-soporte.output.json' with { type: 'json' };
+import a2Taller from '../test/golden/a2/taller-repuestos.output.json' with { type: 'json' };
+import a2Reservas from '../test/golden/a2/reservas-salas-estudio.output.json' with { type: 'json' };
+import a2Colaciones from '../test/golden/a2/pedidos-colaciones.output.json' with { type: 'json' };
+import a2Voluntariado from '../test/golden/a2/voluntariado-ong.output.json' with { type: 'json' };
 import a3Rotacion from '../test/golden/a3/rotacion-soporte.output.json' with { type: 'json' };
 import a4Rotacion from '../test/golden/a4/rotacion-soporte.output.json' with { type: 'json' };
 import a5Rotacion from '../test/golden/a5/rotacion-soporte.output.json' with { type: 'json' };
@@ -35,16 +45,35 @@ import a6Rotacion from '../test/golden/a6/rotacion-soporte.output.json' with { t
 
 const GOLDEN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'test', 'golden');
 
-const CASES: GoldenCase[] = [rotacionInput as GoldenCase, tallerInput as GoldenCase];
+const CASES: GoldenCase[] = [
+  rotacionInput as GoldenCase,
+  tallerInput as GoldenCase,
+  reservasInput as GoldenCase,
+  colacionesInput as GoldenCase,
+  voluntariadoInput as GoldenCase,
+];
 
 /**
- * El segundo caso solo tiene snapshot de A1 todavía: los de A2 a A4 se graban
- * la primera vez que el runner corre con `--update` contra la API real. Hasta
- * entonces se reportan como "sin referencia", no como regresión.
+ * A1 y A2 tienen snapshot en los cinco casos (ID-97, ID-117). De A3 en
+ * adelante solo el primero: los demás se graban la primera vez que el runner
+ * corre con `--update` contra la API real. Hasta entonces se reportan como
+ * "sin referencia", no como regresión.
  */
 const SNAPSHOTS: GoldenSnapshots = {
-  A1_DISCOVERY: { 'rotacion-soporte': a1Rotacion, 'taller-repuestos': a1Taller },
-  A2_DATAMODEL: { 'rotacion-soporte': a2Rotacion },
+  A1_DISCOVERY: {
+    'rotacion-soporte': a1Rotacion,
+    'taller-repuestos': a1Taller,
+    'reservas-salas-estudio': a1Reservas,
+    'pedidos-colaciones': a1Colaciones,
+    'voluntariado-ong': a1Voluntariado,
+  },
+  A2_DATAMODEL: {
+    'rotacion-soporte': a2Rotacion,
+    'taller-repuestos': a2Taller,
+    'reservas-salas-estudio': a2Reservas,
+    'pedidos-colaciones': a2Colaciones,
+    'voluntariado-ong': a2Voluntariado,
+  },
   A3_APIDESIGNER: { 'rotacion-soporte': a3Rotacion },
   A4_UXDESIGNER: { 'rotacion-soporte': a4Rotacion },
   A5_ARCHITECT: { 'rotacion-soporte': a5Rotacion },

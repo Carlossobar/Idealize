@@ -1,0 +1,501 @@
+{
+  "entities": [
+    {
+      "id": "colaborador",
+      "name": "Colaborador",
+      "tableName": "colaborador",
+      "description": "Persona de la planta habilitada para pedir almuerzo; su rol le agrega permisos de casino o de recursos humanos",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador del colaborador"
+        },
+        {
+          "id": "rut",
+          "name": "rut",
+          "type": "varchar",
+          "typeParams": "12",
+          "nullable": false,
+          "unique": true,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "RUT con el que recursos humanos lo identifica en la planilla"
+        },
+        {
+          "id": "nombre",
+          "name": "nombre",
+          "type": "varchar",
+          "typeParams": "120",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Nombre completo que aparece en el resumen mensual"
+        },
+        {
+          "id": "correo",
+          "name": "correo",
+          "type": "varchar",
+          "typeParams": "254",
+          "nullable": false,
+          "unique": true,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Correo con el que inicia sesión"
+        },
+        {
+          "id": "rol",
+          "name": "rol",
+          "type": "enum",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "colaborador",
+          "enumValues": ["colaborador", "casino", "rrhh"],
+          "description": "Permisos adicionales; todos los roles pueden pedir su propio almuerzo"
+        },
+        {
+          "id": "activo",
+          "name": "activo",
+          "type": "boolean",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "true",
+          "enumValues": [],
+          "description": "Falso cuando recursos humanos lo da de baja; deja de poder pedir pero conserva sus pedidos"
+        },
+        {
+          "id": "creado-por",
+          "name": "creado_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Analista de recursos humanos que lo dio de alta; nulo solo para la cuenta inicial creada al instalar el sistema"
+        },
+        {
+          "id": "creado-en",
+          "name": "creado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento del alta"
+        },
+        {
+          "id": "actualizado-por",
+          "name": "actualizado_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Quién hizo la última modificación, como una baja; nulo si nunca se modificó"
+        },
+        {
+          "id": "actualizado-en",
+          "name": "actualizado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Momento de la última modificación; nulo si nunca se modificó"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "dia-de-servicio",
+      "name": "Día de servicio",
+      "tableName": "dia_servicio",
+      "description": "Fecha en que el casino sirve almuerzo; agrupa las opciones de menú de ese día y define el corte de pedidos (11:00 del día anterior)",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador del día de servicio"
+        },
+        {
+          "id": "fecha",
+          "name": "fecha",
+          "type": "date",
+          "typeParams": null,
+          "nullable": false,
+          "unique": true,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Fecha del almuerzo; hay un solo día de servicio por fecha"
+        },
+        {
+          "id": "creado-por",
+          "name": "creado_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Encargado del casino que creó el día"
+        },
+        {
+          "id": "creado-en",
+          "name": "creado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento de creación"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "opcion-de-menu",
+      "name": "Opción de menú",
+      "tableName": "opcion_menu",
+      "description": "Uno de los hasta 3 menús que se ofrecen en un día de servicio, con su precio vigente",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador de la opción"
+        },
+        {
+          "id": "dia-de-servicio-id",
+          "name": "dia_servicio_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Día de servicio al que pertenece"
+        },
+        {
+          "id": "nombre",
+          "name": "nombre",
+          "type": "varchar",
+          "typeParams": "120",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Nombre del menú que ve el colaborador al elegir"
+        },
+        {
+          "id": "descripcion",
+          "name": "descripcion",
+          "type": "text",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Detalle de la preparación; puede faltar si el nombre basta"
+        },
+        {
+          "id": "precio",
+          "name": "precio",
+          "type": "decimal",
+          "typeParams": "10,2",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "3500.00",
+          "enumValues": [],
+          "description": "Precio vigente en pesos, mayor o igual a cero; se copia al monto del pedido al pedir o cambiar"
+        },
+        {
+          "id": "creado-por",
+          "name": "creado_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Encargado del casino que cargó la opción"
+        },
+        {
+          "id": "creado-en",
+          "name": "creado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento de carga"
+        },
+        {
+          "id": "actualizado-por",
+          "name": "actualizado_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Quién modificó por última vez el nombre, la descripción o el precio; nulo si nunca se modificó"
+        },
+        {
+          "id": "actualizado-en",
+          "name": "actualizado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Momento de la última modificación; nulo si nunca se modificó"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "pedido",
+      "name": "Pedido",
+      "tableName": "pedido",
+      "description": "Elección de un colaborador para el almuerzo de una fecha, con el monto que se le descontará por planilla",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador del pedido"
+        },
+        {
+          "id": "colaborador-id",
+          "name": "colaborador_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Colaborador que pide y a quien se le descuenta; también es quien crea y modifica el pedido"
+        },
+        {
+          "id": "opcion-de-menu-id",
+          "name": "opcion_menu_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Opción de menú elegida; al cambiar de opción se actualiza en el mismo pedido"
+        },
+        {
+          "id": "fecha",
+          "name": "fecha",
+          "type": "date",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Fecha del almuerzo, igual a la del día de servicio de la opción; se guarda para hacer cumplir un pedido por persona y día y para agrupar el resumen mensual"
+        },
+        {
+          "id": "monto",
+          "name": "monto",
+          "type": "decimal",
+          "typeParams": "10,2",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Precio de la opción copiado al crear o cambiar el pedido; no cambia si después se modifica el precio"
+        },
+        {
+          "id": "estado",
+          "name": "estado",
+          "type": "enum",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "confirmado",
+          "enumValues": ["confirmado", "cancelado"],
+          "description": "Solo los confirmados cuentan para el casino y el resumen; volver a pedir tras cancelar reactiva este mismo pedido"
+        },
+        {
+          "id": "creado-en",
+          "name": "creado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento en que se hizo el pedido; sirve para auditar el cumplimiento del corte"
+        },
+        {
+          "id": "actualizado-en",
+          "name": "actualizado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Momento del último cambio de opción o cancelación; nulo si nunca se modificó"
+        }
+      ],
+      "primaryKey": ["id"]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "opcion-de-menu-pertenece-a-dia",
+      "fromEntityId": "opcion-de-menu",
+      "toEntityId": "dia-de-servicio",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "dia-de-servicio-id",
+      "joinTableName": null,
+      "onDelete": "cascade",
+      "description": "Una opción no tiene sentido fuera de su día de servicio, así que se borra con él; si alguna opción ya tiene pedidos, la restricción de pedido hace fallar el borrado completo"
+    },
+    {
+      "id": "pedido-elige-opcion-de-menu",
+      "fromEntityId": "pedido",
+      "toEntityId": "opcion-de-menu",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "opcion-de-menu-id",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "No se puede borrar una opción con pedidos: se perderían montos que se descuentan por planilla"
+    },
+    {
+      "id": "pedido-de-colaborador",
+      "fromEntityId": "pedido",
+      "toEntityId": "colaborador",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "colaborador-id",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "No se borra un colaborador con pedidos: la baja se marca con activo en falso para conservar el historial de descuentos"
+    },
+    {
+      "id": "dia-de-servicio-creado-por-colaborador",
+      "fromEntityId": "dia-de-servicio",
+      "toEntityId": "colaborador",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "creado-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Trazabilidad de quién creó el día de servicio; no se borra a un colaborador que dejó registros"
+    },
+    {
+      "id": "opcion-de-menu-creada-por-colaborador",
+      "fromEntityId": "opcion-de-menu",
+      "toEntityId": "colaborador",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "creado-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Trazabilidad de quién cargó la opción y su precio"
+    },
+    {
+      "id": "opcion-de-menu-actualizada-por-colaborador",
+      "fromEntityId": "opcion-de-menu",
+      "toEntityId": "colaborador",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "actualizado-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Trazabilidad de quién modificó por última vez la opción, en particular su precio"
+    },
+    {
+      "id": "colaborador-creado-por-colaborador",
+      "fromEntityId": "colaborador",
+      "toEntityId": "colaborador",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "creado-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Trazabilidad de qué analista de recursos humanos dio de alta a cada colaborador"
+    },
+    {
+      "id": "colaborador-actualizado-por-colaborador",
+      "fromEntityId": "colaborador",
+      "toEntityId": "colaborador",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "actualizado-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Trazabilidad de quién hizo la última modificación del colaborador, como su baja"
+    }
+  ],
+  "indexes": [
+    {
+      "id": "pedido-por-colaborador-y-fecha",
+      "entityId": "pedido",
+      "attributeIds": ["colaborador-id", "fecha"],
+      "unique": true,
+      "rationale": "Hace cumplir un pedido por persona y día, y acelera la búsqueda del pedido existente al pedir y el listado de pedidos propios del mes"
+    },
+    {
+      "id": "pedido-por-opcion-y-estado",
+      "entityId": "pedido",
+      "attributeIds": ["opcion-de-menu-id", "estado"],
+      "unique": false,
+      "rationale": "El conteo de porciones del casino cuenta los pedidos confirmados de cada opción de un día"
+    },
+    {
+      "id": "pedido-por-fecha-y-estado",
+      "entityId": "pedido",
+      "attributeIds": ["fecha", "estado"],
+      "unique": false,
+      "rationale": "El resumen mensual de recursos humanos filtra los pedidos confirmados por rango de fechas del mes antes de agrupar por colaborador"
+    },
+    {
+      "id": "opcion-de-menu-por-dia",
+      "entityId": "opcion-de-menu",
+      "attributeIds": ["dia-de-servicio-id"],
+      "unique": false,
+      "rationale": "Listar las opciones de un día al pedir y al contar porciones, y verificar el máximo de 3 opciones por día"
+    },
+    {
+      "id": "dia-de-servicio-por-fecha",
+      "entityId": "dia-de-servicio",
+      "attributeIds": ["fecha"],
+      "unique": true,
+      "rationale": "Hace cumplir un solo día de servicio por fecha y acelera la búsqueda de los días abiertos a pedidos"
+    }
+  ],
+  "confidence": 0.77
+}

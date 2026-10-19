@@ -1,0 +1,428 @@
+{
+  "problem": {
+    "statement": "El casino de la planta cocina el almuerzo para unas 300 personas sin saber con certeza cuántas porciones de cada menú se van a pedir, así que todos los días sobra o falta comida. Además, recursos humanos arma a mano el descuento mensual por planilla a partir de hojas de papel.",
+    "context": "Cada día el casino ofrece 3 menús. Hoy cada persona anota su pedido en una hoja el día anterior, el casino cuenta las porciones a partir de esa hoja y recursos humanos suma los almuerzos de cada persona para descontar 3.500 pesos por almuerzo en la liquidación de fin de mes. La hoja no impone un horario de corte, se puede leer mal y no deja registro confiable de quién pidió qué, así que el conteo de porciones y el descuento salen de la misma fuente frágil.",
+    "currentWorkarounds": [
+      "Hoja de papel en la que cada persona anota su menú el día anterior",
+      "Conteo manual de la hoja por parte del casino para decidir cuánto cocinar",
+      "Suma manual de las hojas del mes por parte de recursos humanos para calcular el descuento por planilla"
+    ],
+    "successMetrics": [
+      {
+        "id": "desviacion-de-porciones",
+        "metric": "Diferencia diaria entre las porciones que prepara el casino y los pedidos confirmados al corte",
+        "target": "Menos de 5% por menú en al menos 4 de cada 5 días de servicio durante el primer mes"
+      },
+      {
+        "id": "adopcion-de-pedidos",
+        "metric": "Porcentaje de almuerzos servidos que fueron pedidos a través del sistema",
+        "target": "Al menos 90% al cierre del primer mes de uso"
+      },
+      {
+        "id": "reclamos-por-descuento",
+        "metric": "Reclamos de colaboradores por descuentos de almuerzo mal calculados en la liquidación",
+        "target": "Cero reclamos por mes atribuibles a un error del resumen"
+      },
+      {
+        "id": "tiempo-de-resumen-mensual",
+        "metric": "Tiempo que le toma a recursos humanos obtener el resumen mensual por persona",
+        "target": "Menos de 5 minutos desde que lo solicita hasta tener el archivo exportado"
+      }
+    ],
+    "outOfScope": [
+      "Cobrar o pagar el almuerzo en línea: el cobro sigue siendo por descuento de planilla",
+      "Cargar el descuento directamente en el software de remuneraciones",
+      "Controlar en el casino quién retiró efectivamente su almuerzo",
+      "Gestionar dietas especiales, alergias o pedidos personalizados",
+      "Manejar inventario, compras o recetas del casino",
+      "Pedidos para visitas o personas externas a la planta"
+    ]
+  },
+  "targetUsers": {
+    "personas": [
+      {
+        "id": "colaborador",
+        "name": "Colaborador de la planta",
+        "role": "colaborador",
+        "goals": [
+          "Elegir su menú del día siguiente en menos de un minuto desde el celular o el computador",
+          "Tener certeza de que su pedido quedó registrado y de cuánto se le va a descontar"
+        ],
+        "painPoints": [
+          "Si no alcanza a anotarse en la hoja se queda sin su menú preferido o sin almuerzo",
+          "No tiene cómo verificar cuántos almuerzos se le descuentan a fin de mes"
+        ],
+        "technicalProficiency": "baja"
+      },
+      {
+        "id": "encargado-de-casino",
+        "name": "Encargado del casino",
+        "role": "casino",
+        "goals": [
+          "Publicar las opciones de menú de cada día de servicio",
+          "Saber, una vez cerrado el corte, cuántas porciones de cada menú tiene que preparar"
+        ],
+        "painPoints": [
+          "Cocina de más o de menos porque la hoja es incompleta o ilegible",
+          "Pierde tiempo contando la hoja a mano cada día"
+        ],
+        "technicalProficiency": "media"
+      },
+      {
+        "id": "analista-de-rrhh",
+        "name": "Analista de recursos humanos",
+        "role": "rrhh",
+        "goals": [
+          "Obtener a fin de mes cuántos almuerzos y qué monto descontar a cada persona",
+          "Mantener al día quién puede pedir almuerzo"
+        ],
+        "painPoints": [
+          "Suma a mano las hojas de todo el mes y los errores terminan en reclamos",
+          "No tiene un registro confiable para responder cuando alguien cuestiona su descuento"
+        ],
+        "technicalProficiency": "media"
+      }
+    ],
+    "primaryPersonaId": "colaborador"
+  },
+  "mvpScope": {
+    "primaryJourney": [
+      {
+        "order": 1,
+        "actorPersonaId": "encargado-de-casino",
+        "action": "Crea el día de servicio de una fecha y carga sus opciones de menú con nombre, descripción y precio",
+        "systemResponse": "Registra el día con sus opciones (máximo 3) y lo deja visible para que los colaboradores pidan hasta las 11:00 del día anterior"
+      },
+      {
+        "order": 2,
+        "actorPersonaId": "colaborador",
+        "action": "Abre el sistema desde el celular y revisa los días de servicio que aún aceptan pedidos",
+        "systemResponse": "Muestra cada día abierto con sus opciones de menú, el precio y la hora exacta de corte, y marca los días en que ya tiene pedido"
+      },
+      {
+        "order": 3,
+        "actorPersonaId": "colaborador",
+        "action": "Elige una opción de menú para el almuerzo de mañana antes de las 11:00",
+        "systemResponse": "Registra el pedido confirmado con el monto igual al precio vigente de la opción, y muestra la confirmación con el menú elegido, el monto y hasta cuándo puede cambiarlo"
+      },
+      {
+        "order": 4,
+        "actorPersonaId": "colaborador",
+        "action": "Cambia de opinión antes del corte y elige otro menú para el mismo día",
+        "systemResponse": "Reemplaza la opción del pedido existente en vez de crear un segundo pedido, y actualiza el monto al precio de la nueva opción"
+      },
+      {
+        "order": 5,
+        "actorPersonaId": "encargado-de-casino",
+        "action": "Después de las 11:00 abre el día de servicio de mañana",
+        "systemResponse": "Muestra el total de porciones confirmadas por cada opción de menú y el total del día, ya sin posibilidad de cambios por parte de los colaboradores"
+      },
+      {
+        "order": 6,
+        "actorPersonaId": "analista-de-rrhh",
+        "action": "A fin de mes solicita el resumen mensual y lo exporta",
+        "systemResponse": "Entrega por cada colaborador su RUT, nombre, cantidad de almuerzos confirmados y monto total a descontar, y permite descargarlo como CSV"
+      },
+      {
+        "order": 7,
+        "actorPersonaId": "colaborador",
+        "action": "Consulta sus pedidos del mes",
+        "systemResponse": "Muestra sus pedidos confirmados del mes con el menú, la fecha y el monto de cada uno, y el total que se le descontará"
+      }
+    ],
+    "includedCapabilities": [
+      "Crear días de servicio y cargar hasta 3 opciones de menú con su precio",
+      "Pedir, cambiar y cancelar el almuerzo de un día hasta las 11:00 del día anterior",
+      "Ver el total de porciones por opción de menú de un día de servicio",
+      "Generar y exportar en CSV el resumen mensual por persona para el descuento por planilla",
+      "Consultar los pedidos propios del mes con su monto",
+      "Mantener el padrón de colaboradores habilitados para pedir (alta y baja)"
+    ],
+    "deferredCapabilities": [
+      "Recordatorio a quienes no han pedido antes del corte",
+      "Registro de retiro del almuerzo en el casino",
+      "Cierre formal del mes que bloquee cambios en el resumen ya enviado a remuneraciones",
+      "Integración automática con el software de remuneraciones",
+      "Plantillas de menú recurrentes para no cargar cada día desde cero",
+      "Pedidos a nombre de otra persona o para visitas",
+      "Carga masiva del padrón de colaboradores desde un archivo"
+    ],
+    "assumptions": [
+      "Se asume que el producto atiende a una sola planta con un solo casino, y que no debe aislar datos entre organizaciones.",
+      "Se asume que el corte es a las 11:00 en hora de Chile continental (America/Santiago) según el reloj del servidor, y que un pedido registrado a las 11:00:00 o después queda fuera de plazo.",
+      "Se asume que el corte es el día calendario anterior aunque sea fin de semana o festivo: el almuerzo del lunes se pide hasta el domingo a las 11:00.",
+      "Se asume que el colaborador puede cambiar o cancelar su pedido solo hasta el corte, y que después del corte el pedido queda firme y se descuenta aunque no retire el almuerzo. El usuario no definió qué pasa con cancelaciones posteriores al corte.",
+      "Se asume que el monto de cada pedido queda fijado con el precio vigente de la opción al momento de pedir o cambiar el pedido, de modo que si el precio cambia a mitad de mes los pedidos ya hechos conservan el precio anterior. El usuario no definió cómo tratar un cambio de precio.",
+      "Se asume que el encargado del casino registra el precio de cada opción al cargar el menú, con 3.500 pesos por defecto, y que ese precio no requiere aprobación de recursos humanos.",
+      "Se asume que el resumen mensual agrupa los pedidos por la fecha del almuerzo y no por la fecha en que se hizo el pedido: un almuerzo del 1 de noviembre pedido el 31 de octubre se descuenta en noviembre.",
+      "Se asume que solo se descuentan los pedidos confirmados; los cancelados antes del corte no generan cargo.",
+      "Se asume que quien no pidió antes del corte no tiene almuerzo garantizado y que el sistema no registra almuerzos servidos sin pedido.",
+      "Se asume que cada colaborador inicia sesión con una cuenta individual asociada a su correo y que recursos humanos lo identifica en la planilla por su RUT.",
+      "Se asume que el personal del casino y de recursos humanos también pide su almuerzo con la misma cuenta, y que su rol solo les agrega permisos.",
+      "Se asume que un colaborador dado de baja ya no puede pedir, pero sus pedidos confirmados se mantienen y se descuentan.",
+      "Se asume que el casino necesita solo los totales por opción de menú y no la lista nominal de quién pidió qué.",
+      "Se asume que un día sin opciones de menú cargadas es un día sin servicio de almuerzo."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "cargar-menu-del-dia",
+      "kind": "funcional",
+      "statement": "El encargado del casino puede crear un día de servicio y cargarle hasta 3 opciones de menú con nombre, descripción y precio",
+      "priority": "must",
+      "personaIds": ["encargado-de-casino"],
+      "acceptanceCriteria": [
+        "Crear un día de servicio para una fecha que ya tiene uno es rechazado",
+        "Agregar una cuarta opción a un día de servicio es rechazado",
+        "Una opción sin precio toma 3.500 pesos por defecto, y un precio negativo es rechazado",
+        "Eliminar una opción que ya tiene pedidos es rechazado"
+      ]
+    },
+    {
+      "id": "elegir-menu",
+      "kind": "funcional",
+      "statement": "El colaborador puede elegir una opción de menú para un día de servicio antes del corte",
+      "priority": "must",
+      "personaIds": ["colaborador"],
+      "acceptanceCriteria": [
+        "Un pedido hecho antes de las 11:00 del día anterior queda confirmado con el monto igual al precio de la opción en ese momento",
+        "Un pedido hecho a las 11:00 o después del día anterior es rechazado con un mensaje que indica que el corte ya pasó",
+        "Un colaborador que ya tiene pedido para ese día no puede crear un segundo pedido: su elección reemplaza la anterior",
+        "Un colaborador dado de baja no puede pedir"
+      ]
+    },
+    {
+      "id": "modificar-o-cancelar-pedido",
+      "kind": "funcional",
+      "statement": "El colaborador puede cambiar de opción o cancelar su pedido hasta el corte",
+      "priority": "must",
+      "personaIds": ["colaborador"],
+      "acceptanceCriteria": [
+        "Cambiar de opción antes del corte actualiza la opción y el monto del mismo pedido",
+        "Cancelar antes del corte deja el pedido como cancelado y fuera del conteo del casino y del resumen mensual",
+        "Cambiar o cancelar a las 11:00 o después del día anterior es rechazado",
+        "Un colaborador no puede modificar el pedido de otra persona"
+      ]
+    },
+    {
+      "id": "ver-porciones-por-menu",
+      "kind": "funcional",
+      "statement": "El encargado del casino puede ver cuántas porciones de cada opción tiene que preparar para un día de servicio",
+      "priority": "must",
+      "personaIds": ["encargado-de-casino"],
+      "acceptanceCriteria": [
+        "Para un día de servicio se muestra el total de pedidos confirmados por opción y el total del día",
+        "Los pedidos cancelados no se cuentan",
+        "Antes del corte el conteo se muestra como provisorio; después del corte se muestra como definitivo"
+      ]
+    },
+    {
+      "id": "resumen-mensual-por-persona",
+      "kind": "funcional",
+      "statement": "Recursos humanos puede obtener el resumen mensual de almuerzos y montos a descontar por persona y exportarlo",
+      "priority": "must",
+      "personaIds": ["analista-de-rrhh"],
+      "acceptanceCriteria": [
+        "Dado un mes, el resumen lista por colaborador su RUT, nombre, cantidad de pedidos confirmados y la suma de sus montos",
+        "La suma de los montos del resumen coincide al peso con la suma de los montos de los pedidos confirmados del mes",
+        "Los colaboradores sin pedidos confirmados en el mes no aparecen en el resumen",
+        "El resumen se puede descargar como archivo CSV"
+      ]
+    },
+    {
+      "id": "consultar-pedidos-propios",
+      "kind": "funcional",
+      "statement": "El colaborador puede consultar sus pedidos de un mes con el monto de cada uno y el total a descontar",
+      "priority": "should",
+      "personaIds": ["colaborador"],
+      "acceptanceCriteria": [
+        "Se listan solo los pedidos del colaborador que consulta",
+        "El total mostrado coincide con el monto que le corresponde en el resumen mensual de recursos humanos"
+      ]
+    },
+    {
+      "id": "mantener-padron-de-colaboradores",
+      "kind": "funcional",
+      "statement": "Recursos humanos puede dar de alta y de baja a los colaboradores habilitados para pedir",
+      "priority": "must",
+      "personaIds": ["analista-de-rrhh"],
+      "acceptanceCriteria": [
+        "Dar de alta a un colaborador con un RUT o un correo ya registrado es rechazado",
+        "Un colaborador dado de baja no puede iniciar nuevos pedidos y sus pedidos confirmados se conservan",
+        "Queda registrado quién hizo cada alta o baja y cuándo"
+      ]
+    },
+    {
+      "id": "uso-desde-celular",
+      "kind": "no-funcional",
+      "statement": "El flujo de pedido funciona desde el navegador del celular y del computador",
+      "priority": "must",
+      "personaIds": ["colaborador"],
+      "acceptanceCriteria": [
+        "El pedido se puede completar en una pantalla de 360 px de ancho sin desplazamiento horizontal",
+        "Elegir menú toma como máximo 3 toques desde que se abre el sistema con sesión iniciada"
+      ]
+    },
+    {
+      "id": "carga-antes-del-corte",
+      "kind": "no-funcional",
+      "statement": "El sistema soporta la concentración de pedidos en los minutos previos al corte",
+      "priority": "should",
+      "personaIds": [],
+      "acceptanceCriteria": [
+        "Con 300 pedidos registrados en los últimos 15 minutos antes del corte, cada pedido responde en menos de 2 segundos"
+      ]
+    }
+  ],
+  "businessRules": [
+    {
+      "id": "corte-a-las-once-del-dia-anterior",
+      "statement": "Un pedido solo puede crearse, cambiarse o cancelarse antes de las 11:00 (America/Santiago) del día anterior a la fecha del almuerzo, según el reloj del servidor",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "elegir-menu" },
+        { "kind": "requirement", "id": "modificar-o-cancelar-pedido" },
+        { "kind": "edge-case", "id": "pedido-en-el-limite-del-corte" }
+      ]
+    },
+    {
+      "id": "un-pedido-por-persona-y-dia",
+      "statement": "Un colaborador tiene como máximo un pedido por fecha de almuerzo, esté confirmado o cancelado",
+      "enforcedAt": "ambos",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "elegir-menu" },
+        { "kind": "edge-case", "id": "pedido-desde-dos-dispositivos" }
+      ]
+    },
+    {
+      "id": "monto-fijado-al-pedir",
+      "statement": "El monto del pedido se copia del precio de la opción al crear o cambiar el pedido, y no cambia si después se modifica el precio de la opción",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "elegir-menu" },
+        { "kind": "requirement", "id": "resumen-mensual-por-persona" },
+        { "kind": "edge-case", "id": "cambio-de-precio-con-pedidos" }
+      ]
+    },
+    {
+      "id": "solo-confirmados-se-descuentan",
+      "statement": "Solo los pedidos en estado confirmado cuentan para las porciones del casino y para el resumen mensual",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "ver-porciones-por-menu" },
+        { "kind": "requirement", "id": "resumen-mensual-por-persona" }
+      ]
+    },
+    {
+      "id": "maximo-tres-opciones-por-dia",
+      "statement": "Un día de servicio tiene como máximo 3 opciones de menú",
+      "enforcedAt": "backend",
+      "relatedRefs": [{ "kind": "requirement", "id": "cargar-menu-del-dia" }]
+    },
+    {
+      "id": "opcion-con-pedidos-no-se-elimina",
+      "statement": "Una opción de menú que tiene pedidos, confirmados o cancelados, no puede eliminarse",
+      "enforcedAt": "ambos",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "cargar-menu-del-dia" },
+        { "kind": "edge-case", "id": "casino-elimina-opcion-con-pedidos" }
+      ]
+    },
+    {
+      "id": "pedido-coincide-con-su-dia",
+      "statement": "La fecha del pedido es siempre la fecha del día de servicio al que pertenece la opción elegida",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "elegir-menu" },
+        { "kind": "requirement", "id": "modificar-o-cancelar-pedido" }
+      ]
+    },
+    {
+      "id": "cada-quien-gestiona-su-pedido",
+      "statement": "Un colaborador solo puede crear, cambiar, cancelar y consultar sus propios pedidos",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "modificar-o-cancelar-pedido" },
+        { "kind": "requirement", "id": "consultar-pedidos-propios" }
+      ]
+    },
+    {
+      "id": "solo-casino-carga-menus",
+      "statement": "Solo el rol casino puede crear días de servicio, cargar o modificar opciones de menú y ver el conteo de porciones",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "cargar-menu-del-dia" },
+        { "kind": "requirement", "id": "ver-porciones-por-menu" }
+      ]
+    },
+    {
+      "id": "solo-rrhh-ve-resumen-y-padron",
+      "statement": "Solo el rol rrhh puede generar el resumen mensual de todas las personas y dar de alta o de baja colaboradores",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "resumen-mensual-por-persona" },
+        { "kind": "requirement", "id": "mantener-padron-de-colaboradores" }
+      ]
+    },
+    {
+      "id": "baja-no-pide",
+      "statement": "Un colaborador inactivo no puede crear ni cambiar pedidos",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "mantener-padron-de-colaboradores" },
+        { "kind": "edge-case", "id": "baja-con-pedidos-pendientes" }
+      ]
+    }
+  ],
+  "edgeCases": [
+    {
+      "id": "pedido-en-el-limite-del-corte",
+      "scenario": "Un colaborador envía su pedido a las 10:59:58 y la solicitud llega al servidor a las 11:00:01",
+      "expectedBehavior": "Manda la hora del servidor al recibir la solicitud: el pedido es rechazado como fuera de plazo y se le informa al colaborador que el corte ya pasó",
+      "severity": "media"
+    },
+    {
+      "id": "pedido-desde-dos-dispositivos",
+      "scenario": "Un colaborador pide al mismo tiempo desde el celular y el computador para el mismo día, con opciones distintas",
+      "expectedBehavior": "Queda un único pedido para ese día; la segunda solicitud actualiza el pedido existente en vez de crear un duplicado, y la respuesta muestra la opción que quedó registrada",
+      "severity": "alta"
+    },
+    {
+      "id": "cambio-de-precio-con-pedidos",
+      "scenario": "El casino cambia el precio de una opción que ya tiene pedidos confirmados",
+      "expectedBehavior": "Los pedidos existentes conservan su monto; solo los pedidos creados o cambiados después del ajuste toman el nuevo precio",
+      "severity": "alta"
+    },
+    {
+      "id": "casino-elimina-opcion-con-pedidos",
+      "scenario": "El casino intenta eliminar una opción de menú que ya tiene pedidos",
+      "expectedBehavior": "La eliminación es rechazada indicando cuántos pedidos tiene la opción; el casino puede corregir el nombre o la descripción, pero no borrarla",
+      "severity": "alta"
+    },
+    {
+      "id": "baja-con-pedidos-pendientes",
+      "scenario": "Recursos humanos da de baja a un colaborador que tiene pedidos confirmados para días futuros",
+      "expectedBehavior": "Los pedidos confirmados se mantienen, siguen contando para el casino y aparecen en el resumen mensual; el colaborador ya no puede crear ni cambiar pedidos",
+      "severity": "media"
+    },
+    {
+      "id": "dia-sin-menu-cargado",
+      "scenario": "Un colaborador quiere pedir para un día en que el casino aún no cargó opciones",
+      "expectedBehavior": "El día no aparece como disponible para pedir y se muestra un mensaje indicando que todavía no hay menú publicado, no un error",
+      "severity": "baja"
+    },
+    {
+      "id": "mes-sin-pedidos",
+      "scenario": "Recursos humanos solicita el resumen de un mes sin pedidos confirmados",
+      "expectedBehavior": "Se muestra un resumen vacío con total cero y el CSV se descarga solo con la fila de encabezados",
+      "severity": "baja"
+    },
+    {
+      "id": "menu-cargado-despues-del-corte",
+      "scenario": "El casino carga las opciones de un día cuando su corte ya pasó",
+      "expectedBehavior": "El día se crea pero nadie puede pedir para él; el sistema advierte al casino que el plazo de pedidos de esa fecha ya cerró",
+      "severity": "media"
+    }
+  ],
+  "confidence": 0.74
+}
