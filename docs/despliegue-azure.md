@@ -75,6 +75,22 @@ vez, dejando la plantilla solo con los recursos.
 Ninguno es una credencial de Azure de larga vida: los tres primeros son
 identificadores públicos, y lo que autentica es el token federado.
 
+### 4. Entorno y activación
+
+El job declara `environment: dev`: créalo en **Settings → Environments** (ahí
+se pueden exigir aprobaciones antes de desplegar).
+
+**Al final**, con todo lo anterior listo, crea la variable de repositorio
+`AZURE_DEPLOY_ENABLED` con valor `true`:
+
+```bash
+gh variable set AZURE_DEPLOY_ENABLED --body true
+```
+
+Sin ella, un merge a `main` solo valida las plantillas y no intenta desplegar.
+Es a propósito: un despliegue sin los secretos falla a medias, deja recursos
+creados en la suscripción y `main` en rojo para todo el equipo.
+
 ## Qué hace cada despliegue
 
 1. **Valida** las plantillas (también en los PR que tocan `infra/`).
