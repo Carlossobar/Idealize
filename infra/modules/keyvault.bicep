@@ -12,6 +12,10 @@ param adminObjectId string = ''
 @secure()
 param postgresAdminPassword string
 
+@description('Secreto de firma de los webhooks de Clerk (whsec_…). Vacío si Clerk no está configurado.')
+@secure()
+param clerkWebhookSecret string = ''
+
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: name
   location: location
@@ -72,7 +76,17 @@ resource sessionSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   }
 }
 
+// Este no se puede generar: lo emite Clerk al crear el endpoint del webhook.
+resource clerkWebhook 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (clerkWebhookSecret != '') {
+  parent: vault
+  name: 'clerk-webhook-secret'
+  properties: {
+    value: clerkWebhookSecret
+  }
+}
+
 output name string = vault.name
 output vaultUri string = vault.properties.vaultUri
 output postgresPasswordSecretUri string = postgresPassword.properties.secretUri
 output sessionSecretUri string = sessionSecret.properties.secretUri
+output clerkWebhookSecretUri string = clerkWebhook.?properties.secretUri ?? ''

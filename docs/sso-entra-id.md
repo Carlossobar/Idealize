@@ -4,6 +4,10 @@ La implementación está completa y probada (ID-25). Lo que queda es de
 configuración, y **depende de un permiso que hay que verificar antes de
 prometerlo**: el riesgo número 1 del proyecto.
 
+> Para passkeys, o si el tenant no da el permiso, Entra ID también se puede
+> ofrecer como conexión de Clerk: ver [sso-clerk-passkeys.md](sso-clerk-passkeys.md)
+> y el [ADR 0003](adr/0003-clerk-para-passkeys-y-sso.md).
+
 ## Antes que nada: ¿se puede registrar la aplicación?
 
 En el tenant de la universidad, registrar aplicaciones suele estar restringido a

@@ -76,6 +76,11 @@ jobs:
           POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
           API_IMAGE_TAG: ${{ github.sha }}
           KEYVAULT_ADMIN_OBJECT_ID: ${{ secrets.KEYVAULT_ADMIN_OBJECT_ID }}
+          # Clerk (ID-195): la URL y los orígenes no son secretos; la firma del
+          # webhook sí. Si no están definidos, Clerk queda deshabilitado.
+          CLERK_FRONTEND_API_URL: ${{ vars.CLERK_FRONTEND_API_URL }}
+          CLERK_AUTHORIZED_PARTIES: ${{ vars.CLERK_AUTHORIZED_PARTIES }}
+          CLERK_WEBHOOK_SECRET: ${{ secrets.CLERK_WEBHOOK_SECRET }}
         run: |
           az deployment sub create \
             --name "idealize-${{ github.sha }}" \

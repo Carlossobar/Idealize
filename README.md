@@ -14,7 +14,7 @@ El trabajo se gestiona en Jira, proyecto **ID** (`devready-uai.atlassian.net`).
 
 ```
 apps/
-  api/          API Express: auth (local, Entra ID), autorización por proyecto, corridas
+  api/          API Express: auth (local, Entra ID, Clerk), autorización por proyecto, corridas
   web/          App React (Vite) — en construcción
 packages/
   schemas/      Contratos Zod compartidos: dominio, agentes, etapas, plataforma
@@ -85,4 +85,6 @@ solo se valida la infraestructura. Ver [`docs/despliegue-azure.md`](docs/desplie
 |---|---|
 | [`docs/despliegue-azure.md`](docs/despliegue-azure.md) | Preparar la suscripción y el despliegue continuo |
 | [`docs/sso-entra-id.md`](docs/sso-entra-id.md) | Registrar la aplicación en Entra ID |
+| [`docs/sso-clerk-passkeys.md`](docs/sso-clerk-passkeys.md) | Clerk: passkeys y SSO, y el contrato con la app web |
+| [`docs/plan-sprints-4-7.html`](docs/plan-sprints-4-7.html) | Plan de los sprints 4 a 7 (los códigos S4-N que citan las historias de Jira) |
 | [`docs/adr/`](docs/adr/) | Decisiones de arquitectura |

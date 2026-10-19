@@ -1,0 +1,426 @@
+<title>Idealize · Sprints 4–7</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: tablero de planificación — resumen de carga arriba, luego 4 columnas de sprint con historias y sus subtareas */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --fg: #16202c;
+  --muted: #5b6878;
+  --line: #dde3ea;
+  --accent: #1f5fbf;
+  --carlos: #0f8a7e;
+  --valentin: #b8660b;
+  --anibal: #7446c9;
+  --todos: #5b6878;
+  --tint-carlos: #e3f4f1;
+  --tint-valentin: #fbefdf;
+  --tint-anibal: #efe8fb;
+  --tint-todos: #eceff3;
+  --warn: #b3261e;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141b; --surface: #171e27; --fg: #e4e9ef; --muted: #98a4b3; --line: #2a3441;
+    --accent: #6ea4f0; --carlos: #4cc4b6; --valentin: #e9a24f; --anibal: #ad8cf0; --todos: #98a4b3;
+    --tint-carlos: #133330; --tint-valentin: #372813; --tint-anibal: #2a2143; --tint-todos: #222a35;
+    --warn: #f08a80; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141b; --surface: #171e27; --fg: #e4e9ef; --muted: #98a4b3; --line: #2a3441;
+  --accent: #6ea4f0; --carlos: #4cc4b6; --valentin: #e9a24f; --anibal: #ad8cf0; --todos: #98a4b3;
+  --tint-carlos: #133330; --tint-valentin: #372813; --tint-anibal: #2a2143; --tint-todos: #222a35;
+  --warn: #f08a80; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; line-height: 1.5; }
+.wrap { max-width: 1440px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 56px; display: grid; gap: 28px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--font-display); font-size: clamp(26px, 4vw, 36px); line-height: 1.1; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); max-width: 70ch; margin: 0; }
+.status { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; color: var(--warn); }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar span { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.chip { font: 600 13px var(--font-body); border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 5px 12px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.chip .dot { width: 9px; height: 9px; border-radius: 50%; }
+.chip[aria-pressed="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+.chip:focus-visible, .task input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.load { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+.load table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 560px; }
+.load th, .load td { padding: 9px 14px; text-align: left; border-bottom: 1px solid var(--line); }
+.load tr:last-child td { border-bottom: 0; }
+.load th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.load td.num, .load th.num { text-align: right; font-family: var(--font-mono); }
+.bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); min-width: 120px; }
+.bar i { display: block; height: 100%; }
+
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start; }
+.sprint { display: grid; gap: 12px; min-width: 0; }
+.sprint-head { display: grid; gap: 2px; padding-bottom: 10px; border-bottom: 2px solid var(--fg); }
+.sprint-head .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sprint-head h2 { font-family: var(--font-display); font-size: 20px; margin: 0; }
+.sprint-head .pts { font-family: var(--font-mono); font-size: 13px; color: var(--muted); white-space: nowrap; }
+.sprint-head .dates { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.sprint-head .goal { font-size: 13px; margin: 4px 0 0; text-wrap: pretty; }
+
+.story { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; min-width: 0; }
+.story[hidden] { display: none !important; }
+.story-top { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.key { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.spts { font-family: var(--font-mono); font-size: 12px; font-weight: 600; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+.story h3 { font-size: 14.5px; font-weight: 600; margin: 0; line-height: 1.35; text-wrap: balance; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font-size: 11.5px; font-weight: 600; border-radius: 4px; padding: 1px 7px; }
+.owner-carlos { background: var(--tint-carlos); color: var(--carlos); }
+.owner-valentin { background: var(--tint-valentin); color: var(--valentin); }
+.owner-anibal { background: var(--tint-anibal); color: var(--anibal); }
+.owner-todos { background: var(--tint-todos); color: var(--todos); }
+.epic { color: var(--muted); border: 1px solid var(--line); }
+.epic.new { border-style: dashed; }
+.type { color: var(--muted); font-weight: 500; }
+.tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.task { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: start; font-size: 13px; color: var(--fg); }
+.task input { margin: 3px 0 0; accent-color: var(--accent); }
+.task label { cursor: pointer; }
+.task input:checked + label { color: var(--muted); text-decoration: line-through; }
+.note { font-size: 12px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 6px; }
+
+footer { display: grid; gap: 10px; color: var(--muted); font-size: 13px; max-width: 80ch; }
+footer h2 { font-family: var(--font-display); font-size: 17px; color: var(--fg); margin: 0; }
+footer ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+@media (prefers-reduced-motion: no-preference) { .story { transition: opacity .15s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">IdIAlize · ID · Borrador para revisión</div>
+    <h1>Plan de Sprints 4–7</h1>
+    <p class="lede">Cuatro sprints semanales, del 13-oct al 9-nov de 2026, para cerrar Idealize con LangGraph como orquestador y Claude servido desde Microsoft Foundry. Cada tarjeta es una historia de Jira y sus casillas son las subtareas. Todavía no se ha creado nada en Jira. <b>Actualizado el 13-oct:</b> el plan original (29-sep → 26-oct) no se ejecutó, así que se corre completo dos semanas.</p>
+    <div class="status">Pendiente de aprobación del equipo</div>
+  </header>
+
+  <div class="toolbar" role="group" aria-label="Filtrar por responsable">
+    <span>Mostrar:</span>
+    <button class="chip" data-f="all" aria-pressed="true">Todos</button>
+    <button class="chip" data-f="carlos" aria-pressed="false"><i class="dot" style="background:var(--carlos)"></i>Carlos</button>
+    <button class="chip" data-f="valentin" aria-pressed="false"><i class="dot" style="background:var(--valentin)"></i>Valentín</button>
+    <button class="chip" data-f="anibal" aria-pressed="false"><i class="dot" style="background:var(--anibal)"></i>Aníbal</button>
+  </div>
+
+  <section class="load" aria-label="Carga por persona y sprint">
+    <table id="load"></table>
+  </section>
+
+  <section class="board" id="board"></section>
+
+  <footer>
+    <h2>Qué pasa al subirlo a Jira</h2>
+    <ul>
+      <li>Se crean los sprints <b>ID Sprint 4</b> a <b>ID Sprint 7</b> con estas fechas.</li>
+      <li>Cada tarjeta se crea como <b>Historia</b> (o <b>Tarea</b> en S4-0), con <code>parent</code> a su épica, asignada y con story points. Las casillas se crean como <b>Subtareas</b>.</li>
+      <li>La épica <b>Aplicación Web</b> no existe todavía y se crearía nueva (borde punteado).</li>
+      <li>S7-7 Dogfooding queda asignada a Carlos, con los tres como participantes en la descripción, porque Jira acepta un solo responsable.</li>
+      <li>Los códigos S4-1, S5-2, etc. son solo para esta revisión. Jira asignará claves ID-33 en adelante.</li>
+    </ul>
+  </footer>
+</div>
+
+<script>
+const PEOPLE = {
+  carlos: { name: "Carlos", color: "var(--carlos)" },
+  valentin: { name: "Valentín", color: "var(--valentin)" },
+  anibal: { name: "Aníbal", color: "var(--anibal)" },
+  todos: { name: "Todos", color: "var(--todos)" },
+};
+const EPICS = {
+  plat: { name: "ID-2 Plataforma y Entorno" },
+  motor: { name: "ID-3 Motor de Agentes" },
+  cal: { name: "ID-4 Calidad y Validación" },
+  iden: { name: "ID-5 Identidad y Colaboración" },
+  infra: { name: "ID-6 Infraestructura y Despliegue" },
+  web: { name: "Nueva · Aplicación Web", isNew: true },
+};
+
+const SPRINTS = [
+  {
+    name: "Sprint 4", dates: "13-oct → 19-oct",
+    goal: "main en verde con la plataforma mergeada, Claude respondiendo desde Foundry y un esqueleto de app: login → proyecto → Discovery.",
+    stories: [
+      { k: "S4-0", t: "Limpiar el tablero antes de empezar", o: "carlos", e: "plat", p: 1, type: "Tarea", tasks: [
+        "Cerrar ID Sprint 3 en Jira (venció el 13-sep)",
+        "Pasar ID-24 a Listo (ya está en main por el PR #2)",
+        "Reasignar ID-25 a ID-30 según quién los hizo realmente",
+        "Decidir qué hacer con la épica vacía ID-1 «Setting»",
+      ]},
+      { k: "S4-1", t: "Revisar y mergear el PR #3 de plataforma, identidad e infraestructura", o: "anibal", e: "iden", p: 2, tasks: [
+        "Levantar la rama con Docker Compose y correr las migraciones",
+        "Revisar packages/db: membresías, auditoría y aprobaciones",
+        "Revisar login local, SSO Entra ID y middleware de autorización",
+        "Dejar comentarios y aprobar el PR",
+        "Mergear y pasar ID-25 a ID-30 a Listo",
+      ], note: "Es la entrada de Aníbal al código." },
+      { k: "S4-2", t: "Spike: Claude en Foundry y ADR 0002", o: "carlos", e: "motor", p: 2, tasks: [
+        "Confirmar que la suscripción del curso puede desplegar Claude y en qué región",
+        "Desplegar Haiku 4.5 a mano y hacer una llamada de prueba",
+        "Medir cache_read_input_tokens con un prefijo sobre 1024 tokens",
+        "Confirmar si la Batch API está disponible para T4",
+        "Escribir docs/adr/0002 con la decisión y el plan de respaldo",
+      ], note: "Bloquea S4-3, S4-4 y S4-5. Si falla, se sigue con AnthropicTransport." },
+      { k: "S4-3", t: "Aprovisionar Microsoft Foundry con Bicep", o: "valentin", e: "infra", p: 3, tasks: [
+        "Módulo infra/modules/foundry.bicep: recurso y proyecto",
+        "Despliegues de Haiku, Sonnet y Opus con su cuota",
+        "Rol de acceso al modelo para la identidad administrada de api y worker",
+        "Publicar el endpoint como app setting o secreto en Key Vault",
+        "Validar con what-if en el CI",
+      ]},
+      { k: "S4-4", t: "Implementar FoundryTransport en packages/llm", o: "carlos", e: "motor", p: 3, tasks: [
+        "FoundryTransport con DefaultAzureCredential detrás de LlmTransport",
+        "Mapear ModelId a nombre de despliegue en config.ts",
+        "Elegir el transporte con la variable LLM_PROVIDER",
+        "Ajustar pricing.ts si Foundry factura distinto",
+        "Tests con transporte falso y un test de contrato",
+      ]},
+      { k: "S4-5", t: "Evaluación semanal en CI contra Foundry vía OIDC", o: "valentin", e: "cal", p: 1, tasks: [
+        "Agregar azure/login con OIDC al job evaluacion-de-agentes",
+        "Dar a la app federada acceso al recurso Foundry",
+        "Quitar la dependencia de ANTHROPIC_API_KEY",
+        "Ejecutar una corrida manual y revisar el reporte",
+      ], note: "Arregla el CI de main que falla cada semana desde el 7-sep." },
+      { k: "S4-6", t: "Worker asíncrono con cola", o: "valentin", e: "infra", p: 3, tasks: [
+        "apps/worker consume la cola y ejecuta el grafo con el checkpointer Postgres",
+        "Storage Queue y Container Apps Job con regla de escala por cola en Bicep",
+        "Dockerfile y servicio en docker-compose.yml",
+        "Reintentos y cola de mensajes fallidos",
+      ]},
+      { k: "S4-7", t: "API de ejecución de etapas", o: "carlos", e: "motor", p: 3, tasks: [
+        "POST /projects/:id/runs encola una corrida",
+        "GET /projects/:id/runs/:runId devuelve estado y preguntas pendientes",
+        "POST …/answers responde preguntas del agente",
+        "POST …/approve reanuda el grafo desde el gate humano",
+        "Validar membresía en cada endpoint y sumar los casos a la matriz T2",
+      ]},
+      { k: "S4-8", t: "Bootstrap de la aplicación web en React", o: "anibal", e: "web", p: 3, tasks: [
+        "Instalar React, TypeScript y React Router en apps/web",
+        "Cliente API tipado con @idealize/schemas",
+        "Pantalla de login local y botón de SSO Entra ID",
+        "Layout base con rutas protegidas",
+        "Dockerfile de producción con build estático",
+      ]},
+    ],
+  },
+  {
+    name: "Sprint 5", dates: "20-oct → 26-oct",
+    goal: "Un usuario crea un proyecto, invita a otro, completa Discovery y aprueba un modelo de datos editado en la app.",
+    stories: [
+      { k: "S5-1", t: "Gestión de proyectos y miembros en la web", o: "anibal", e: "iden", p: 3, tasks: [
+        "Lista de mis proyectos",
+        "Crear proyecto",
+        "Invitar por correo con un rol",
+        "Ver miembros y quién creó el proyecto",
+        "Estados vacíos y manejo de 403/404",
+      ]},
+      { k: "S5-2", t: "Vista de etapa: preguntas, bloqueantes y aprobación", o: "anibal", e: "web", p: 3, tasks: [
+        "Componente de preguntas y respuestas con el agente",
+        "Panel de bloqueantes de V2 que impide avanzar",
+        "Gate de aprobación: aprobar o pedir cambios",
+        "Actualizar el estado de la corrida por polling o SSE",
+        "Indicador de avance de las 8 etapas",
+      ]},
+      { k: "S5-3", t: "A1 Discovery integrado en la app", o: "carlos", e: "motor", p: 2, tasks: [
+        "Conectar A1 y V2 al flujo API → worker",
+        "Guardar el artefacto de Discovery aprobado",
+        "Ajustar el prompt con 3 casos del golden set",
+        "Test de integración con transporte falso",
+      ]},
+      { k: "S5-4", t: "A2 DataModel a profundidad completa", o: "carlos", e: "motor", p: 3, tasks: [
+        "Entidades, atributos, tipos, PK/FK, índices y cardinalidades",
+        "Reglas deterministas en V1 (FK a entidad inexistente, tipos inválidos)",
+        "Golden set de A2 con al menos 5 casos",
+        "Salida lista para dibujar como erDiagram de Mermaid",
+      ]},
+      { k: "S5-5", t: "Editor del modelo de datos", o: "anibal", e: "web", p: 3, tasks: [
+        "Tabla editable de entidades y atributos",
+        "Vista previa del ERD en Mermaid",
+        "Validar con Zod en el cliente antes de guardar",
+        "Aprobar la etapa desde el editor",
+      ]},
+      { k: "S5-6", t: "API de edición y versionado de artefactos", o: "valentin", e: "iden", p: 3, tasks: [
+        "Tabla artifact_versions con autor, fecha y cambio",
+        "PUT del artefacto con control de versión (If-Match)",
+        "GET del historial de versiones",
+        "Registrar cada cambio en la auditoría",
+        "Tests de autorización",
+      ]},
+      { k: "S5-7", t: "Despliegue continuo a dev en Azure", o: "valentin", e: "infra", p: 2, tasks: [
+        "Desplegar api, worker y web en cada merge a main",
+        "Migraciones como job previo al despliegue",
+        "Smoke test después de desplegar",
+        "Documentar la URL de dev",
+      ]},
+      { k: "S5-8", t: "T3 E2E base con Playwright", o: "valentin", e: "cal", p: 2, tasks: [
+        "Configurar Playwright en packages/testing",
+        "Flujo login → crear proyecto → Discovery con transporte falso",
+        "Correrlo en CI sobre Docker Compose",
+      ]},
+    ],
+  },
+  {
+    name: "Sprint 6", dates: "27-oct → 2-nov",
+    goal: "Las etapas de API, frontend y arquitectura quedan completas, editables y amarradas al modelo de datos aprobado.",
+    stories: [
+      { k: "S6-1", t: "A3 ApiDesigner a profundidad completa", o: "carlos", e: "motor", p: 3, tasks: [
+        "Método, ruta, parámetros, body y respuestas 2xx/4xx/5xx",
+        "Referencias obligatorias a entidades del modelo aprobado",
+        "Chequeo determinista en V1: endpoint que usa una entidad inexistente",
+        "Golden set de A3 con al menos 5 casos",
+      ]},
+      { k: "S6-2", t: "A4 UxDesigner a profundidad completa", o: "carlos", e: "motor", p: 3, tasks: [
+        "Inventario de pantallas y mapa de navegación",
+        "Wireframes de baja fidelidad en texto",
+        "Visibilidad de cada pantalla por rol",
+        "Chequeo determinista en V1: pantalla que consume un endpoint inexistente",
+        "Golden set de A4 con al menos 5 casos",
+      ]},
+      { k: "S6-3", t: "Editor de la especificación de API", o: "anibal", e: "web", p: 3, tasks: [
+        "Endpoints agrupados por recurso",
+        "Editar request y respuestas",
+        "Resaltar los hallazgos de V1",
+        "Aprobar la etapa",
+      ]},
+      { k: "S6-4", t: "Editor de pantallas y navegación", o: "anibal", e: "web", p: 3, tasks: [
+        "Lista de pantallas con sus roles",
+        "Mapa de navegación en Mermaid",
+        "Vista del wireframe",
+        "Aprobar la etapa",
+      ]},
+      { k: "S6-5", t: "Catálogo de arquitecturas en BD y A5 completo", o: "valentin", e: "motor", p: 3, tasks: [
+        "Migración con la tabla architecture_catalog versionada",
+        "Seed de las 5 arquitecturas con criterios puntuados y antipatrones",
+        "A5 lee el catálogo desde la BD y no desde el prompt",
+        "Golden set de A5",
+      ]},
+      { k: "S6-6", t: "Vista de la etapa de Arquitectura", o: "valentin", e: "web", p: 2, tasks: [
+        "Mostrar la arquitectura elegida y su puntaje por criterio",
+        "Mostrar las descartadas y por qué",
+        "Aprobar la etapa",
+      ]},
+      { k: "S6-7", t: "Extender la matriz T2 a los endpoints nuevos", o: "valentin", e: "cal", p: 2, tasks: [
+        "Sumar runs, artefactos y versiones a la matriz",
+        "Cubrir rol × endpoint × proyecto ajeno con 401/403/404",
+        "Validar los tests contra un build roto a propósito",
+      ]},
+    ],
+  },
+  {
+    name: "Sprint 7", dates: "3-nov → 9-nov",
+    goal: "Idealize genera los dos .md finales, se usa para definir Expo Pro y queda congelada para la entrega.",
+    stories: [
+      { k: "S7-1", t: "V1 con consistencia global entre todas las etapas", o: "carlos", e: "cal", p: 3, tasks: [
+        "Recorrer todas las etapas aprobadas",
+        "Detectar contradicciones cruzadas entre etapas",
+        "Enviar solo el residuo semántico a Haiku",
+        "Medir que al menos el 70% de los chequeos sea determinista",
+      ]},
+      { k: "S7-2", t: "A6: generación final de los dos .md", o: "carlos", e: "motor", p: 2, tasks: [
+        "Generar especificacion-producto.md y arquitectura.md",
+        "Verificar que sean autocontenidos, sin contexto implícito",
+        "Vista previa y descarga en la web",
+      ]},
+      { k: "S7-3", t: "Function de empaquetado de documentos", o: "valentin", e: "infra", p: 2, tasks: [
+        "Function en contenedor según el ADR 0001",
+        "Empaquetar los .md en un zip con metadatos",
+        "Dispararla al aprobar la revisión final",
+      ]},
+      { k: "S7-4", t: "Colaboración concurrente con bloqueo optimista", o: "anibal", e: "iden", p: 3, tasks: [
+        "Control de versión en todos los editores",
+        "Aviso de conflicto con opción de recargar",
+        "Mostrar quién editó por última vez",
+      ]},
+      { k: "S7-5", t: "Observabilidad y costo por corrida", o: "valentin", e: "infra", p: 2, tasks: [
+        "Application Insights en api, worker y web",
+        "Panel con el costo por corrida desde el ledger",
+        "Trazas de los agentes visibles en Foundry",
+      ]},
+      { k: "S7-6", t: "E2E completo y cobertura ≥70%", o: "anibal", e: "cal", p: 3, tasks: [
+        "E2E de punta a punta hasta descargar los .md",
+        "Umbral de cobertura de 70% en el CI",
+        "Cubrir los huecos que aparezcan",
+      ]},
+      { k: "S7-7", t: "Dogfooding: definir Expo Pro con Idealize", o: "todos", e: "cal", p: 3, tasks: [
+        "Definir Expo Pro de punta a punta en Idealize",
+        "Entregar los .md a una IA externa sin contexto previo",
+        "Registrar cada decisión que la IA tuvo que inventar",
+        "Ajustar prompts según lo encontrado",
+      ]},
+      { k: "S7-8", t: "Congelamiento y entrega", o: "carlos", e: "plat", p: 1, tasks: [
+        "README con cómo levantar y desplegar",
+        "Tag v1.0 en GitHub",
+        "Actualizar idealize-contexto-proyecto.md",
+      ]},
+    ],
+  },
+];
+
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function renderLoad() {
+  const who = ["carlos", "valentin", "anibal", "todos"];
+  let h = '<thead><tr><th>Sprint</th>' + who.map(w => `<th class="num">${PEOPLE[w].name}</th>`).join("") + '<th class="num">Total</th><th>Reparto</th></tr></thead><tbody>';
+  const grand = { carlos: 0, valentin: 0, anibal: 0, todos: 0 };
+  for (const s of SPRINTS) {
+    const sum = { carlos: 0, valentin: 0, anibal: 0, todos: 0 };
+    s.stories.forEach(st => { sum[st.o] += st.p; grand[st.o] += st.p; });
+    const total = Object.values(sum).reduce((a, b) => a + b, 0);
+    const bar = who.filter(w => sum[w]).map(w => `<i style="width:${sum[w] / total * 100}%;background:${PEOPLE[w].color}" title="${PEOPLE[w].name}: ${sum[w]} pts"></i>`).join("");
+    h += `<tr><td>${s.name} <span class="key">${s.dates}</span></td>` + who.map(w => `<td class="num">${sum[w] || "–"}</td>`).join("") + `<td class="num"><b>${total}</b></td><td><div class="bar">${bar}</div></td></tr>`;
+  }
+  const gt = Object.values(grand).reduce((a, b) => a + b, 0);
+  h += `<tr><td><b>Total</b></td>` + who.map(w => `<td class="num"><b>${grand[w] || "–"}</b></td>`).join("") + `<td class="num"><b>${gt}</b></td><td></td></tr></tbody>`;
+  document.getElementById("load").innerHTML = h;
+}
+
+function renderBoard() {
+  const board = document.getElementById("board");
+  board.innerHTML = SPRINTS.map(s => {
+    const total = s.stories.reduce((a, b) => a + b.p, 0);
+    const subs = s.stories.reduce((a, b) => a + b.tasks.length, 0);
+    return `<div class="sprint">
+      <div class="sprint-head">
+        <div class="row"><h2>${s.name}</h2><span class="pts">${total} pts · ${s.stories.length} historias · ${subs} subtareas</span></div>
+        <div class="dates">${s.dates}</div>
+        <p class="goal">${esc(s.goal)}</p>
+      </div>
+      ${s.stories.map(st => `<article class="story" data-o="${st.o}">
+        <div class="story-top"><span class="key">${st.k} · <span class="type">${st.type || "Historia"}</span></span><span class="spts">${st.p} pts</span></div>
+        <h3>${esc(st.t)}</h3>
+        <div class="meta"><span class="tag owner-${st.o}">${PEOPLE[st.o].name}</span><span class="tag epic${EPICS[st.e].isNew ? " new" : ""}">${EPICS[st.e].name}</span></div>
+        <ul class="tasks">${st.tasks.map((t, i) => `<li class="task"><input type="checkbox" id="${st.k}-${i}"><label for="${st.k}-${i}">${esc(t)}</label></li>`).join("")}</ul>
+        ${st.note ? `<div class="note">${esc(st.note)}</div>` : ""}
+      </article>`).join("")}
+    </div>`;
+  }).join("");
+}
+
+function applyFilter(f) {
+  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.f === f)));
+  document.querySelectorAll(".story").forEach(el => { el.hidden = !(f === "all" || el.dataset.o === f || el.dataset.o === "todos"); });
+  try { localStorage.setItem("idealize-filter", f); } catch (e) {}
+}
+
+renderLoad();
+renderBoard();
+document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => applyFilter(c.dataset.f)));
+let saved = "all";
+try { saved = localStorage.getItem("idealize-filter") || "all"; } catch (e) {}
+applyFilter(saved);
+</script>

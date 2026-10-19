@@ -34,6 +34,16 @@ param apiImageTag string = 'latest'
 @description('Objeto de Entra ID que administrará el Key Vault (tu usuario o un grupo).')
 param keyVaultAdminObjectId string = ''
 
+@description('Frontend API de la instancia de Clerk (ID-195). Vacío deja Clerk deshabilitado.')
+param clerkFrontendApiUrl string = ''
+
+@description('Orígenes de la app web autorizados para Clerk, separados por comas.')
+param clerkAuthorizedParties string = ''
+
+@description('Secreto de firma de los webhooks de Clerk. Se guarda en Key Vault.')
+@secure()
+param clerkWebhookSecret string = ''
+
 var sufijo = uniqueString(subscription().subscriptionId, prefix, environmentName)
 var nombreBase = '${prefix}-${environmentName}'
 
@@ -95,6 +105,7 @@ module keyVault 'modules/keyvault.bicep' = {
     readerPrincipalId: identity.outputs.principalId
     adminObjectId: keyVaultAdminObjectId
     postgresAdminPassword: postgresAdminPassword
+    clerkWebhookSecret: clerkWebhookSecret
   }
 }
 
@@ -151,6 +162,9 @@ module api 'modules/container-app.bicep' = {
     databaseUser: postgresAdminUser
     postgresPasswordSecretUri: keyVault.outputs.postgresPasswordSecretUri
     sessionSecretUri: keyVault.outputs.sessionSecretUri
+    clerkFrontendApiUrl: clerkFrontendApiUrl
+    clerkAuthorizedParties: clerkAuthorizedParties
+    clerkWebhookSecretUri: keyVault.outputs.clerkWebhookSecretUri
   }
 }
 
