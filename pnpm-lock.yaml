@@ -147,6 +147,28 @@ importers:
         specifier: ^4.4.3
         version: 4.4.3
 
+  packages/runner:
+    dependencies:
+      '@idealize/db':
+        specifier: workspace:*
+        version: link:../db
+      '@idealize/graph':
+        specifier: workspace:*
+        version: link:../graph
+      '@idealize/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+    devDependencies:
+      '@idealize/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@idealize/llm':
+        specifier: workspace:*
+        version: link:../llm
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+
   packages/schemas:
     dependencies:
       zod:

@@ -97,6 +97,22 @@ export async function listRuns(pool: Pool, projectId: string): Promise<RunSummar
   return rows.map(aCorrida);
 }
 
+/**
+ * Para el worker: toma una corrida encolada y la pasa a `running`.
+ *
+ * Devuelve `null` si la corrida no estaba en `queued`, y el comando se
+ * descarta. Cubre tres casos que la cola produce: un mensaje entregado dos
+ * veces, dos workers tomando el mismo, y un comando cuya transacción en la API
+ * falló después de encolar (ver `Enqueue`).
+ */
+export async function claimRun(pool: Pool, runId: string): Promise<RunSummary | null> {
+  const { rows } = await pool.query<RunRow>(
+    `UPDATE runs SET status = 'running' WHERE id = $1 AND status = 'queued' RETURNING ${CAMPOS}`,
+    [runId],
+  );
+  return rows[0] ? aCorrida(rows[0]) : null;
+}
+
 /** Para el worker: deja constancia de en qué anda la corrida. */
 export async function setRunStatus(
   pool: Pool,

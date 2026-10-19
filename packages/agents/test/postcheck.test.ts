@@ -55,6 +55,12 @@ describe('A1 — postchecks', () => {
     for (const requirement of output.requirements) requirement.priority = 'could';
     expect(a1Discovery.postcheck(output, input).join(' ')).toMatch(/must/);
   });
+
+  it('detecta un supuesto que no se puede confirmar ni contradecir', () => {
+    const output = base();
+    output.mvpScope.assumptions.push('Manejo de zonas horarias');
+    expect(a1Discovery.postcheck(output, input).join(' ')).toContain('Manejo de zonas horarias');
+  });
 });
 
 describe('A2 — postchecks', () => {

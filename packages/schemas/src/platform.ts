@@ -74,7 +74,45 @@ export const AuditEntityType = z.enum([
   'membership',
   'stage_approval',
   'run',
+  'artifact',
 ]);
+
+/**
+ * Sección del estado que se guarda como artefacto aprobado (ID-95). Los
+ * nombres son las claves de `ProjectState`, para que pasar de una al otro no
+ * necesite tabla de traducción.
+ */
+export const ArtifactSection = z.enum([
+  'discovery',
+  'dataModel',
+  'apiSpec',
+  'uxSpec',
+  'architecture',
+  'documents',
+]);
+
+/**
+ * Versión vigente y aprobada de una sección del proyecto.
+ *
+ * El estado de trabajo vive en el checkpointer, atado a una corrida; esto es
+ * lo que sobrevive a la corrida y lo que la app muestra y edita. `version`
+ * crece con cada cambio y es la que usa el bloqueo optimista de la edición
+ * (ID-148); el historial de versiones es otra tabla, no esta.
+ */
+export const ProjectArtifact = z.object({
+  projectId: z.uuid(),
+  section: ArtifactSection,
+  content: z.unknown(),
+  version: z.number().int().min(1),
+  /** Agente que lo produjo. Sigue siéndolo aunque una persona lo editara. */
+  producedBy: NonEmptyText,
+  runId: z.uuid(),
+  approvedBy: UserId,
+  approvedAt: Timestamp,
+  editedByHuman: z.boolean(),
+  editedBy: UserId.nullable(),
+  updatedAt: Timestamp,
+});
 
 export const AuditEntry = z.object({
   id: z.string(),
@@ -94,3 +132,5 @@ export type Membership = z.infer<typeof Membership>;
 export type StageDecision = z.infer<typeof StageDecision>;
 export type AuditEntry = z.infer<typeof AuditEntry>;
 export type AuditEntityType = z.infer<typeof AuditEntityType>;
+export type ArtifactSection = z.infer<typeof ArtifactSection>;
+export type ProjectArtifact = z.infer<typeof ProjectArtifact>;
