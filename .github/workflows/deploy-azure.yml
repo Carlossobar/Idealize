@@ -6,8 +6,8 @@ name: Despliegue a Azure
 on:
   push:
     branches: ['main']
+  # Todos los PR que tocan infra, también los apilados sobre otra rama.
   pull_request:
-    branches: ['main']
     paths:
       - 'infra/**'
       - '.github/workflows/deploy-azure.yml'
@@ -55,7 +55,10 @@ jobs:
   desplegar:
     name: Construir, migrar y desplegar
     needs: validar-infra
-    if: github.event_name != 'pull_request'
+    # Hasta que la suscripción esté preparada (docs/despliegue-azure.md), un
+    # merge a main no intenta desplegar: fallaría a medias, dejando recursos
+    # creados y main en rojo. Se activa con la variable AZURE_DEPLOY_ENABLED.
+    if: github.event_name != 'pull_request' && vars.AZURE_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: dev
     steps:
