@@ -15,7 +15,7 @@ El trabajo se gestiona en Jira, proyecto **ID** (`devready-uai.atlassian.net`).
 ```
 apps/
   api/          API Express: auth (local, Entra ID, Clerk), autorización por proyecto, corridas
-  web/          App React (Vite) — en construcción
+  web/          App React (Vite): login, proyectos y miembros, etapas y aprobaciones
 packages/
   schemas/      Contratos Zod compartidos: dominio, agentes, etapas, plataforma
   db/           Postgres: migraciones, usuarios, proyectos, membresías, bitácora
@@ -28,28 +28,43 @@ infra/          Bicep de Azure (Container Apps, Postgres, Key Vault, …)
 docs/           Guías de puesta en marcha y ADRs (docs/adr/)
 ```
 
-## Puesta en marcha
+## Puesta en marcha (MVP local)
 
-Requisitos: Node 22, Docker y pnpm (la versión exacta la fija `packageManager`
-en `package.json`; con `corepack enable` se usa sola).
+Requisitos: Node 22 o superior, Docker y pnpm (la versión exacta la fija
+`packageManager` en `package.json`; con `corepack enable` se usa sola).
 
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env
+cp .env.example .env                          # ajusta PORT si el 3000 está ocupado
 
 docker compose up -d db                       # Postgres local
-set -a; source .env; set +a
 pnpm build                                    # los paquetes se consumen compilados
 pnpm --filter @idealize/db migrate up         # esquema de la plataforma
-pnpm --filter @idealize/api dev               # API en http://localhost:3000
+pnpm dev                                      # API + web
 ```
 
-Comprobación rápida: `curl localhost:3000/health` responde `{"status":"ok"}`.
+Abre **http://localhost:5173**, crea una cuenta y un proyecto, y lanza el
+Discovery. La API corre en el `PORT` del `.env` y la web le reenvía `/api`.
+Los scripts leen el `.env` de la raíz solos: no hace falta exportarlo.
 
-`docker compose up` levanta además la API y la web en contenedores, pero las
-migraciones se corren igual a mano (en Azure las corre un job aparte del
-despliegue, nunca el arranque de la API).
+**Los agentes funcionan sin llave de API.** Sin `ANTHROPIC_API_KEY` corren en
+*modo demo*: responden con los casos del golden set, sin costo. Al crear un
+proyecto, elige una de las *ideas de ejemplo* para que la respuesta
+corresponda a la idea; con una idea propia el flujo funciona igual, pero el
+contenido no le corresponde (y de A3 en adelante solo el ejemplo de rotación
+de soporte es coherente). Con `ANTHROPIC_API_KEY` en el `.env`, usan Claude.
+
+En local, las corridas las procesa la propia API (`InProcessRunQueue`). En
+Azure las procesará el worker (ID-155) con la misma `processRunCommand`.
+
+Para entrar con passkey o SSO, configura Clerk (`docs/sso-clerk-passkeys.md`):
+la web muestra el botón cuando la API tiene `CLERK_FRONTEND_API_URL`,
+`CLERK_AUTHORIZED_PARTIES` y `CLERK_PUBLISHABLE_KEY`.
+
+`docker compose up` levanta todo en contenedores, con la web en
+http://localhost:8080 servida por nginx. Las migraciones se corren igual a mano:
+en Azure las corre un job aparte del despliegue, nunca el arranque de la API.
 
 ## Tests
 

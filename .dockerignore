@@ -1,0 +1,13 @@
+# Lo que nunca entra a una imagen.
+#
+# Sin este archivo, `COPY . /app` copia el .env local (con secretos) a la
+# imagen de la API, y los node_modules del equipo, que pnpm no puede reemplazar
+# dentro del build.
+.env
+.env.*
+!.env.example
+**/node_modules
+**/dist
+.git
+.claude
+**/*.log
