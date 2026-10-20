@@ -8,6 +8,22 @@ import { projectRoutes } from './routes/projects.js';
 import { runRoutes } from './routes/runs.js';
 import type { RunDeps } from './runs/ports.js';
 
+/**
+ * Configuración pública para la app web: qué formas de entrar hay y de dónde
+ * salen las respuestas de los agentes. No lleva nada secreto: la clave
+ * publicable de Clerk es pública por diseño.
+ */
+export interface PublicConfig {
+  llm: { mode: 'foundry' | 'anthropic' | 'demo' };
+  /** Ideas del golden set, para probar el modo demo con contenido coherente. */
+  demoIdeas: { id: string; title: string; rawIdea: string }[];
+  auth: {
+    local: true;
+    entraId: boolean;
+    clerk: { publishableKey: string } | null;
+  };
+}
+
 export interface AppDeps {
   pool: Pool;
   /** Secreto con el que se firman las sesiones. */
@@ -23,6 +39,10 @@ export interface AppDeps {
   clerkKeyStore?: AuthDeps['clerkKeyStore'];
   /** Secreto de firma de los webhooks de Clerk. Sin él, el webhook responde 503. */
   clerkWebhookSecret?: string;
+  /** Lo que la web necesita saber antes de iniciar sesión. Se sirve en `GET /config`. */
+  publicConfig?: PublicConfig;
+  /** Ver `AuthDeps.postLoginRedirect`. */
+  postLoginRedirect?: string;
   /** Reloj inyectable para probar la ventana de antigüedad de los webhooks. */
   now?: () => number;
   /**
@@ -61,6 +81,18 @@ export function createApp(deps: AppDeps): Express {
     res.json({ status: 'ok' });
   });
 
+  // También público: la web lo pide antes de que haya sesión para saber qué
+  // botones de inicio de sesión mostrar.
+  app.get('/config', (_req, res) => {
+    res.json(
+      deps.publicConfig ?? {
+        llm: { mode: 'demo' },
+        demoIdeas: [],
+        auth: { local: true, entraId: deps.oidc !== undefined, clerk: null },
+      },
+    );
+  });
+
   // Autenticación: registro, login local y el ida y vuelta con el proveedor.
   // Es lo único, además de /health, que se puede tocar sin sesión.
   app.use(
@@ -73,6 +105,7 @@ export function createApp(deps: AppDeps): Express {
       ...(deps.keyStore ? { keyStore: deps.keyStore } : {}),
       ...(deps.secureCookies !== undefined ? { secureCookies: deps.secureCookies } : {}),
       ...(deps.clerk ? { clerk: deps.clerk } : {}),
+      ...(deps.postLoginRedirect ? { postLoginRedirect: deps.postLoginRedirect } : {}),
       ...(deps.clerkKeyStore ? { clerkKeyStore: deps.clerkKeyStore } : {}),
     }),
   );

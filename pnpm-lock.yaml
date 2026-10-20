@@ -35,12 +35,21 @@ importers:
 
   apps/api:
     dependencies:
+      '@idealize/agents':
+        specifier: workspace:*
+        version: link:../../packages/agents
       '@idealize/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@idealize/graph':
         specifier: workspace:*
         version: link:../../packages/graph
+      '@idealize/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
+      '@idealize/runner':
+        specifier: workspace:*
+        version: link:../../packages/runner
       '@idealize/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas

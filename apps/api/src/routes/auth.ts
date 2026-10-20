@@ -48,6 +48,11 @@ export interface AuthDeps {
   keyStore?: Parameters<typeof exchangeCodeForIdentity>[0]['keyStore'];
   /** `false` solo en desarrollo local sin HTTPS. */
   secureCookies?: boolean;
+  /**
+   * A dónde vuelve el navegador tras el SSO de Entra ID, con el token en el
+   * fragmento. Sin ella, la vuelta responde la sesión en JSON.
+   */
+  postLoginRedirect?: string;
   /** Instancia de Clerk. Sin ella, `POST /auth/clerk` responde 503. */
   clerk?: ClerkConfig;
   /** Resolutor de claves de Clerk, para probar sin salir a la red. */
@@ -200,7 +205,15 @@ export function authRoutes(deps: AuthDeps): Router {
       detail: { via: 'entra-id', nuevo: existente === null },
     });
 
-    res.json(emitirSesion(usuario, 'entra-id'));
+    const sesion = emitirSesion(usuario, 'entra-id');
+    // Con la app web, la vuelta del proveedor tiene que terminar en la web y no
+    // en un JSON. El token va en el fragmento: el navegador no lo manda al
+    // servidor, así que no queda en ningún log de acceso.
+    if (deps.postLoginRedirect) {
+      res.redirect(302, `${deps.postLoginRedirect}#token=${encodeURIComponent(sesion.token)}`);
+      return;
+    }
+    res.json(sesion);
   });
 
   /**

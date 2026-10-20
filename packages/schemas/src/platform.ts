@@ -55,6 +55,12 @@ export const Membership = z.object({
   createdAt: Timestamp,
 });
 
+/** Membresía con lo que la interfaz necesita para mostrar a la persona. */
+export const MemberWithUser = Membership.extend({
+  email: z.email(),
+  displayName: NonEmptyText,
+});
+
 /** Decisión humana sobre una etapa, tal como queda registrada. */
 export const StageDecision = z.object({
   id: z.uuid(),
@@ -129,6 +135,7 @@ export const AuditEntry = z.object({
 export type PlatformUser = z.infer<typeof PlatformUser>;
 export type ProjectSummary = z.infer<typeof ProjectSummary>;
 export type Membership = z.infer<typeof Membership>;
+export type MemberWithUser = z.infer<typeof MemberWithUser>;
 export type StageDecision = z.infer<typeof StageDecision>;
 export type AuditEntry = z.infer<typeof AuditEntry>;
 export type AuditEntityType = z.infer<typeof AuditEntityType>;

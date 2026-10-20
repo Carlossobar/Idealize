@@ -8,7 +8,9 @@ import {
   createProject,
   findProjectById,
   findUserById,
-  listMembers,
+  findUserForLogin,
+  listArtifacts,
+  listMembersWithUsers,
   listProjectsFor,
   removeMember,
   updateProject,
@@ -37,10 +39,16 @@ const ActualizarProyecto = z
     'No hay nada que cambiar.',
   );
 
-const InvitarMiembro = z.object({
-  userId: z.uuid(),
-  role: ProjectRole.exclude(['owner']),
-});
+/** Se invita por id o por correo: la interfaz conoce correos, no ids. */
+const InvitarMiembro = z
+  .object({
+    userId: z.uuid().optional(),
+    email: z.email().optional(),
+    role: ProjectRole.exclude(['owner']),
+  })
+  .refine((v) => (v.userId === undefined) !== (v.email === undefined), {
+    message: 'Indica userId o email, uno de los dos.',
+  });
 
 const CambiarRol = z.object({ role: ProjectRole.exclude(['owner']) });
 
@@ -82,7 +90,7 @@ export function projectRoutes(pool: Pool): Router {
   });
 
   router.get('/:proyectoId/miembros', requireRole(pool, 'viewer'), async (req, res) => {
-    res.json({ members: await listMembers(pool, currentMembership(req).projectId) });
+    res.json({ members: await listMembersWithUsers(pool, currentMembership(req).projectId) });
   });
 
   /** Invitar es potestad del dueño: el acceso siempre es por invitación explícita. */
@@ -90,13 +98,20 @@ export function projectRoutes(pool: Pool): Router {
     const datos = parse(InvitarMiembro, req.body);
     const { projectId } = currentMembership(req);
 
-    if ((await findUserById(pool, datos.userId)) === null) {
-      throw badRequest('Ese usuario no existe.');
+    // Solo el dueño llega acá, y a quien invita le tiene que poder decir si esa
+    // persona todavía no tiene cuenta: es la información que necesita para
+    // pedirle que se registre.
+    const invitado =
+      datos.userId !== undefined
+        ? await findUserById(pool, datos.userId)
+        : ((await findUserForLogin(pool, datos.email!))?.user ?? null);
+    if (invitado === null) {
+      throw badRequest('No hay una cuenta con ese correo. Pídele que se registre primero.');
     }
 
     const membresia = await addMember(pool, {
       projectId,
-      userId: datos.userId,
+      userId: invitado.id,
       role: datos.role,
       invitedBy: currentUser(req).sub,
     });
@@ -132,6 +147,11 @@ export function projectRoutes(pool: Pool): Router {
       res.status(204).end();
     },
   );
+
+  /** Secciones aprobadas del proyecto (ID-95): lo que sobrevive a las corridas. */
+  router.get('/:proyectoId/artefactos', requireRole(pool, 'viewer'), async (req, res) => {
+    res.json({ artifacts: await listArtifacts(pool, currentMembership(req).projectId) });
+  });
 
   router.get('/:proyectoId/bitacora', requireRole(pool, 'viewer'), async (req, res) => {
     res.json({ entries: await auditForProject(pool, currentMembership(req).projectId) });

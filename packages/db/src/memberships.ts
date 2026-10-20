@@ -1,4 +1,4 @@
-import type { Membership, ProjectRole } from '@idealize/schemas';
+import type { MemberWithUser, Membership, ProjectRole } from '@idealize/schemas';
 import type { Pool, PoolClient } from 'pg';
 import { recordAudit } from './audit.js';
 import { DuplicateError, esViolacionDeUnicidad } from './errors.js';
@@ -47,6 +47,20 @@ export async function listMembers(pool: Pool, projectId: string): Promise<Member
     [projectId],
   );
   return rows.map(aMembresia);
+}
+
+/** Miembros con su nombre y correo, para mostrarlos sin una consulta por persona. */
+export async function listMembersWithUsers(
+  pool: Pool,
+  projectId: string,
+): Promise<MemberWithUser[]> {
+  const { rows } = await pool.query<MembershipRow & { email: string; display_name: string }>(
+    `SELECT m.project_id, m.user_id, m.role, m.invited_by, m.created_at, u.email, u.display_name
+       FROM memberships m JOIN users u ON u.id = m.user_id
+      WHERE m.project_id = $1 ORDER BY m.created_at`,
+    [projectId],
+  );
+  return rows.map((fila) => ({ ...aMembresia(fila), email: fila.email, displayName: fila.display_name }));
 }
 
 /** Proyectos en los que participa un usuario, con el rol que tiene en cada uno. */
