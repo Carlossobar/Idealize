@@ -4,6 +4,7 @@ import type { ProjectSummary } from '@idealize/schemas';
 import { ApiError, api } from '../api/client';
 import { useAuthState } from '../auth/AuthContext';
 import { STAGE_LABEL } from '../stages';
+import { ACCEPTED, uploadAll } from '../components/DocumentsPanel';
 
 /** Mis proyectos (ID-39): solo aquellos donde participo, nunca "todos". */
 export function ProjectsPage() {
@@ -67,6 +68,7 @@ function NewProjectForm({ vacio, onCancel }: { vacio: boolean; onCancel: (() => 
   const navigate = useNavigate();
   const [titulo, setTitulo] = useState('');
   const [idea, setIdea] = useState('');
+  const [archivos, setArchivos] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -83,7 +85,10 @@ function NewProjectForm({ vacio, onCancel }: { vacio: boolean; onCancel: (() => 
     setError(null);
     try {
       const proyecto = await api.createProject({ title: titulo, rawIdea: idea });
-      navigate(`/proyectos/${proyecto.id}`);
+      // El proyecto ya existe: un documento rechazado no debe deshacerlo. Se
+      // avisa en la página del proyecto, donde se puede volver a subir.
+      const erroresDocumentos = await uploadAll(proyecto.id, archivos);
+      navigate(`/proyectos/${proyecto.id}`, { state: { erroresDocumentos } });
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'No se pudo crear el proyecto.');
       setEnviando(false);
@@ -131,6 +136,21 @@ function NewProjectForm({ vacio, onCancel }: { vacio: boolean; onCancel: (() => 
         La idea
         <textarea value={idea} onChange={(e) => setIdea(e.target.value)} required rows={6} />
       </label>
+      <label>
+        Documentos (opcional)
+        <input type="file" accept={ACCEPTED} multiple onChange={(e) => setArchivos([...(e.target.files ?? [])])} />
+        <small className="ayuda">
+          Brief, actas o requisitos que describan el proyecto: PDF, Word (.docx), Markdown o texto, hasta 10 MB cada
+          uno. A1 los lee junto con la idea.
+        </small>
+      </label>
+      {archivos.length > 0 && (
+        <ul className="archivos-elegidos">
+          {archivos.map((a) => (
+            <li key={a.name}>{a.name}</li>
+          ))}
+        </ul>
+      )}
       {error && (
         <p role="alert" className="aviso aviso-error">
           {error}
@@ -143,7 +163,7 @@ function NewProjectForm({ vacio, onCancel }: { vacio: boolean; onCancel: (() => 
           </button>
         )}
         <button type="submit" className="boton" disabled={enviando}>
-          {enviando ? 'Creando…' : 'Crear proyecto'}
+          {enviando ? (archivos.length > 0 ? 'Creando y subiendo…' : 'Creando…') : 'Crear proyecto'}
         </button>
       </div>
     </form>

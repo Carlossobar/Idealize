@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import type { ProjectArtifact, RunSummary } from '@idealize/schemas';
 import { ApiError, api, type ProjectWithRole, type RunDetail } from '../api/client';
+import { DocumentsPanel } from '../components/DocumentsPanel';
 import { MembersPanel } from '../components/MembersPanel';
 import { StageProgress, stageStates } from '../components/StageProgress';
 import { ApprovalGate, BlockersPanel } from '../components/StageGate';
@@ -14,6 +15,8 @@ const ACTIVA = new Set(['queued', 'running', 'waiting']);
 
 export function ProjectPage() {
   const { proyectoId = '' } = useParams();
+  const erroresDocumentos =
+    (useLocation().state as { erroresDocumentos?: string[] } | null)?.erroresDocumentos ?? [];
   const [proyecto, setProyecto] = useState<ProjectWithRole | null>(null);
   const [error, setError] = useState<{ status: number; message: string } | null>(null);
   const [artefactos, setArtefactos] = useState<ProjectArtifact[]>([]);
@@ -91,6 +94,17 @@ export function ProjectPage() {
           <ArtifactsPanel artefactos={artefactos} />
         </div>
         <aside className="columna-lateral">
+          {erroresDocumentos.length > 0 && (
+            <div role="alert" className="aviso aviso-error">
+              Algunos documentos no se subieron:
+              <ul>
+                {erroresDocumentos.map((e) => (
+                  <li key={e}>{e}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <DocumentsPanel projectId={proyectoId} canEdit={puedeEditar} />
           <MembersPanel projectId={proyectoId} myRole={proyecto.role} ownerId={proyecto.ownerId} />
         </aside>
       </div>

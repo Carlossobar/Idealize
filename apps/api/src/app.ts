@@ -5,6 +5,7 @@ import { authenticate } from './middleware/authenticate.js';
 import { authRoutes, type AuthDeps } from './routes/auth.js';
 import { clerkWebhookRoutes } from './routes/clerk-webhooks.js';
 import { projectRoutes } from './routes/projects.js';
+import { documentRoutes } from './routes/documents.js';
 import { runRoutes } from './routes/runs.js';
 import type { RunDeps } from './runs/ports.js';
 
@@ -116,6 +117,7 @@ export function createApp(deps: AppDeps): Express {
     '/proyectos',
     authenticate(deps.sessionSecret),
     projectRoutes(deps.pool),
+    documentRoutes(deps.pool),
     runRoutes(deps.pool, deps.runs),
   );
 

@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { OptimisticLockError, DuplicateError, NotFoundError } from '@idealize/db';
 import { InvalidSessionError } from './auth/session.js';
 import { OidcError } from './auth/oidc.js';
+import { DocumentError } from './documents/extract.js';
 
 /** Error con estado HTTP explícito. */
 export class HttpError extends Error {
@@ -69,6 +70,20 @@ export function errorHandler(
     res.status(401).json({
       error: 'SSO_RECHAZADO',
       message: 'No se pudo completar el inicio de sesión con el proveedor.',
+    });
+    return;
+  }
+
+  if (error instanceof DocumentError) {
+    res.status(400).json({ error: 'DOCUMENTO_INVALIDO', message: error.message });
+    return;
+  }
+
+  // Lo lanza express.raw cuando el cuerpo pasa el límite de la ruta.
+  if ((error as { type?: string } | null)?.type === 'entity.too.large') {
+    res.status(413).json({
+      error: 'ARCHIVO_DEMASIADO_GRANDE',
+      message: 'El archivo pasa el máximo de 10 MB.',
     });
     return;
   }

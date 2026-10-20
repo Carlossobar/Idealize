@@ -373,14 +373,16 @@ textarea:focus {
 }
 
 .miembros,
-.artefactos {
+.artefactos,
+.documentos {
   list-style: none;
   padding: 0;
   margin: 0;
 }
 
 .miembros li,
-.artefactos li {
+.artefactos li,
+.documentos li {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -562,4 +564,27 @@ textarea:focus {
   overflow: auto;
   max-height: 32rem;
   width: 100%;
+}
+
+.columna-lateral > * + * {
+  margin-top: 1rem;
+}
+
+.boton-texto {
+  font: inherit;
+  font-size: 0.85rem;
+  background: none;
+  border: none;
+  color: var(--error);
+  cursor: pointer;
+}
+
+.subir {
+  margin: 0.75rem 0 0.25rem;
+}
+
+.archivos-elegidos {
+  margin: 0;
+  color: var(--suave);
+  font-size: 0.9rem;
 }

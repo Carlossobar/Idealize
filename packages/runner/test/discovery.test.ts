@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  addDocument,
   auditForProject,
   createPool,
   createProject,
@@ -49,6 +50,8 @@ const APRUEBA: ValidationVerdict = { passed: true, findings: [], openQuestions: 
 /** Responde según el prefijo estable del agente que llama, y cuenta las llamadas. */
 class TransporteFalso implements LlmTransport {
   readonly llamadas = new Map<string, number>();
+  /** Mensajes que recibió A1, para ver qué contexto le llegó. */
+  readonly mensajesA1: string[] = [];
 
   async send<TSchema extends z.ZodType>(
     request: LlmRequest<TSchema>,
@@ -64,6 +67,7 @@ class TransporteFalso implements LlmTransport {
     if (respuesta === undefined) throw new Error('Agente no previsto en este test');
 
     const [agente, salida] = respuesta;
+    if (agente === 'A1') this.mensajesA1.push(request.userContent);
     this.llamadas.set(agente, (this.llamadas.get(agente) ?? 0) + 1);
     return {
       parsedOutput: salida as z.infer<TSchema>,
@@ -262,6 +266,29 @@ describe.skipIf(!DATABASE_URL)('A1 Discovery de punta a punta: API → cola → 
     cola[cola.length - 1] = { type: 'start', runId: ids.runId, projectId: randomUUID() };
 
     expect(await procesar(execution)).toMatchObject({ status: 'failed' });
+  });
+
+  it('A1 recibe los documentos del proyecto; los que llegan después esperan a la próxima corrida', async () => {
+    const { transporte, execution } = ejecucionLlm();
+    const ids = await iniciar();
+    const subir = (name: string, text: string) =>
+      addDocument(pool, {
+        projectId: ids.projectId,
+        name,
+        mediaType: 'text/markdown',
+        content: Buffer.from(text),
+        extractedText: text,
+        uploadedBy: usuario,
+      });
+
+    await subir('acta.md', 'RRHH descuenta los almuerzos por planilla a fin de mes.');
+    await procesar(execution);
+    await subir('tarde.md', 'Este llegó con la corrida ya andando.');
+
+    expect(transporte.mensajesA1).toHaveLength(1);
+    expect(transporte.mensajesA1[0]).toContain('### acta.md');
+    expect(transporte.mensajesA1[0]).toContain('RRHH descuenta los almuerzos');
+    expect(transporte.mensajesA1[0]).not.toContain('tarde.md');
   });
 
   it('ignora un mensaje que no es un comando', async () => {

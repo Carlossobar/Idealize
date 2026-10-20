@@ -17,6 +17,8 @@ import { AgentFeedback, defineAgent } from './contracts.js';
 export const A1Input = z.object({
   title: NonEmptyText,
   rawIdea: NonEmptyText,
+  /** Documentos que el usuario adjuntó, en texto (ID-196). */
+  documents: z.array(z.object({ name: NonEmptyText, text: NonEmptyText })).default([]),
   feedback: AgentFeedback,
 });
 

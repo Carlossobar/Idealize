@@ -20,11 +20,14 @@
     "@idealize/schemas": "workspace:*",
     "express": "^5.2.1",
     "jose": "^6.2.12",
+    "mammoth": "^1.13.0",
+    "unpdf": "^1.9.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
     "@types/supertest": "^6.0.2",
+    "jszip": "^3.10.2",
     "supertest": "^7.1.1"
   },
   "types": "./dist/index.d.ts",

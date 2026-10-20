@@ -4,6 +4,7 @@ import type {
   OpenQuestion,
   PlatformUser,
   ProjectArtifact,
+  ProjectDocument,
   ProjectRole,
   ProjectSummary,
   RunSummary,
@@ -42,19 +43,29 @@ async function llamar<T>(
   metodo: Metodo,
   ruta: string,
   cuerpo?: unknown,
-  opciones: { token?: string | null } = {},
+  opciones: { token?: string | null; archivo?: File } = {},
 ): Promise<T> {
   const token = opciones.token === undefined ? tokenStore.get() : opciones.token;
   const headers: Record<string, string> = {};
-  if (cuerpo !== undefined) headers['content-type'] = 'application/json';
   if (token) headers['authorization'] = `Bearer ${token}`;
+
+  // Un archivo viaja crudo, con su nombre en una cabecera; todo lo demás, en JSON.
+  let body: BodyInit | undefined;
+  if (opciones.archivo) {
+    headers['content-type'] = 'application/octet-stream';
+    headers['x-file-name'] = encodeURIComponent(opciones.archivo.name);
+    body = opciones.archivo;
+  } else if (cuerpo !== undefined) {
+    headers['content-type'] = 'application/json';
+    body = JSON.stringify(cuerpo);
+  }
 
   let respuesta: Response;
   try {
     respuesta = await fetch(`${BASE}${ruta}`, {
       method: metodo,
       headers,
-      ...(cuerpo !== undefined ? { body: JSON.stringify(cuerpo) } : {}),
+      ...(body !== undefined ? { body } : {}),
     });
   } catch {
     throw new ApiError(0, 'SIN_CONEXION', 'No se pudo conectar con la API. ¿Está corriendo?');
@@ -129,6 +140,13 @@ export const api = {
   members: (id: string) => llamar<{ members: MemberWithUser[] }>('GET', `/proyectos/${id}/miembros`),
   invite: (id: string, datos: { email: string; role: Exclude<ProjectRole, 'owner'> }) =>
     llamar<unknown>('POST', `/proyectos/${id}/miembros`, datos),
+
+  documents: (id: string) =>
+    llamar<{ documents: ProjectDocument[] }>('GET', `/proyectos/${id}/documentos`),
+  uploadDocument: (id: string, archivo: File) =>
+    llamar<ProjectDocument>('POST', `/proyectos/${id}/documentos`, undefined, { archivo }),
+  deleteDocument: (id: string, documentId: string) =>
+    llamar<void>('DELETE', `/proyectos/${id}/documentos/${documentId}`),
 
   artifacts: (id: string) =>
     llamar<{ artifacts: ProjectArtifact[] }>('GET', `/proyectos/${id}/artefactos`),
