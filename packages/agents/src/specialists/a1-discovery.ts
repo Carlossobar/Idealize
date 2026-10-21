@@ -74,6 +74,16 @@ export const a1Discovery: Specialist<typeof A1Input, typeof A1_Discovery.output>
       );
     }
 
+    // El validador V2 clasifica los supuestos como bloqueantes o diferibles, y
+    // solo puede hacerlo con uno que se responda con sí o no.
+    for (const assumption of output.mvpScope.assumptions) {
+      if (!/^se asume/i.test(assumption.trim())) {
+        problemas.push(
+          `El supuesto "${assumption.slice(0, 60)}" no está redactado como "Se asume que…", así que no se puede confirmar ni contradecir.`,
+        );
+      }
+    }
+
     if (!output.requirements.some((r) => r.priority === 'must')) {
       problemas.push(
         'Ningún requisito es "must": un MVP sin requisitos obligatorios no tiene alcance.',

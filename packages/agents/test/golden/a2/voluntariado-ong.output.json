@@ -1,0 +1,517 @@
+{
+  "entities": [
+    {
+      "id": "voluntario",
+      "name": "Voluntario",
+      "tableName": "voluntario",
+      "description": "Persona del padrón de la fundación; el rol distingue a quien coordina actividades de quien solo se inscribe",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador de la persona"
+        },
+        {
+          "id": "nombre",
+          "name": "nombre",
+          "type": "varchar",
+          "typeParams": "120",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Nombre visible en las listas de confirmados y en el detalle de horas"
+        },
+        {
+          "id": "correo",
+          "name": "correo",
+          "type": "varchar",
+          "typeParams": "254",
+          "nullable": false,
+          "unique": true,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Correo con el que inicia sesión"
+        },
+        {
+          "id": "telefono",
+          "name": "telefono",
+          "type": "varchar",
+          "typeParams": "30",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Teléfono que el coordinador ve en la lista de confirmados para contactarlo el día de la actividad"
+        },
+        {
+          "id": "rol",
+          "name": "rol",
+          "type": "enum",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "voluntario",
+          "enumValues": ["voluntario", "coordinador"],
+          "description": "Rol de autorización; la fundación asigna el de coordinador directamente, sin pantalla en el MVP"
+        },
+        {
+          "id": "activo",
+          "name": "activo",
+          "type": "boolean",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "true",
+          "enumValues": [],
+          "description": "Un voluntario inactivo no puede inscribirse, pero conserva sus inscripciones y horas históricas"
+        },
+        {
+          "id": "creado-en",
+          "name": "creado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento en que la persona se registró"
+        },
+        {
+          "id": "actualizado-en",
+          "name": "actualizado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Última modificación del perfil; la hace la propia persona"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "habilidad",
+      "name": "Habilidad",
+      "tableName": "habilidad",
+      "description": "Elemento del catálogo de habilidades que los voluntarios declaran y las actividades requieren, como primeros auxilios o conducir",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador de la habilidad"
+        },
+        {
+          "id": "nombre",
+          "name": "nombre",
+          "type": "varchar",
+          "typeParams": "80",
+          "nullable": false,
+          "unique": true,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Nombre de la habilidad; no se repite en el catálogo"
+        },
+        {
+          "id": "creada-por",
+          "name": "creada_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Coordinador que la agregó al catálogo; sostiene la trazabilidad"
+        },
+        {
+          "id": "creada-en",
+          "name": "creada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento en que se agregó al catálogo"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "actividad",
+      "name": "Actividad",
+      "tableName": "actividad",
+      "description": "Operativo social publicado por un coordinador, con horario, lugar y cupo, en el que se inscriben los voluntarios",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador de la actividad"
+        },
+        {
+          "id": "titulo",
+          "name": "titulo",
+          "type": "varchar",
+          "typeParams": "160",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Título visible en el listado, por ejemplo \"Comedor del sábado\""
+        },
+        {
+          "id": "descripcion",
+          "name": "descripcion",
+          "type": "text",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Detalle opcional de la actividad; puede faltar legítimamente"
+        },
+        {
+          "id": "lugar",
+          "name": "lugar",
+          "type": "varchar",
+          "typeParams": "200",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Dónde se realiza la actividad"
+        },
+        {
+          "id": "inicio",
+          "name": "inicio",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Inicio de la actividad; a partir de este momento no se admiten inscripciones ni cancelaciones del voluntario"
+        },
+        {
+          "id": "fin",
+          "name": "fin",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Fin de la actividad; debe ser posterior al inicio y fija el máximo de horas por inscrito"
+        },
+        {
+          "id": "cupo",
+          "name": "cupo",
+          "type": "integer",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Cantidad máxima de inscripciones confirmadas o con asistencia; mayor o igual que 1"
+        },
+        {
+          "id": "estado",
+          "name": "estado",
+          "type": "enum",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "publicada",
+          "enumValues": ["publicada", "cancelada", "cerrada"],
+          "description": "Solo las publicadas aceptan inscripciones; las cerradas no admiten cambios y sus horas cuentan como validadas"
+        },
+        {
+          "id": "coordinador-id",
+          "name": "coordinador_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Coordinador responsable, que es quien la creó; solo él puede editarla, cancelarla, registrar asistencia y cerrarla"
+        },
+        {
+          "id": "creada-en",
+          "name": "creada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento de publicación"
+        },
+        {
+          "id": "actualizada-en",
+          "name": "actualizada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Última edición, hecha siempre por el coordinador responsable"
+        },
+        {
+          "id": "cancelada-en",
+          "name": "cancelada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Nulo salvo que la actividad se haya cancelado"
+        },
+        {
+          "id": "cerrada-en",
+          "name": "cerrada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Nulo hasta que el coordinador la cierra y valida las horas"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "inscripcion",
+      "name": "Inscripción",
+      "tableName": "inscripcion",
+      "description": "Inscripción de un voluntario en una actividad, con su estado de asistencia y las horas que hizo. Es una entidad y no una relación N:M porque lleva atributos propios",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador de la inscripción"
+        },
+        {
+          "id": "voluntario-id",
+          "name": "voluntario_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Voluntario inscrito"
+        },
+        {
+          "id": "actividad-id",
+          "name": "actividad_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Actividad en la que se inscribe"
+        },
+        {
+          "id": "estado",
+          "name": "estado",
+          "type": "enum",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "confirmada",
+          "enumValues": ["confirmada", "cancelada", "presente", "ausente"],
+          "description": "confirmada ocupa cupo; cancelada lo libera; presente y ausente los registra el coordinador después del inicio"
+        },
+        {
+          "id": "horas",
+          "name": "horas",
+          "type": "decimal",
+          "typeParams": "4,1",
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Horas de voluntariado; nulo salvo que el estado sea presente, y entonces mayor que cero y no mayor que la duración de la actividad"
+        },
+        {
+          "id": "inscrita-en",
+          "name": "inscrita_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento de la última inscripción; se actualiza si el voluntario se reinscribe tras cancelar"
+        },
+        {
+          "id": "cancelada-en",
+          "name": "cancelada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Momento en que el voluntario canceló; nulo si la inscripción está vigente"
+        },
+        {
+          "id": "asistencia-registrada-por",
+          "name": "asistencia_registrada_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Coordinador que marcó la asistencia; nulo hasta que se registra"
+        },
+        {
+          "id": "asistencia-registrada-en",
+          "name": "asistencia_registrada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Momento en que se marcó o modificó la asistencia por última vez; nulo hasta que se registra"
+        }
+      ],
+      "primaryKey": ["id"]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "inscripcion-de-voluntario",
+      "fromEntityId": "inscripcion",
+      "toEntityId": "voluntario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "voluntario-id",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Un voluntario tiene muchas inscripciones. No se borra un voluntario con inscripciones: se desactiva para conservar sus horas"
+    },
+    {
+      "id": "inscripcion-en-actividad",
+      "fromEntityId": "inscripcion",
+      "toEntityId": "actividad",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "actividad-id",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Una actividad tiene muchas inscripciones. Una actividad con inscritos se cancela por estado en vez de borrarse, para no perder horas ni asistencia"
+    },
+    {
+      "id": "inscripcion-asistencia-registrada-por",
+      "fromEntityId": "inscripcion",
+      "toEntityId": "voluntario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "asistencia-registrada-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Coordinador que registró la asistencia; no se borra para no perder la trazabilidad de las horas validadas"
+    },
+    {
+      "id": "actividad-coordinada-por",
+      "fromEntityId": "actividad",
+      "toEntityId": "voluntario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "coordinador-id",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Un coordinador publica muchas actividades. No se borra un coordinador con actividades: se perdería quién validó sus horas"
+    },
+    {
+      "id": "habilidad-creada-por",
+      "fromEntityId": "habilidad",
+      "toEntityId": "voluntario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "creada-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Coordinador que agregó la habilidad al catálogo; se conserva por trazabilidad"
+    },
+    {
+      "id": "voluntario-tiene-habilidades",
+      "fromEntityId": "voluntario",
+      "toEntityId": "habilidad",
+      "cardinality": "N:M",
+      "foreignKeyAttributeId": null,
+      "joinTableName": "voluntario_habilidad",
+      "onDelete": "cascade",
+      "description": "Habilidades que declara cada voluntario. La tabla puente no tiene atributos propios; el borrado solo elimina las filas puente, nunca al voluntario ni a la habilidad"
+    },
+    {
+      "id": "actividad-requiere-habilidades",
+      "fromEntityId": "actividad",
+      "toEntityId": "habilidad",
+      "cardinality": "N:M",
+      "foreignKeyAttributeId": null,
+      "joinTableName": "actividad_habilidad_requerida",
+      "onDelete": "cascade",
+      "description": "Habilidades que pide una actividad, para mostrar al coordinador cuántos confirmados las cubren. No bloquean la inscripción. El borrado solo elimina las filas puente"
+    }
+  ],
+  "indexes": [
+    {
+      "id": "inscripcion-unica-por-voluntario-y-actividad",
+      "entityId": "inscripcion",
+      "attributeIds": ["voluntario-id", "actividad-id"],
+      "unique": true,
+      "rationale": "Hace cumplir una sola inscripción por voluntario y actividad, permite reactivar la existente al reinscribirse y, por su prefijo voluntario_id, acelera el detalle de horas de un voluntario y la detección de actividades solapadas"
+    },
+    {
+      "id": "inscripcion-por-actividad-y-estado",
+      "entityId": "inscripcion",
+      "attributeIds": ["actividad-id", "estado"],
+      "unique": false,
+      "rationale": "Lista los confirmados de una actividad y cuenta los que ocupan cupo al inscribir, que es la consulta del control de cupo"
+    },
+    {
+      "id": "actividad-por-estado-e-inicio",
+      "entityId": "actividad",
+      "attributeIds": ["estado", "inicio"],
+      "unique": false,
+      "rationale": "El listado de actividades próximas filtra las publicadas y las ordena por inicio"
+    },
+    {
+      "id": "actividad-por-coordinador-e-inicio",
+      "entityId": "actividad",
+      "attributeIds": ["coordinador-id", "inicio"],
+      "unique": false,
+      "rationale": "El coordinador lista sus propias actividades ordenadas por fecha para abrirlas, registrar asistencia y cerrarlas"
+    }
+  ],
+  "confidence": 0.8
+}

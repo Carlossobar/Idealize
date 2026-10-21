@@ -2,6 +2,7 @@ export * from './common.js';
 export * from './stages.js';
 export * from './discovery.js';
 export * from './data-model.js';
+export * from './data-model-mermaid.js';
 export * from './api-spec.js';
 export * from './ux-spec.js';
 export * from './architecture.js';

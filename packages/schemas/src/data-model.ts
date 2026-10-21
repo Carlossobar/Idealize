@@ -77,4 +77,5 @@ export const DataModel = z.object({
 
 export type DataModel = z.infer<typeof DataModel>;
 export type Entity = z.infer<typeof Entity>;
+export type Attribute = z.infer<typeof Attribute>;
 export type Relationship = z.infer<typeof Relationship>;

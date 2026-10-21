@@ -31,11 +31,16 @@ function finding(code: string, index: number, message: string): ConsistencyFindi
   };
 }
 
-/** Un mismo problema visto por el postcheck del especialista y por una regla es uno solo. */
+/**
+ * Un mismo problema visto por el postcheck del especialista y por una regla es
+ * uno solo. Se compara por mensaje porque el postcheck de A2 reutiliza las
+ * reglas de V1 con el código genérico POSTCHECK; como las reglas van primero,
+ * sobrevive la versión con código y referencias.
+ */
 function dedupe(findings: readonly ConsistencyFinding[]): ConsistencyFinding[] {
   const vistos = new Set<string>();
   return findings.filter((hallazgo) => {
-    const clave = `${hallazgo.code}|${hallazgo.message}`;
+    const clave = hallazgo.message;
     if (vistos.has(clave)) return false;
     vistos.add(clave);
     return true;
@@ -124,7 +129,7 @@ export class LlmStageExecution implements StageExecution {
       .map((mensaje, index) => finding('POSTCHECK', index, mensaje));
 
     const graph = projectGraph(input.stage, input.state, parsed.data);
-    const deterministic = dedupe([...postcheck, ...runDeterministicRules(graph)]);
+    const deterministic = dedupe([...runDeterministicRules(graph), ...postcheck]);
 
     // Corte barato: con una referencia rota, el especialista reintenta igual.
     if (hasBlockingError(deterministic) || !this.semanticValidation) {

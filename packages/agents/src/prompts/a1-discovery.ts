@@ -19,6 +19,8 @@ Diferencia personas por lo que **hacen distinto en el sistema**, no por demograf
 
 El \`role\` de cada persona se convierte en el rol de autorización que A3 usa en los endpoints y A4 en la visibilidad de las pantallas. Elígelo con cuidado y en kebab-case.
 
+Todo actor que la idea menciona haciendo algo con el sistema es una persona, aunque aparezca de pasada: "recursos humanos necesita un resumen mensual" ya es una persona con su propio rol y su propio requisito.
+
 \`primaryPersonaId\` es para quien se diseña el recorrido principal. Si dudas, es quien más veces usa el producto, no quien lo paga.
 
 ### Alcance del MVP
@@ -31,9 +33,17 @@ El \`role\` de cada persona se convierte en el rol de autorización que A3 usa e
 
 \`assumptions\` es el campo que decide si Idealize sirve o no. Toda decisión que tomaste sin que el usuario la dijera va acá, redactada de forma que se pueda contradecir.
 
-Escribe "Se asume que todos los agentes están en la misma zona horaria", no "Manejo de zonas horarias". El primero se puede responder con sí o no; el segundo no dice nada.
+Cada supuesto empieza con "Se asume que". Escribe "Se asume que todos los agentes están en la misma zona horaria", no "Manejo de zonas horarias". El primero se puede responder con sí o no; el segundo no dice nada.
 
 Incluye especialmente supuestos sobre: multi-organización o cliente único, qué pasa al borrar datos, si hay dinero de por medio, quién puede ver los datos de quién, y qué pasa cuando dos personas hacen lo mismo a la vez. Son los que más caro salen si se descubren tarde.
+
+### Cifras, plazos y montos
+
+Las cifras que dio el usuario son requisitos, no ejemplos: "máximo 2 horas", "hasta las 11 del día anterior", "3.500 pesos", "15 minutos" van **tal cual** a los criterios de aceptación y a las reglas de negocio. No las redondees ni las cambies por otras "más razonables".
+
+Si una cifra admite dos lecturas, elige una y decláralo como supuesto. "No más de 2 horas seguidas" puede ser por reserva o por día; "hasta las 11" puede incluir o no las 11:00 en punto.
+
+Toda regla que dependa del reloj (un corte, una ventana para confirmar, un plazo que vence) declara en un supuesto la zona horaria y de qué reloj se toma la hora. Y toda regla con dinero declara si el monto se fija al momento de la transacción o se recalcula después: es lo que decide qué pasa cuando el precio cambia a mitad de mes.
 
 ### Requisitos, reglas y casos borde
 

@@ -6,7 +6,10 @@ import {
   a4UxDesigner,
   a5Architect,
   a6DocWriter,
+  projectGraph,
+  runDeterministicRules,
 } from '../src/index.js';
+import { dataModelToMermaid } from '@idealize/schemas';
 import { GOLDEN, fullState, stateWith } from './helpers.js';
 
 /**
@@ -20,9 +23,14 @@ import { GOLDEN, fullState, stateWith } from './helpers.js';
  */
 
 describe('A1 Discovery — golden set', () => {
-  it('tiene exactamente los dos casos que exige el DoD', () => {
-    expect(GOLDEN.a1).toHaveLength(2);
-    expect(GOLDEN.a1.map((c) => c.input.id)).toEqual(['rotacion-soporte', 'taller-repuestos']);
+  it('tiene el caso claro y el ambiguo primero, y al menos tres casos (ID-97)', () => {
+    expect(GOLDEN.a1.length).toBeGreaterThanOrEqual(3);
+    expect(GOLDEN.a1.slice(0, 2).map((c) => c.input.id)).toEqual([
+      'rotacion-soporte',
+      'taller-repuestos',
+    ]);
+    const ids = GOLDEN.a1.map((c) => c.input.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   for (const caso of GOLDEN.a1) {
@@ -73,6 +81,63 @@ describe('A1 Discovery — golden set', () => {
 
     expect(ambiguo.mvpScope.assumptions.length).toBeGreaterThan(claro.mvpScope.assumptions.length);
     expect(ambiguo.confidence).toBeLessThan(claro.confidence);
+  });
+});
+
+describe('A2 DataModel — golden set completo (ID-117)', () => {
+  it('tiene al menos cinco casos, cada uno derivado de un caso de A1', () => {
+    expect(GOLDEN.a2Casos.length).toBeGreaterThanOrEqual(5);
+    const deA1 = new Set(GOLDEN.a1.map((c) => c.input.id));
+    for (const caso of GOLDEN.a2Casos) expect(deA1.has(caso.id)).toBe(true);
+  });
+
+  for (const caso of GOLDEN.a2Casos) {
+    describe(caso.id, () => {
+      const output = () => a2DataModel.contract.output.parse(caso.dataModel);
+
+      it('valida contra el schema y pasa las reglas del modelo', () => {
+        const input = a2DataModel.buildInput(stateWith({ discovery: caso.discovery }), {
+          attempt: 1,
+          findings: [],
+          answeredQuestions: [],
+          rejectionNotes: [],
+        });
+        expect(a2DataModel.postcheck(output(), input)).toEqual([]);
+      });
+
+      it('no tiene errores de V1 contra su propio Discovery', () => {
+        const graph = projectGraph(
+          'data-model',
+          stateWith({ discovery: caso.discovery }),
+          caso.dataModel,
+        );
+        const errores = runDeterministicRules(graph).filter((f) => f.severity === 'error');
+        expect(errores.map((f) => `${f.code}: ${f.message}`)).toEqual([]);
+      });
+
+      it('se puede dibujar como erDiagram de Mermaid (ID-120)', () => {
+        const diagrama = dataModelToMermaid(output());
+        expect(diagrama.startsWith('erDiagram')).toBe(true);
+        for (const entity of output().entities) expect(diagrama).toContain(`${entity.tableName} {`);
+      });
+    });
+  }
+
+  it('entre todos ejercitan los tipos y cardinalidades difíciles', () => {
+    const modelos = GOLDEN.a2Casos.map((c) => a2DataModel.contract.output.parse(c.dataModel));
+    const tipos = new Set(
+      modelos.flatMap((m) => m.entities.flatMap((e) => e.attributes.map((a) => a.type))),
+    );
+    const cardinalidades = new Set(
+      modelos.flatMap((m) => m.relationships.map((r) => r.cardinality)),
+    );
+    for (const tipo of ['decimal', 'enum', 'date', 'timestamptz', 'integer', 'boolean']) {
+      expect(tipos.has(tipo as never), tipo).toBe(true);
+    }
+    expect(cardinalidades.has('N:M')).toBe(true);
+    expect(modelos.some((m) => m.indexes.some((i) => i.unique && i.attributeIds.length > 1))).toBe(
+      true,
+    );
   });
 });
 
@@ -246,4 +311,3 @@ describe('A6 DocWriter — golden set', () => {
     }
   });
 });
-

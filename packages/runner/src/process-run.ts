@@ -1,0 +1,122 @@
+import type { Pool } from '@idealize/db';
+import { claimRun, findProjectById, listMembers, recordAudit, setRunStatus } from '@idealize/db';
+import { Command, buildIdealizeGraph, type BuildGraphOptions } from '@idealize/graph';
+import {
+  RunCommand,
+  createInitialProjectState,
+  type ArtifactSection,
+  type ProjectState,
+} from '@idealize/schemas';
+import { persistApprovedSections } from './approved-artifacts.js';
+
+export interface RunProcessorDeps {
+  pool: Pool;
+  /** Postgres en producción: es lo que permite reanudar en otro proceso. */
+  checkpointer: BuildGraphOptions['checkpointer'];
+  /** `LlmStageExecution` con A1 a A6, V1 y V2; un doble en los tests. */
+  execution: BuildGraphOptions['execution'];
+  now?: () => string;
+}
+
+export type RunOutcome =
+  | { status: 'ignored'; reason: string }
+  | { status: 'waiting' | 'completed'; savedSections: ArtifactSection[] }
+  | { status: 'failed'; error: string };
+
+/**
+ * Ejecuta un comando de la cola de corridas (ID-93).
+ *
+ * Es todo lo que el worker (ID-155) necesita del motor: recibe el mensaje que
+ * la API encoló, lo procesa y deja la corrida en su estado siguiente. El
+ * worker solo se ocupa de la cola —leer, borrar, reintentar— y no sabe nada
+ * del grafo.
+ *
+ *   start  → arma el estado inicial con la idea del proyecto y corre el grafo
+ *            hasta el primer gate.
+ *   resume → reanuda el gate con la decisión humana y corre hasta el próximo.
+ *
+ * Al detenerse, guarda como artefacto cada sección que quedó aprobada y deja
+ * la corrida en `waiting` (hay un gate esperando) o `completed`.
+ *
+ * Nunca lanza por un error del grafo o de un agente: la corrida queda en
+ * `failed` con el motivo en la bitácora. Reintentar un comando de una corrida
+ * fallida no sirve, porque ya no está en cola; el reintento que vale es que
+ * alguien lance una corrida nueva.
+ */
+export async function processRunCommand(
+  deps: RunProcessorDeps,
+  mensaje: unknown,
+): Promise<RunOutcome> {
+  const parsed = RunCommand.safeParse(mensaje);
+  if (!parsed.success) return { status: 'ignored', reason: 'el mensaje no es un comando válido' };
+  const command = parsed.data;
+
+  // Reclamarla es lo primero: un mensaje repetido o tomado por otro worker se
+  // descarta acá, antes de gastar un solo token.
+  const corrida = await claimRun(deps.pool, command.runId);
+  if (corrida === null) {
+    return { status: 'ignored', reason: 'la corrida no estaba en cola' };
+  }
+
+  try {
+    if (corrida.projectId !== command.projectId) {
+      throw new Error('el comando no corresponde al proyecto de la corrida');
+    }
+
+    const graph = buildIdealizeGraph({
+      execution: deps.execution,
+      checkpointer: deps.checkpointer,
+      ...(deps.now ? { now: deps.now } : {}),
+    });
+    const config = { configurable: { thread_id: command.runId } };
+
+    if (command.type === 'start') {
+      await graph.invoke(await initialState(deps, corrida.startedBy, command), config);
+    } else {
+      await graph.invoke(new Command({ resume: command.decision }), config);
+    }
+
+    const snapshot = await graph.getState(config);
+    const savedSections = await persistApprovedSections(
+      deps.pool,
+      snapshot.values as unknown as ProjectState,
+    );
+
+    const status = snapshot.next.length > 0 ? 'waiting' : 'completed';
+    await setRunStatus(deps.pool, command.runId, status);
+    return { status, savedSections };
+  } catch (error) {
+    const motivo = error instanceof Error ? error.message : String(error);
+    await setRunStatus(deps.pool, command.runId, 'failed');
+    await recordAudit(deps.pool, {
+      actorId: null,
+      action: 'run.failed',
+      entityType: 'run',
+      entityId: command.runId,
+      projectId: corrida.projectId,
+      detail: { command: command.type, error: motivo },
+    });
+    return { status: 'failed', error: motivo };
+  }
+}
+
+/** Estado inicial de la corrida, desde lo que el usuario escribió al crear el proyecto. */
+async function initialState(
+  deps: RunProcessorDeps,
+  startedBy: string,
+  command: Extract<RunCommand, { type: 'start' }>,
+): Promise<ProjectState> {
+  const proyecto = await findProjectById(deps.pool, command.projectId);
+  if (proyecto === null) throw new Error('el proyecto de la corrida ya no existe');
+
+  const miembros = await listMembers(deps.pool, proyecto.id);
+  return createInitialProjectState({
+    projectId: proyecto.id,
+    runId: command.runId,
+    title: proyecto.title,
+    rawIdea: proyecto.rawIdea,
+    createdBy: startedBy,
+    memberIds: miembros.map((m) => m.userId),
+    ...(deps.now ? { now: deps.now() } : {}),
+  });
+}

@@ -1,0 +1,249 @@
+{
+  "entities": [
+    {
+      "id": "usuario",
+      "name": "Usuario",
+      "tableName": "usuario",
+      "description": "Persona del taller que usa el sistema: el encargado o un mecánico. Existe para registrar quién creó cada repuesto y quién hizo cada movimiento",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador del usuario"
+        },
+        {
+          "id": "nombre",
+          "name": "nombre",
+          "type": "varchar",
+          "typeParams": "120",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Nombre visible en el historial de movimientos como responsable"
+        },
+        {
+          "id": "rol",
+          "name": "rol",
+          "type": "enum",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": ["encargado", "mecanico"],
+          "description": "Rol en el taller; solo el encargado registra repuestos en el catálogo"
+        },
+        {
+          "id": "creado-en",
+          "name": "creado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento en que se dio de alta el usuario"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "repuesto",
+      "name": "Repuesto",
+      "tableName": "repuesto",
+      "description": "Pieza del catálogo del taller, controlada por cantidad de unidades y no por número de serie. Hay un solo taller, así que no lleva referencia a taller ni a sucursal",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador del repuesto"
+        },
+        {
+          "id": "nombre",
+          "name": "nombre",
+          "type": "varchar",
+          "typeParams": "120",
+          "nullable": false,
+          "unique": true,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Nombre del repuesto; es único porque registrar un nombre que ya existe debe rechazarse"
+        },
+        {
+          "id": "ubicacion",
+          "name": "ubicacion",
+          "type": "varchar",
+          "typeParams": "120",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Ubicación física en el taller escrita libremente (por ejemplo, estantería y estante); el alcance no define un catálogo de ubicaciones"
+        },
+        {
+          "id": "stock-actual",
+          "name": "stock_actual",
+          "type": "integer",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "0",
+          "enumValues": [],
+          "description": "Unidades disponibles. Es una copia materializada de la suma de los movimientos: solo la actualiza el registro de un movimiento, en la misma transacción, y nunca se edita directamente. Lleva una restricción CHECK (stock_actual >= 0) que hace cumplir el stock no negativo y resuelve los retiros simultáneos de la última unidad"
+        },
+        {
+          "id": "creado-por",
+          "name": "creado_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Usuario que registró el repuesto en el catálogo"
+        },
+        {
+          "id": "creado-en",
+          "name": "creado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento en que se registró el repuesto"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "movimiento",
+      "name": "Movimiento",
+      "tableName": "movimiento",
+      "description": "Entrada, salida o ajuste de unidades de un repuesto. Es inmutable: no se edita ni se borra, y un error se corrige con un ajuste en sentido contrario. No se vincula a vehículo, cliente ni orden de trabajo, y no registra costo",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador del movimiento"
+        },
+        {
+          "id": "repuesto-id",
+          "name": "repuesto_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Repuesto cuyo stock cambia"
+        },
+        {
+          "id": "tipo",
+          "name": "tipo",
+          "type": "enum",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": ["entrada", "salida", "ajuste_suma", "ajuste_resta"],
+          "description": "Sentido del movimiento. entrada y ajuste_suma suman unidades; salida y ajuste_resta las descuentan. Los ajustes corrigen un movimiento erróneo o una diferencia con el conteo físico"
+        },
+        {
+          "id": "cantidad",
+          "name": "cantidad",
+          "type": "integer",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Unidades movidas, siempre mayor que cero (CHECK cantidad > 0); el sentido lo da el tipo"
+        },
+        {
+          "id": "registrado-por",
+          "name": "registrado_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Usuario que registró el movimiento; en una salida es el mismo mecánico que retiró el repuesto"
+        },
+        {
+          "id": "registrado-en",
+          "name": "registrado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento en que se registró el movimiento"
+        }
+      ],
+      "primaryKey": ["id"]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "movimiento-de-repuesto",
+      "fromEntityId": "movimiento",
+      "toEntityId": "repuesto",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "repuesto-id",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Cada movimiento pertenece a un repuesto. Los movimientos son inmutables y explican el stock, así que un repuesto con historial no se puede borrar"
+    },
+    {
+      "id": "movimiento-registrado-por-usuario",
+      "fromEntityId": "movimiento",
+      "toEntityId": "usuario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "registrado-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "No se borra un usuario que registró movimientos: se perdería quién retiró o ingresó cada pieza"
+    },
+    {
+      "id": "repuesto-creado-por-usuario",
+      "fromEntityId": "repuesto",
+      "toEntityId": "usuario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "creado-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "No se borra un usuario que registró repuestos en el catálogo: se perdería la trazabilidad del alta"
+    }
+  ],
+  "indexes": [
+    {
+      "id": "movimiento-por-repuesto-y-fecha",
+      "entityId": "movimiento",
+      "attributeIds": ["repuesto-id", "registrado-en"],
+      "unique": false,
+      "rationale": "La consulta de un repuesto lista su historial de movimientos ordenado por fecha; es el paso final del recorrido principal"
+    }
+  ],
+  "confidence": 0.68
+}

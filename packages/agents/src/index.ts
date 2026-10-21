@@ -11,6 +11,7 @@ export { a6DocWriter } from './specialists/a6-docwriter.js';
 export { A5_PREFIX } from './prompts/a5-architect.js';
 export { A6_PREFIX } from './prompts/a6-docwriter.js';
 export * from './validators/rules.js';
+export * from './validators/data-model-rules.js';
 export * from './validators/validator.js';
 export { v1Consistency, mergeVerdicts } from './validators/v1-consistency.js';
 export { v2BlockingGate, newQuestions } from './validators/v2-blocking.js';

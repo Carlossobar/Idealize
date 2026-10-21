@@ -1,0 +1,473 @@
+{
+  "entities": [
+    {
+      "id": "usuario",
+      "name": "Usuario",
+      "tableName": "usuario",
+      "description": "Estudiante o miembro del personal de biblioteca identificado por su correo de la universidad",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador del usuario"
+        },
+        {
+          "id": "correo",
+          "name": "correo",
+          "type": "varchar",
+          "typeParams": "254",
+          "nullable": false,
+          "unique": true,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Correo institucional con el que inicia sesión; su dominio debe ser el de la universidad"
+        },
+        {
+          "id": "rol",
+          "name": "rol",
+          "type": "enum",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "estudiante",
+          "enumValues": ["estudiante", "personal-biblioteca"],
+          "description": "Rol de autorización; los estudiantes se registran solos al primer inicio de sesión y el personal se da de alta por configuración"
+        },
+        {
+          "id": "activo",
+          "name": "activo",
+          "type": "boolean",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "true",
+          "enumValues": [],
+          "description": "Una cuenta inactiva no puede iniciar sesión; se desactiva en vez de borrarse para conservar quién reservó o bloqueó qué"
+        },
+        {
+          "id": "creado-en",
+          "name": "creado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento del primer inicio de sesión o del alta por configuración"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "sala",
+      "name": "Sala",
+      "tableName": "sala",
+      "description": "Sala de estudio grupal que se puede reservar; las 12 salas se cargan por configuración",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador de la sala"
+        },
+        {
+          "id": "nombre",
+          "name": "nombre",
+          "type": "varchar",
+          "typeParams": "60",
+          "nullable": false,
+          "unique": true,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Nombre o número visible de la sala, el mismo que figura en la puerta"
+        },
+        {
+          "id": "codigo-check-in",
+          "name": "codigo_check_in",
+          "type": "varchar",
+          "typeParams": "64",
+          "nullable": false,
+          "unique": true,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Valor fijo codificado en el QR pegado en la puerta; identifica la sala al hacer check-in"
+        },
+        {
+          "id": "creada-en",
+          "name": "creada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento en que la sala se cargó en el sistema"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "reserva",
+      "name": "Reserva",
+      "tableName": "reserva",
+      "description": "Reserva de una sala por un estudiante en un rango de hasta 2 horas, con su ciclo de vida de check-in, liberación y cancelación",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador de la reserva"
+        },
+        {
+          "id": "sala-id",
+          "name": "sala_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Sala reservada"
+        },
+        {
+          "id": "estudiante-id",
+          "name": "estudiante_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Estudiante que hizo la reserva y el único que puede hacer su check-in o cancelarla"
+        },
+        {
+          "id": "inicio",
+          "name": "inicio",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Inicio de la reserva, en múltiplos de 30 minutos"
+        },
+        {
+          "id": "fin",
+          "name": "fin",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Fin de la reserva; entre 30 minutos y 2 horas después del inicio"
+        },
+        {
+          "id": "estado",
+          "name": "estado",
+          "type": "enum",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "confirmada",
+          "enumValues": [
+            "confirmada",
+            "en_curso",
+            "finalizada",
+            "liberada",
+            "cancelada_por_estudiante",
+            "cancelada_por_mantencion"
+          ],
+          "description": "Activa significa confirmada o en curso con fin futuro; liberada es la que no tuvo check-in a los 15 minutos"
+        },
+        {
+          "id": "check-in-en",
+          "name": "check_in_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Momento del check-in según la hora del servidor; nulo mientras el estudiante no llegue"
+        },
+        {
+          "id": "cancelada-por",
+          "name": "cancelada_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Estudiante que la canceló o miembro del personal cuyo bloqueo la canceló; nulo si no fue cancelada"
+        },
+        {
+          "id": "cancelada-en",
+          "name": "cancelada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Momento de la cancelación; nulo si no fue cancelada"
+        },
+        {
+          "id": "creada-en",
+          "name": "creada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento en que se confirmó la reserva"
+        },
+        {
+          "id": "actualizada-en",
+          "name": "actualizada_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Último cambio de estado, incluidos los que hace el sistema al liberar o finalizar"
+        }
+      ],
+      "primaryKey": ["id"]
+    },
+    {
+      "id": "bloqueo-sala",
+      "name": "Bloqueo de sala",
+      "tableName": "bloqueo_sala",
+      "description": "Rango horario en que el personal saca una sala de circulación por mantención",
+      "attributes": [
+        {
+          "id": "id",
+          "name": "id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Identificador del bloqueo"
+        },
+        {
+          "id": "sala-id",
+          "name": "sala_id",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Sala bloqueada"
+        },
+        {
+          "id": "inicio",
+          "name": "inicio",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Inicio del bloqueo"
+        },
+        {
+          "id": "fin",
+          "name": "fin",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Fin previsto del bloqueo; obligatorio al crearlo y posterior al inicio"
+        },
+        {
+          "id": "motivo",
+          "name": "motivo",
+          "type": "varchar",
+          "typeParams": "200",
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Qué mantención se está haciendo, para el resto del personal"
+        },
+        {
+          "id": "creado-por",
+          "name": "creado_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Miembro del personal que creó el bloqueo"
+        },
+        {
+          "id": "creado-en",
+          "name": "creado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": false,
+          "unique": false,
+          "defaultValue": "now()",
+          "enumValues": [],
+          "description": "Momento de creación del bloqueo"
+        },
+        {
+          "id": "levantado-por",
+          "name": "levantado_por",
+          "type": "uuid",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Miembro del personal que levantó el bloqueo antes de su fin; nulo si sigue hasta su fin previsto"
+        },
+        {
+          "id": "levantado-en",
+          "name": "levantado_en",
+          "type": "timestamptz",
+          "typeParams": null,
+          "nullable": true,
+          "unique": false,
+          "defaultValue": null,
+          "enumValues": [],
+          "description": "Momento desde el cual la sala vuelve a estar disponible; nulo si no se levantó antes de tiempo"
+        }
+      ],
+      "primaryKey": ["id"]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "reserva-de-sala",
+      "fromEntityId": "reserva",
+      "toEntityId": "sala",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "sala-id",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "No se borra una sala con reservas: se perdería el historial de ocupación"
+    },
+    {
+      "id": "reserva-de-estudiante",
+      "fromEntityId": "reserva",
+      "toEntityId": "usuario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "estudiante-id",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Las cuentas se desactivan en vez de borrarse; borrar un estudiante con reservas debe fallar"
+    },
+    {
+      "id": "reserva-cancelada-por-usuario",
+      "fromEntityId": "reserva",
+      "toEntityId": "usuario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "cancelada-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Quién canceló la reserva; se conserva para la trazabilidad"
+    },
+    {
+      "id": "bloqueo-de-sala",
+      "fromEntityId": "bloqueo-sala",
+      "toEntityId": "sala",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "sala-id",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "No se borra una sala con bloqueos registrados"
+    },
+    {
+      "id": "bloqueo-creado-por-usuario",
+      "fromEntityId": "bloqueo-sala",
+      "toEntityId": "usuario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "creado-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "No se borra a un miembro del personal que creó bloqueos: se perdería quién sacó la sala de circulación"
+    },
+    {
+      "id": "bloqueo-levantado-por-usuario",
+      "fromEntityId": "bloqueo-sala",
+      "toEntityId": "usuario",
+      "cardinality": "N:1",
+      "foreignKeyAttributeId": "levantado-por",
+      "joinTableName": null,
+      "onDelete": "restrict",
+      "description": "Quién levantó el bloqueo antes de tiempo; se conserva para la trazabilidad"
+    }
+  ],
+  "indexes": [
+    {
+      "id": "usuario-por-correo",
+      "entityId": "usuario",
+      "attributeIds": ["correo"],
+      "unique": true,
+      "rationale": "El inicio de sesión busca la cuenta por correo, y garantiza que cada correo tenga una sola cuenta"
+    },
+    {
+      "id": "sala-por-codigo-check-in",
+      "entityId": "sala",
+      "attributeIds": ["codigo-check-in"],
+      "unique": true,
+      "rationale": "El check-in resuelve la sala a partir del código escaneado, y garantiza que ningún QR apunte a dos salas"
+    },
+    {
+      "id": "reserva-por-sala-e-inicio",
+      "entityId": "reserva",
+      "attributeIds": ["sala-id", "inicio"],
+      "unique": false,
+      "rationale": "La disponibilidad, la detección de solapamientos al reservar o bloquear y la vista de ocupación del día buscan las reservas de una sala en un rango de tiempo"
+    },
+    {
+      "id": "reserva-por-estudiante-y-estado",
+      "entityId": "reserva",
+      "attributeIds": ["estudiante-id", "estado"],
+      "unique": false,
+      "rationale": "Comprobar si el estudiante ya tiene una reserva confirmada o en curso antes de aceptar una nueva, y listar sus reservas"
+    },
+    {
+      "id": "reserva-por-estado-e-inicio",
+      "entityId": "reserva",
+      "attributeIds": ["estado", "inicio"],
+      "unique": false,
+      "rationale": "El proceso automático busca cada minuto las reservas confirmadas cuyo inicio pasó hace 15 minutos o más para liberarlas"
+    },
+    {
+      "id": "bloqueo-por-sala-e-inicio",
+      "entityId": "bloqueo-sala",
+      "attributeIds": ["sala-id", "inicio"],
+      "unique": false,
+      "rationale": "La disponibilidad, la validación al reservar y la vista de ocupación buscan los bloqueos de una sala que se cruzan con un rango"
+    }
+  ],
+  "confidence": 0.8
+}

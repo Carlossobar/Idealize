@@ -21,6 +21,7 @@ packages/
   db/           Postgres: migraciones, usuarios, proyectos, membresías, bitácora
   agents/       Agentes A1–A6 y validadores V1–V2, con su golden set
   graph/        Grafo de etapas (LangGraph) con checkpointer en Postgres
+  runner/       Procesa un comando de la cola de corridas: lo que ejecuta el worker
   llm/          Router de modelos, transporte a Claude, ledger de costo
   testing/      Agentes de prueba T1, T2 y T4
 infra/          Bicep de Azure (Container Apps, Postgres, Key Vault, …)

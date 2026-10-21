@@ -1,0 +1,6 @@
+{
+  "id": "voluntariado-ong",
+  "nota": "Caso de muchos a muchos y roles: coordinador y voluntario, habilidades N:M sin atributos y una inscripción que es entidad intermedia con asistencia y horas.",
+  "title": "Coordinación de voluntariado",
+  "rawIdea": "Somos una fundación que hace operativos sociales los fines de semana: ropero, comedor, apoyo escolar. Tenemos unos 150 voluntarios y cada coordinador arma su actividad por WhatsApp preguntando quién puede ir. Queremos publicar las actividades con sus cupos y que los voluntarios se inscriban, que el coordinador sepa quién confirmó y quién faltó, y llevar las horas de voluntariado de cada persona porque algunos las necesitan certificar para la universidad. Un voluntario puede tener habilidades como primeros auxilios o conducir, y algunas actividades las piden."
+}

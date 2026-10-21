@@ -1,0 +1,6 @@
+{
+  "id": "pedidos-colaciones",
+  "nota": "Caso intermedio: hay dinero de por medio (descuento por planilla) y el usuario no decidió qué pasa con los cambios después del corte ni con un cambio de precio a mitad de mes.",
+  "title": "Pedidos de colaciones del casino",
+  "rawIdea": "En la planta somos unas 300 personas y el casino prepara almuerzo todos los días con 3 menús a elegir. Hoy cada uno anota su pedido en una hoja el día anterior y siempre sobra o falta comida. Quiero que la gente elija su menú hasta las 11 de la mañana del día anterior desde el computador o el celular, y que el casino vea cuántas porciones de cada menú tiene que preparar. Cada almuerzo cuesta 3.500 pesos y se descuenta por planilla a fin de mes, así que recursos humanos necesita un resumen mensual por persona."
+}

@@ -1,0 +1,411 @@
+{
+  "problem": {
+    "statement": "Cada coordinador de la fundación arma su actividad preguntando por WhatsApp quién puede ir, sin un registro de quién confirmó, quién faltó ni cuántas horas hizo cada voluntario, y quienes necesitan certificar horas para la universidad dependen de reconstrucciones a mano.",
+    "context": "La fundación hace operativos sociales los fines de semana (ropero, comedor, apoyo escolar) con unos 150 voluntarios. Los cupos se controlan contando respuestas en un chat, la asistencia real no queda registrada en ningún lado y las horas acumuladas de cada persona no se pueden demostrar. Algunas actividades necesitan voluntarios con habilidades concretas, como primeros auxilios o conducir, y hoy el coordinador tiene que recordar quién las tiene.",
+    "currentWorkarounds": [
+      "Mensaje del coordinador en un grupo de WhatsApp preguntando quién puede ir a la actividad",
+      "Conteo manual de las respuestas del chat para saber si se llenó el cupo",
+      "Memoria del coordinador sobre quién sabe primeros auxilios o puede conducir",
+      "Reconstrucción a mano de las horas cuando un voluntario pide una constancia para la universidad"
+    ],
+    "successMetrics": [
+      {
+        "id": "cupos-excedidos",
+        "metric": "Actividades con más voluntarios confirmados que cupos disponibles",
+        "target": "Cero: inscribirse por encima del cupo debe ser imposible"
+      },
+      {
+        "id": "asistencia-registrada",
+        "metric": "Porcentaje de actividades realizadas con la asistencia de todos sus inscritos registrada",
+        "target": "Al menos 95 % de las actividades cerradas dentro de las 72 horas siguientes a su fin"
+      },
+      {
+        "id": "tiempo-de-constancia",
+        "metric": "Tiempo que tarda la fundación en obtener el detalle de horas de un voluntario para una constancia",
+        "target": "Menos de 1 minuto, contra la reconstrucción manual de hoy"
+      },
+      {
+        "id": "convocatoria-fuera-del-sistema",
+        "metric": "Actividades del mes cuyos cupos se siguen llenando por WhatsApp en vez de por inscripción",
+        "target": "Menos del 10 % de las actividades a los dos meses de uso"
+      }
+    ],
+    "outOfScope": [
+      "Emitir el certificado formal de horas firmado por la fundación",
+      "Enviar recordatorios o avisos por WhatsApp, correo o notificaciones push",
+      "Verificar documentos que acrediten las habilidades declaradas, como un curso de primeros auxilios o una licencia de conducir",
+      "Gestionar beneficiarios, donaciones o el inventario del ropero y el comedor",
+      "Asignar voluntarios a una actividad de forma automática"
+    ]
+  },
+  "targetUsers": {
+    "personas": [
+      {
+        "id": "coordinador-de-actividad",
+        "name": "Coordinador de actividad",
+        "role": "coordinador",
+        "goals": [
+          "Publicar su actividad con un cupo y llenarlo sin perseguir respuestas por WhatsApp",
+          "Saber antes de la actividad quién confirmó y si cuenta con las habilidades que necesita",
+          "Registrar después quién asistió, quién faltó y cuántas horas hizo cada uno"
+        ],
+        "painPoints": [
+          "Cuenta a mano las respuestas del chat y a veces confirma a más gente que la que cabe",
+          "No sabe hasta el mismo día si va alguien con primeros auxilios o que pueda conducir",
+          "La asistencia real no queda registrada y no puede responder cuando le piden horas"
+        ],
+        "technicalProficiency": "media"
+      },
+      {
+        "id": "voluntario",
+        "name": "Voluntario",
+        "role": "voluntario",
+        "goals": [
+          "Ver qué actividades hay y anotarse en las que tienen cupo",
+          "Conocer sus horas de voluntariado acumuladas y su detalle para certificarlas en la universidad"
+        ],
+        "painPoints": [
+          "Se entera de las actividades enterradas entre muchos mensajes del grupo",
+          "No tiene cómo demostrar las horas que hizo"
+        ],
+        "technicalProficiency": "baja"
+      }
+    ],
+    "primaryPersonaId": "coordinador-de-actividad"
+  },
+  "mvpScope": {
+    "primaryJourney": [
+      {
+        "order": 1,
+        "actorPersonaId": "coordinador-de-actividad",
+        "action": "Crea una actividad con título, lugar, fecha y hora de inicio y fin, cupo y, si corresponde, las habilidades que requiere",
+        "systemResponse": "Guarda la actividad en estado publicada y la muestra a los voluntarios con sus cupos disponibles"
+      },
+      {
+        "order": 2,
+        "actorPersonaId": "voluntario",
+        "action": "Abre el listado de actividades próximas y se inscribe en una con cupo disponible",
+        "systemResponse": "Registra la inscripción como confirmada y descuenta un cupo; si ya no quedan cupos o el voluntario ya está inscrito, rechaza la inscripción"
+      },
+      {
+        "order": 3,
+        "actorPersonaId": "coordinador-de-actividad",
+        "action": "Abre su actividad antes de que empiece",
+        "systemResponse": "Muestra la lista de confirmados con su nombre y teléfono, los cupos libres y, por cada habilidad requerida, cuántos confirmados la tienen"
+      },
+      {
+        "order": 4,
+        "actorPersonaId": "coordinador-de-actividad",
+        "action": "Después de la actividad marca a cada confirmado como presente o ausente y ajusta las horas de quien llegó tarde o se fue antes",
+        "systemResponse": "Registra la asistencia de cada inscripción; a los presentes les propone como horas la duración de la actividad y a los ausentes no les asigna horas"
+      },
+      {
+        "order": 5,
+        "actorPersonaId": "coordinador-de-actividad",
+        "action": "Cierra la actividad",
+        "systemResponse": "Rechaza el cierre si queda algún confirmado sin asistencia marcada; si está completa, la deja cerrada y sus horas pasan a contar en el total de cada voluntario"
+      },
+      {
+        "order": 6,
+        "actorPersonaId": "voluntario",
+        "action": "Consulta sus horas de voluntariado",
+        "systemResponse": "Muestra el total de horas de actividades cerradas y el detalle por actividad con fecha y horas, filtrable por rango de fechas"
+      }
+    ],
+    "includedCapabilities": [
+      "Publicar, editar y cancelar actividades con fecha, horario, lugar y cupo",
+      "Mantener un catálogo de habilidades y que cada voluntario declare las suyas",
+      "Marcar qué habilidades requiere una actividad y ver cuántos confirmados las cubren",
+      "Inscribirse en una actividad con cupo y cancelar la inscripción antes de que empiece",
+      "Ver la lista de confirmados de una actividad",
+      "Registrar asistencia y horas por inscrito y cerrar la actividad",
+      "Consultar las horas acumuladas propias y, para el coordinador, las de cualquier voluntario"
+    ],
+    "deferredCapabilities": [
+      "Generar el certificado de horas en PDF con firma de la fundación",
+      "Recordatorios automáticos antes de la actividad",
+      "Lista de espera cuando la actividad está llena",
+      "Actividades recurrentes que se repiten cada fin de semana",
+      "Gestión de roles desde la interfaz, como designar nuevos coordinadores",
+      "Reportes agregados de participación por actividad o por mes",
+      "Reabrir una actividad cerrada para corregir asistencia u horas"
+    ],
+    "assumptions": [
+      "Se asume que el sistema solo registra y muestra las horas validadas, y que el certificado formal para la universidad lo emite y firma la fundación fuera del sistema a partir de ese detalle.",
+      "Se asume que las horas quedan validadas cuando el coordinador de la actividad la cierra, y que nadie más necesita aprobarlas.",
+      "Se asume que existe una sola fundación y que el producto no debe aislar datos entre organizaciones distintas.",
+      "Se asume que cualquier persona puede registrarse como voluntario con su correo e inscribirse en actividades sin aprobación previa de la fundación.",
+      "Se asume que los coordinadores son personas del mismo padrón que los voluntarios, distinguidas por su rol, y que la fundación carga ese rol directamente sin una pantalla de administración en el MVP.",
+      "Se asume que una actividad tiene un solo coordinador responsable, que es quien la crea, y que solo él puede editarla, registrar su asistencia y cerrarla.",
+      "Se asume que una habilidad requerida no impide inscribirse: el coordinador ve la cobertura y decide, en lugar de que el sistema bloquee a quien no la tiene.",
+      "Se asume que las habilidades son declaradas por el propio voluntario y nadie las verifica.",
+      "Se asume que un voluntario puede cancelar su inscripción sin penalización hasta la hora de inicio de la actividad, y que después solo el coordinador puede marcarlo como ausente.",
+      "Se asume que las horas de un presente son por defecto la duración de la actividad y que el coordinador puede reducirlas, pero nunca superar esa duración.",
+      "Se asume que todas las actividades ocurren en la misma zona horaria.",
+      "Se asume que un voluntario que deja la fundación se desactiva en vez de borrarse, para conservar sus horas históricas."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "publicar-actividad",
+      "kind": "funcional",
+      "statement": "El coordinador puede publicar una actividad con título, lugar, inicio, fin, cupo y habilidades requeridas, y editarla mientras no haya empezado",
+      "priority": "must",
+      "personaIds": ["coordinador-de-actividad"],
+      "acceptanceCriteria": [
+        "Una actividad con cupo menor que 1 o con fin anterior o igual al inicio es rechazada",
+        "La actividad publicada aparece en el listado de los voluntarios con sus cupos disponibles",
+        "Reducir el cupo por debajo de la cantidad de confirmados es rechazado e indica cuántos confirmados hay"
+      ]
+    },
+    {
+      "id": "cancelar-actividad",
+      "kind": "funcional",
+      "statement": "El coordinador puede cancelar una actividad que todavía no empezó",
+      "priority": "should",
+      "personaIds": ["coordinador-de-actividad"],
+      "acceptanceCriteria": [
+        "Una actividad cancelada deja de aceptar inscripciones y se muestra como cancelada a sus inscritos",
+        "Las inscripciones de una actividad cancelada no suman horas"
+      ]
+    },
+    {
+      "id": "mantener-catalogo-habilidades",
+      "kind": "funcional",
+      "statement": "El coordinador puede agregar habilidades al catálogo, como primeros auxilios o conducir",
+      "priority": "must",
+      "personaIds": ["coordinador-de-actividad"],
+      "acceptanceCriteria": [
+        "Agregar una habilidad con un nombre que ya existe en el catálogo es rechazado",
+        "Una habilidad nueva queda disponible para que los voluntarios la declaren y las actividades la requieran"
+      ]
+    },
+    {
+      "id": "declarar-habilidades",
+      "kind": "funcional",
+      "statement": "El voluntario puede marcar en su perfil qué habilidades del catálogo tiene",
+      "priority": "must",
+      "personaIds": ["voluntario"],
+      "acceptanceCriteria": [
+        "El voluntario puede agregar y quitar habilidades de su perfil",
+        "Un voluntario no puede modificar las habilidades de otro"
+      ]
+    },
+    {
+      "id": "inscribirse-en-actividad",
+      "kind": "funcional",
+      "statement": "El voluntario puede inscribirse en una actividad publicada que tenga cupo disponible y no haya empezado",
+      "priority": "must",
+      "personaIds": ["voluntario"],
+      "acceptanceCriteria": [
+        "La inscripción queda confirmada y el cupo disponible baja en uno",
+        "Inscribirse en una actividad sin cupo, cancelada, cerrada o ya empezada es rechazado",
+        "Inscribirse dos veces en la misma actividad es rechazado",
+        "Inscribirse en una actividad cuyo horario se solapa con otra en la que ya está confirmado es rechazado"
+      ]
+    },
+    {
+      "id": "cancelar-inscripcion",
+      "kind": "funcional",
+      "statement": "El voluntario puede cancelar su inscripción antes del inicio de la actividad",
+      "priority": "must",
+      "personaIds": ["voluntario"],
+      "acceptanceCriteria": [
+        "Cancelar antes del inicio libera el cupo en el acto",
+        "Cancelar después del inicio es rechazado"
+      ]
+    },
+    {
+      "id": "ver-confirmados",
+      "kind": "funcional",
+      "statement": "El coordinador puede ver los confirmados de su actividad y la cobertura de las habilidades requeridas",
+      "priority": "must",
+      "personaIds": ["coordinador-de-actividad"],
+      "acceptanceCriteria": [
+        "La lista muestra nombre y teléfono de cada confirmado y los cupos libres",
+        "Por cada habilidad requerida se muestra cuántos confirmados la tienen, y se destaca la que tiene cero"
+      ]
+    },
+    {
+      "id": "registrar-asistencia",
+      "kind": "funcional",
+      "statement": "El coordinador puede marcar a cada confirmado como presente o ausente y fijar sus horas una vez iniciada la actividad",
+      "priority": "must",
+      "personaIds": ["coordinador-de-actividad"],
+      "acceptanceCriteria": [
+        "Marcar presente propone como horas la duración de la actividad, redondeada a un decimal",
+        "Fijar horas mayores que la duración de la actividad o menores o iguales a cero es rechazado",
+        "Marcar ausente deja la inscripción sin horas",
+        "Registrar asistencia antes del inicio de la actividad es rechazado"
+      ]
+    },
+    {
+      "id": "cerrar-actividad",
+      "kind": "funcional",
+      "statement": "El coordinador cierra la actividad cuando todos los confirmados tienen asistencia registrada, y con eso valida sus horas",
+      "priority": "must",
+      "personaIds": ["coordinador-de-actividad"],
+      "acceptanceCriteria": [
+        "Cerrar con al menos un confirmado sin asistencia marcada es rechazado y se lista quiénes faltan",
+        "Una actividad cerrada no admite cambios de asistencia ni de horas",
+        "Al cerrar, las horas de los presentes pasan a sumar en el total de cada voluntario"
+      ]
+    },
+    {
+      "id": "consultar-horas-propias",
+      "kind": "funcional",
+      "statement": "El voluntario puede ver sus horas validadas, en total y por actividad, filtradas por rango de fechas",
+      "priority": "must",
+      "personaIds": ["voluntario"],
+      "acceptanceCriteria": [
+        "Solo suman horas las inscripciones con asistencia presente en actividades cerradas",
+        "El detalle muestra título, fecha y horas de cada actividad",
+        "Un voluntario no puede consultar las horas de otro"
+      ]
+    },
+    {
+      "id": "consultar-horas-de-voluntario",
+      "kind": "funcional",
+      "statement": "El coordinador puede consultar las horas validadas de cualquier voluntario en un rango de fechas, para que la fundación emita la constancia",
+      "priority": "should",
+      "personaIds": ["coordinador-de-actividad"],
+      "acceptanceCriteria": [
+        "El resultado coincide con lo que ve el propio voluntario para el mismo rango",
+        "Incluye también las inasistencias del voluntario en el rango"
+      ]
+    },
+    {
+      "id": "listado-rapido",
+      "kind": "no-funcional",
+      "statement": "El listado de actividades y el detalle de horas responden rápido con el volumen esperado",
+      "priority": "should",
+      "personaIds": [],
+      "acceptanceCriteria": [
+        "El listado de actividades próximas con 100 actividades y sus cupos responde en menos de 2 segundos",
+        "El detalle de horas de un voluntario con 300 inscripciones responde en menos de 2 segundos"
+      ]
+    }
+  ],
+  "businessRules": [
+    {
+      "id": "cupo-no-se-excede",
+      "statement": "La cantidad de inscripciones confirmadas o con asistencia de una actividad nunca supera su cupo, incluso si dos voluntarios se inscriben a la vez",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "inscribirse-en-actividad" },
+        { "kind": "requirement", "id": "publicar-actividad" },
+        { "kind": "edge-case", "id": "ultimo-cupo-simultaneo" }
+      ]
+    },
+    {
+      "id": "una-inscripcion-por-actividad",
+      "statement": "Un voluntario tiene como máximo una inscripción por actividad; volver a inscribirse tras cancelar reactiva la misma inscripción",
+      "enforcedAt": "ambos",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "inscribirse-en-actividad" },
+        { "kind": "edge-case", "id": "reinscripcion-tras-cancelar" }
+      ]
+    },
+    {
+      "id": "sin-inscripciones-solapadas",
+      "statement": "Un voluntario no puede estar confirmado en dos actividades cuyos horarios se solapen",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "inscribirse-en-actividad" },
+        { "kind": "edge-case", "id": "actividades-solapadas" }
+      ]
+    },
+    {
+      "id": "horas-solo-con-asistencia",
+      "statement": "Una inscripción tiene horas solo si su asistencia es presente, y esas horas son mayores que cero y no superan la duración de la actividad",
+      "enforcedAt": "ambos",
+      "relatedRefs": [{ "kind": "requirement", "id": "registrar-asistencia" }]
+    },
+    {
+      "id": "solo-coordinador-de-la-actividad-gestiona",
+      "statement": "Solo el coordinador responsable de una actividad puede editarla, cancelarla, registrar su asistencia y cerrarla",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "publicar-actividad" },
+        { "kind": "requirement", "id": "cancelar-actividad" },
+        { "kind": "requirement", "id": "registrar-asistencia" },
+        { "kind": "requirement", "id": "cerrar-actividad" }
+      ]
+    },
+    {
+      "id": "actividad-cerrada-inmutable",
+      "statement": "Una actividad cerrada y sus inscripciones no se pueden modificar",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "cerrar-actividad" },
+        { "kind": "edge-case", "id": "correccion-tras-cierre" }
+      ]
+    },
+    {
+      "id": "horas-visibles-al-titular-y-coordinadores",
+      "statement": "Las horas e inasistencias de un voluntario solo las ven él mismo y los coordinadores",
+      "enforcedAt": "backend",
+      "relatedRefs": [
+        { "kind": "requirement", "id": "consultar-horas-propias" },
+        { "kind": "requirement", "id": "consultar-horas-de-voluntario" }
+      ]
+    }
+  ],
+  "edgeCases": [
+    {
+      "id": "ultimo-cupo-simultaneo",
+      "scenario": "Dos voluntarios intentan tomar el último cupo de una actividad al mismo tiempo",
+      "expectedBehavior": "Solo una inscripción queda confirmada; la otra es rechazada con un mensaje de actividad completa, sin superar el cupo",
+      "severity": "alta"
+    },
+    {
+      "id": "reinscripcion-tras-cancelar",
+      "scenario": "Un voluntario cancela su inscripción y luego vuelve a inscribirse en la misma actividad",
+      "expectedBehavior": "Si hay cupo, su inscripción vuelve a quedar confirmada en vez de crearse una segunda; si no hay cupo, se rechaza",
+      "severity": "media"
+    },
+    {
+      "id": "actividades-solapadas",
+      "scenario": "Un voluntario confirmado en el comedor del sábado de 12 a 15 intenta inscribirse en el ropero del mismo sábado de 14 a 17",
+      "expectedBehavior": "La inscripción es rechazada indicando la actividad con la que se solapa",
+      "severity": "media"
+    },
+    {
+      "id": "reducir-cupo-con-confirmados",
+      "scenario": "El coordinador intenta bajar el cupo a 5 cuando ya hay 8 confirmados",
+      "expectedBehavior": "El cambio es rechazado y se informa cuántos confirmados hay; el coordinador decide a quién dar de baja fuera del sistema",
+      "severity": "media"
+    },
+    {
+      "id": "actividad-cancelada-con-inscritos",
+      "scenario": "El coordinador cancela una actividad que ya tiene confirmados",
+      "expectedBehavior": "La actividad queda cancelada, sus inscritos la ven como cancelada en sus inscripciones y ninguna suma horas",
+      "severity": "media"
+    },
+    {
+      "id": "cierre-con-asistencia-incompleta",
+      "scenario": "El coordinador intenta cerrar la actividad sin haber marcado a todos los confirmados",
+      "expectedBehavior": "El cierre es rechazado y se listan los confirmados sin asistencia marcada",
+      "severity": "alta"
+    },
+    {
+      "id": "correccion-tras-cierre",
+      "scenario": "Después de cerrar la actividad, el coordinador descubre que marcó como ausente a alguien que sí fue",
+      "expectedBehavior": "El sistema rechaza el cambio porque la actividad está cerrada; reabrir una actividad cerrada para corregirla queda fuera del MVP",
+      "severity": "media"
+    },
+    {
+      "id": "voluntario-desactivado-con-horas",
+      "scenario": "Un voluntario con horas registradas deja la fundación",
+      "expectedBehavior": "Se desactiva: no puede inscribirse en nuevas actividades, pero sus horas y su historial se conservan y siguen consultables por los coordinadores",
+      "severity": "alta"
+    },
+    {
+      "id": "actividad-sin-confirmados",
+      "scenario": "Llega la hora de inicio de una actividad sin ningún confirmado",
+      "expectedBehavior": "La actividad se muestra con la lista vacía, no un error, y puede cerrarse sin registrar asistencia",
+      "severity": "baja"
+    }
+  ],
+  "confidence": 0.8
+}

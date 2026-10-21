@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DATA_MODEL_RULES,
   DETERMINISTIC_RULES,
+  checkDataModel,
   hasBlockingError,
   mergeVerdicts,
   newQuestions,
@@ -23,9 +25,13 @@ function graph(): ProjectGraph {
   return projectGraph('frontend-design', fullState(), clone(GOLDEN.a4));
 }
 
-/** Grafo con una mutación aplicada sobre una copia. */
+/**
+ * Grafo con una mutación aplicada sobre una copia. La copia es profunda:
+ * `fullState()` comparte los objetos del golden, y sin clonar, lo que rompe un
+ * test se filtra a los que corren después.
+ */
 function roto(mutar: (g: ProjectGraph) => void): ProjectGraph {
-  const g = graph();
+  const g = structuredClone(graph());
   mutar(g);
   return g;
 }
@@ -186,6 +192,155 @@ describe('reglas deterministas de V1', () => {
     expect(DETERMINISTIC_RULES.length).toBeGreaterThanOrEqual(10);
     const conError = DETERMINISTIC_RULES.filter((rule) => rule.severity === 'error');
     expect(conError.length / DETERMINISTIC_RULES.length).toBeGreaterThanOrEqual(0.6);
+  });
+});
+
+describe('reglas del modelo de datos (ID-115)', () => {
+  /** Grafo validando la etapa de datos, con el modelo del golden ya mutado. */
+  const conModelo = (mutar: (m: NonNullable<ProjectGraph['dataModel']>) => void) =>
+    roto((g) => mutar(g.dataModel!));
+
+  const entidad = (g: NonNullable<ProjectGraph['dataModel']>, id: string) =>
+    g.entities.find((e) => e.id === id)!;
+  const attr = (g: NonNullable<ProjectGraph['dataModel']>, e: string, a: string) =>
+    entidad(g, e).attributes.find((x) => x.id === a)!;
+
+  it('el modelo del golden no dispara ninguna', () => {
+    const delModelo = new Set(DATA_MODEL_RULES.map((r) => r.code));
+    expect(codigos(graph()).filter((c) => delModelo.has(c))).toEqual([]);
+  });
+
+  it.each([
+    ['varchar sin largo', (m) => (attr(m, 'agente', 'nombre').typeParams = null)],
+    ['varchar con largo no numérico', (m) => (attr(m, 'agente', 'nombre').typeParams = 'largo')],
+    ['parámetros en un tipo que no los lleva', (m) => (attr(m, 'agente', 'id').typeParams = '36')],
+    [
+      'decimal sin precisión',
+      (m) => {
+        const a = attr(m, 'agente', 'nombre');
+        a.type = 'decimal';
+        a.typeParams = null;
+      },
+    ],
+    [
+      'decimal con escala mayor que la precisión',
+      (m) => {
+        const a = attr(m, 'agente', 'nombre');
+        a.type = 'decimal';
+        a.typeParams = '4,6';
+      },
+    ],
+    [
+      'array de un tipo inexistente',
+      (m) => {
+        const a = attr(m, 'agente', 'nombre');
+        a.type = 'array';
+        a.typeParams = 'float';
+      },
+    ],
+    ['enum sin valores', (m) => (attr(m, 'rotacion', 'estado').enumValues = [])],
+    [
+      'valores de enum en un tipo que no es enum',
+      (m) => (attr(m, 'agente', 'activo').enumValues = ['si']),
+    ],
+  ] satisfies [string, (m: NonNullable<ProjectGraph['dataModel']>) => void][])(
+    'TIPO_INVALIDO detecta %s',
+    (_caso, mutar) => {
+      expect(codigos(conModelo(mutar))).toContain('TIPO_INVALIDO');
+    },
+  );
+
+  it('PK_INVALIDA detecta una clave primaria nulable', () => {
+    expect(codigos(conModelo((m) => (attr(m, 'agente', 'id').nullable = true)))).toContain(
+      'PK_INVALIDA',
+    );
+  });
+
+  it('PK_INVALIDA detecta una clave primaria sobre un atributo inexistente', () => {
+    expect(codigos(conModelo((m) => (entidad(m, 'agente').primaryKey = ['rut'])))).toContain(
+      'PK_INVALIDA',
+    );
+  });
+
+  it('FK_TIPO_INCOMPATIBLE detecta una FK de otro tipo que la PK destino', () => {
+    const hallazgos = runDeterministicRules(
+      conModelo((m) => {
+        const fk = attr(m, 'turno', 'agente-id');
+        fk.type = 'varchar';
+        fk.typeParams = '36';
+      }),
+    ).filter((f) => f.code === 'FK_TIPO_INCOMPATIBLE');
+    expect(hallazgos).toHaveLength(1);
+    expect(hallazgos[0]!.message).toContain('varchar(36)');
+    expect(hallazgos[0]!.message).toContain('uuid');
+  });
+
+  it('RELACION_SIN_CLAVE detecta una N:M sin tabla puente', () => {
+    const g = conModelo((m) => {
+      m.relationships.find((r) => r.cardinality === 'N:M')!.joinTableName = null;
+    });
+    expect(codigos(g)).toContain('RELACION_SIN_CLAVE');
+  });
+
+  it('RELACION_SIN_CLAVE detecta una N:1 sin clave foránea', () => {
+    const g = conModelo((m) => {
+      m.relationships.find((r) => r.cardinality === 'N:1')!.foreignKeyAttributeId = null;
+    });
+    expect(codigos(g)).toContain('RELACION_SIN_CLAVE');
+  });
+
+  it('RELACION_SIN_CLAVE detecta una 1:N con la FK en el lado "uno"', () => {
+    const g = conModelo((m) => {
+      m.relationships.find((r) => r.cardinality === 'N:1')!.cardinality = '1:N';
+    });
+    expect(codigos(g)).toContain('RELACION_SIN_CLAVE');
+  });
+
+  it('FK_INCOHERENTE detecta un borrado set-null sobre una FK obligatoria', () => {
+    const g = conModelo((m) => {
+      const relacion = m.relationships.find((r) => r.onDelete === 'set-null')!;
+      attr(m, relacion.fromEntityId, relacion.foreignKeyAttributeId!).nullable = false;
+    });
+    expect(codigos(g)).toContain('FK_INCOHERENTE');
+  });
+
+  it('FK_INCOHERENTE detecta una relación 1:1 cuya FK no es única', () => {
+    const g = conModelo((m) => {
+      m.relationships.find((r) => r.cardinality === 'N:1')!.cardinality = '1:1';
+    });
+    expect(codigos(g)).toContain('FK_INCOHERENTE');
+  });
+
+  it('INDICE_INVALIDO detecta un índice sobre una entidad inexistente', () => {
+    expect(codigos(conModelo((m) => (m.indexes[0]!.entityId = 'sucursal')))).toContain(
+      'INDICE_INVALIDO',
+    );
+  });
+
+  it('NOMBRE_DUPLICADO detecta una tabla puente con el nombre de una entidad', () => {
+    const g = conModelo((m) => {
+      m.relationships.find((r) => r.cardinality === 'N:M')!.joinTableName = 'agente';
+    });
+    expect(codigos(g)).toContain('NOMBRE_DUPLICADO');
+  });
+
+  it('NOMBRE_DUPLICADO detecta dos columnas con el mismo nombre en una tabla', () => {
+    const g = conModelo((m) => {
+      attr(m, 'agente', 'correo').name = 'nombre';
+    });
+    expect(codigos(g)).toContain('NOMBRE_DUPLICADO');
+  });
+
+  it('todas detienen la etapa: un modelo con tipos rotos no se puede aprobar', () => {
+    expect(DATA_MODEL_RULES.every((rule) => rule.severity === 'error')).toBe(true);
+  });
+
+  it('checkDataModel devuelve los mismos problemas que V1, en prosa', () => {
+    const modelo = clone(GOLDEN.a2) as NonNullable<ProjectGraph['dataModel']>;
+    attr(modelo, 'agente', 'nombre').typeParams = null;
+    expect(checkDataModel(modelo)).toEqual([
+      'El atributo "agente.nombre" es varchar sin largo máximo.',
+    ]);
   });
 });
 
