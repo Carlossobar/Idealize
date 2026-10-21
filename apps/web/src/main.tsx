@@ -2,6 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api } from './api/client';
 import { App } from './App';
+import { Logo } from './components/Logo';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '@fontsource-variable/montserrat';
 import './styles.css';
 
 const raiz = createRoot(document.getElementById('root')!);
@@ -19,9 +23,9 @@ api
   )
   .catch(() =>
     raiz.render(
-      <div className="pagina-login">
-        <section className="tarjeta login">
-          <h1>Idealize</h1>
+      <div className="pagina-error">
+        <section className="tarjeta">
+          <Logo />
           <p role="alert" className="aviso aviso-error">
             No se pudo conectar con la API. Revisa que esté corriendo (pnpm dev).
           </p>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { MemberWithUser, ProjectRole } from '@idealize/schemas';
 import { ApiError, api } from '../api/client';
+import { Avatar } from './ui';
 
 const ROL: Record<ProjectRole, string> = { owner: 'Dueño', editor: 'Editor', viewer: 'Lector' };
 
@@ -55,8 +56,11 @@ export function MembersPanel({ projectId, myRole, ownerId }: { projectId: string
         {miembros?.map((m) => (
           <li key={m.userId}>
             <span>
-              {m.displayName}
-              <small className="correo">{m.email}</small>
+              <Avatar name={m.displayName} size={30} />
+              <span className="truncar">
+                {m.displayName}
+                <small className="correo">{m.email}</small>
+              </span>
             </span>
             <span className={`etiqueta rol-${m.role}`}>{ROL[m.role]}</span>
           </li>
@@ -70,7 +74,7 @@ export function MembersPanel({ projectId, myRole, ownerId }: { projectId: string
             <option value="editor">Editor</option>
             <option value="viewer">Lector</option>
           </select>
-          <button type="submit" className="boton">
+          <button type="submit" className="boton boton-negro">
             Invitar
           </button>
         </form>

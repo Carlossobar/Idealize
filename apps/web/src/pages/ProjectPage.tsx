@@ -1,26 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import type { ProjectArtifact, RunSummary } from '@idealize/schemas';
+import {
+  ApiSpec,
+  DataModel,
+  DiscoveryOutput,
+  STAGE_ORDER,
+  type MemberWithUser,
+  type ProjectArtifact,
+  type RunSummary,
+  type StageId,
+} from '@idealize/schemas';
+import { CircleAlert, CircleCheck, FileText, Play, RotateCw, UserPlus, X } from 'lucide-react';
 import { ApiError, api, type ProjectWithRole, type RunDetail } from '../api/client';
+import { AGENT_OF_STAGE, CandidateView, type ApprovedContext } from '../components/CandidateView';
+import { CopilotDrawer } from '../components/CopilotDrawer';
 import { DocumentsPanel } from '../components/DocumentsPanel';
+import { Chispa } from '../components/Logo';
 import { MembersPanel } from '../components/MembersPanel';
 import { StageProgress, stageStates } from '../components/StageProgress';
 import { ApprovalGate, BlockersPanel } from '../components/StageGate';
-import { STAGE_LABEL } from '../stages';
+import { AvatarStack, Breadcrumb } from '../components/ui';
+import { useProjectList } from '../projects/ProjectList';
+import { SECTION_OF_STAGE, STAGE_LABEL } from '../stages';
 
 /** Cada cuánto se pregunta por una corrida que el worker está procesando (ID-75). */
 export const POLL_MS = 1500;
 
 const ACTIVA = new Set(['queued', 'running', 'waiting']);
 
+type Panel = 'miembros' | 'documentos' | null;
+
 export function ProjectPage() {
   const { proyectoId = '' } = useParams();
-  const erroresDocumentos =
-    (useLocation().state as { erroresDocumentos?: string[] } | null)?.erroresDocumentos ?? [];
+  const estadoNavegacion = useLocation().state as { erroresDocumentos?: string[]; errorCorrida?: string | null } | null;
+  const { reload: recargarLista } = useProjectList();
   const [proyecto, setProyecto] = useState<ProjectWithRole | null>(null);
   const [error, setError] = useState<{ status: number; message: string } | null>(null);
   const [artefactos, setArtefactos] = useState<ProjectArtifact[]>([]);
   const [corridas, setCorridas] = useState<RunSummary[] | null>(null);
+  const [miembros, setMiembros] = useState<MemberWithUser[]>([]);
+  const [nDocumentos, setNDocumentos] = useState<number | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [copiloto, setCopiloto] = useState(false);
+  const [elegida, setElegida] = useState<StageId | null>(null);
 
   const recargar = useCallback(async () => {
     const [a, c] = await Promise.all([api.artifacts(proyectoId), api.runs(proyectoId)]);
@@ -28,11 +50,20 @@ export function ProjectPage() {
     setCorridas(c.runs);
   }, [proyectoId]);
 
+  const recargarMiembros = useCallback(() => {
+    api.members(proyectoId).then((r) => setMiembros(r.members)).catch(() => undefined);
+    api.documents(proyectoId).then((r) => setNDocumentos(r.documents.length)).catch(() => undefined);
+  }, [proyectoId]);
+
   useEffect(() => {
+    setProyecto(null);
+    setCorridas(null);
+    setElegida(null);
     api
       .project(proyectoId)
       .then((p) => {
         setProyecto(p);
+        recargarMiembros();
         return recargar();
       })
       .catch((cause: unknown) =>
@@ -42,7 +73,40 @@ export function ProjectPage() {
             : { status: 0, message: 'No se pudo cargar el proyecto.' },
         ),
       );
-  }, [proyectoId, recargar]);
+  }, [proyectoId, recargar, recargarMiembros]);
+
+  // ⌘J / Ctrl+J abre y cierra el Copiloto desde cualquier parte del proyecto.
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setCopiloto((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, []);
+
+  const activa = corridas?.find((c) => ACTIVA.has(c.status)) ?? null;
+  const { corrida, error: errorCorrida, recargar: recargarCorrida } = useRun(proyectoId, activa?.id ?? null);
+
+  const alCambiarCorrida = useCallback(async () => {
+    await recargar();
+    void recargarLista();
+  }, [recargar, recargarLista]);
+
+  // Cuando el worker termina un paso, se refresca lo que depende de él.
+  const estadoCorrida = corrida?.status;
+  useEffect(() => {
+    if (estadoCorrida === 'waiting' || estadoCorrida === 'completed' || estadoCorrida === 'failed') void alCambiarCorrida();
+  }, [estadoCorrida, alCambiarCorrida]);
+
+  const gate = corrida?.status === 'waiting' ? corrida.pending : null;
+  const estados = stageStates(
+    artefactos.map((a) => a.section),
+    gate?.stage ?? null,
+  );
+  const contexto = useMemo(() => approvedContext(artefactos), [artefactos]);
 
   if (error) {
     // 404 es tanto "no existe" como "no participas": la API no distingue a
@@ -51,68 +115,228 @@ export function ProjectPage() {
       <section className="estado-vacio">
         <h1>{error.status === 404 ? 'Este proyecto no existe o no tienes acceso' : 'No se pudo cargar'}</h1>
         <p>{error.status === 404 ? 'Pídele a su dueño que te invite.' : error.message}</p>
-        <Link to="/">Volver a mis proyectos</Link>
+        <Link to="/" className="boton boton-secundario">
+          Volver a mis proyectos
+        </Link>
       </section>
     );
   }
-  if (proyecto === null || corridas === null) return <p className="cargando">Cargando proyecto…</p>;
+  if (proyecto === null || corridas === null) return <ProjectSkeleton />;
 
-  const activa = corridas.find((c) => ACTIVA.has(c.status)) ?? null;
-  const ultima = corridas[0] ?? null;
   const puedeEditar = proyecto.role !== 'viewer';
+  const ultima = corridas[0] ?? null;
+  // Lo que se muestra: la etapa elegida en el stepper, o la que espera revisión,
+  // o la última aprobada.
+  const ultimaAprobada = [...STAGE_ORDER].reverse().find((s) => estados[s] === 'aprobada') ?? null;
+  const visible = elegida && estados[elegida] !== 'pendiente' ? elegida : (gate?.stage ?? ultimaAprobada);
+  const decidir = async (accion: Promise<unknown>) => {
+    await accion;
+    await recargarCorrida();
+  };
+
+  let cuerpo: ReactNode;
+  if (gate && visible === gate.stage) {
+    cuerpo =
+      gate.type === 'answer-blockers' ? (
+        <BlockersPanel gate={gate} canEdit={puedeEditar} onAnswer={(answers) => decidir(api.answer(proyectoId, activa!.id, answers))} />
+      ) : (
+        <ApprovalGate key={gate.stage} gate={gate} canEdit={puedeEditar} context={contexto} onDecide={(d) => decidir(api.decide(proyectoId, activa!.id, d))} />
+      );
+  } else if (visible && estados[visible] === 'aprobada') {
+    const artefacto = artefactos.find((a) => a.section === SECTION_OF_STAGE[visible]);
+    cuerpo = artefacto ? (
+      <article className="tarjeta tarjeta-principal tarjeta-ancha">
+        <p className="estado-linea texto-ok">
+          <CircleCheck size={14} aria-hidden="true" /> Aprobada · versión {artefacto.version}
+          {artefacto.editedByHuman && ' · editada a mano'} · {new Date(artefacto.approvedAt).toLocaleString('es-CL')}
+        </p>
+        <CandidateView stage={visible} candidate={artefacto.content} context={contexto} />
+      </article>
+    ) : (
+      <article className="tarjeta tarjeta-principal">
+        <p className="ayuda">Esta etapa ya pasó por su gate en la corrida en curso; su contenido queda guardado al aprobar la sección completa.</p>
+      </article>
+    );
+  } else {
+    cuerpo = null;
+  }
+
+  const trabajando = corrida && (corrida.status === 'queued' || corrida.status === 'running');
+  const siguiente = STAGE_ORDER.find((s) => estados[s] === 'pendiente') ?? null;
+  // Mientras trabajan, se muestra el esqueleto salvo que la persona haya
+  // abierto una etapa ya aprobada para releerla.
+  const mostrarTrabajo = Boolean(trabajando) && (elegida === null || estados[elegida] !== 'aprobada');
 
   return (
-    <div className="proyecto">
-      <header className="titulo-seccion">
-        <div>
-          <Link to="/" className="miga">
-            ← Mis proyectos
-          </Link>
-          <h1>{proyecto.title}</h1>
-          <p className="idea">{proyecto.rawIdea}</p>
+    <div className="pagina pagina-proyecto">
+      <div className="cabecera-proyecto">
+        <Breadcrumb items={[{ label: 'Proyectos', to: '/' }, { label: proyecto.title }]} />
+        <div className="cabecera-acciones">
+          <button type="button" className="boton boton-secundario boton-copiloto" onClick={() => setCopiloto((v) => !v)} aria-expanded={copiloto} aria-keyshortcuts="Meta+J Control+J">
+            <span className="copiloto-icono chico" aria-hidden="true">
+              <Chispa size={12} color="#fff" />
+            </span>
+            Copiloto
+            <kbd>⌘J</kbd>
+          </button>
+          <button type="button" className="boton boton-secundario" onClick={() => setPanel('documentos')}>
+            <FileText size={16} aria-hidden="true" />
+            <span className="etiqueta-boton">Documentos{nDocumentos !== null && nDocumentos > 0 ? ` (${nDocumentos})` : ''}</span>
+          </button>
+          {miembros.length > 0 && <AvatarStack names={miembros.map((m) => m.displayName)} />}
+          <button type="button" className="boton boton-secundario" onClick={() => setPanel('miembros')}>
+            <UserPlus size={16} aria-hidden="true" />
+            <span className="etiqueta-boton">{proyecto.role === 'owner' ? 'Invitar' : 'Miembros'}</span>
+          </button>
         </div>
+      </div>
+
+      <header className="titulo-proyecto">
+        <h1>{proyecto.title}</h1>
+        <p className="idea">{proyecto.rawIdea}</p>
       </header>
 
-      <div className="columnas">
-        <div className="columna-principal">
-          {activa ? (
-            <RunPanel projectId={proyectoId} runId={activa.id} canEdit={puedeEditar} artefactos={artefactos} onChange={recargar} />
+      <StageProgress states={estados} selected={visible} onSelect={setElegida} />
+
+      <Avisos
+        documentos={estadoNavegacion?.erroresDocumentos ?? []}
+        corrida={estadoNavegacion?.errorCorrida ?? null}
+      />
+      {errorCorrida && <p className="aviso aviso-error">{errorCorrida}</p>}
+
+      {mostrarTrabajo && <Working queued={corrida!.status === 'queued'} stage={siguiente} />}
+      {trabajando && !mostrarTrabajo && (
+        <p className="aviso aviso-info" role="status">
+          <span className="spinner" aria-hidden="true" /> {siguiente ? `${AGENT_OF_STAGE[siguiente]} está trabajando en ${STAGE_LABEL[siguiente]}…` : 'Los agentes están trabajando…'}
+        </p>
+      )}
+
+      {corrida?.status === 'waiting' && gate === null && <p className="cargando">Leyendo qué espera la etapa…</p>}
+
+      {!activa && (
+        <RunStatusCard ultima={ultima} hayArtefactos={artefactos.length > 0} puedeEditar={puedeEditar} projectId={proyectoId} onStarted={alCambiarCorrida} />
+      )}
+
+      {!mostrarTrabajo && cuerpo}
+
+      {panel && (
+        <SidePanel titulo={panel === 'miembros' ? 'Miembros' : 'Documentos'} onClose={() => { setPanel(null); recargarMiembros(); }}>
+          {panel === 'miembros' ? (
+            <MembersPanel projectId={proyectoId} myRole={proyecto.role} ownerId={proyecto.ownerId} />
           ) : (
-            <section className="tarjeta panel">
-              <StageProgress states={stageStates(artefactos.map((a) => a.section), null)} />
-              {ultima?.status === 'failed' && (
-                <p className="aviso aviso-error">La última corrida falló. Puedes lanzar una nueva.</p>
-              )}
-              {ultima?.status === 'completed' && <p className="aviso aviso-ok">La última corrida terminó todas las etapas.</p>}
-              {puedeEditar ? (
-                <StartRunButton projectId={proyectoId} hayArtefactos={artefactos.length > 0} onStarted={recargar} />
-              ) : (
-                <p className="bajada">Tu rol es de lectura: un editor tiene que lanzar la corrida.</p>
-              )}
-            </section>
+            <DocumentsPanel projectId={proyectoId} canEdit={puedeEditar} />
           )}
-          <ArtifactsPanel artefactos={artefactos} />
-        </div>
-        <aside className="columna-lateral">
-          {erroresDocumentos.length > 0 && (
-            <div role="alert" className="aviso aviso-error">
-              Algunos documentos no se subieron:
-              <ul>
-                {erroresDocumentos.map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <DocumentsPanel projectId={proyectoId} canEdit={puedeEditar} />
-          <MembersPanel projectId={proyectoId} myRole={proyecto.role} ownerId={proyecto.ownerId} />
-        </aside>
-      </div>
+        </SidePanel>
+      )}
+
+      <CopilotDrawer
+        projectId={proyectoId}
+        open={copiloto}
+        onClose={() => setCopiloto(false)}
+        stage={visible ?? gate?.stage ?? null}
+        gate={gate}
+        canEdit={puedeEditar}
+        tables={contexto.dataModel?.entities.length ?? (gate?.stage === 'data-model' && gate.type === 'approve-stage' ? (DataModel.safeParse(gate.candidate).data?.entities.length ?? null) : null)}
+        documents={nDocumentos}
+        onRequestChange={(note) => decidir(api.decide(proyectoId, activa!.id, { decision: 'reject', notes: [note] }))}
+      />
     </div>
   );
 }
 
-function StartRunButton({ projectId, hayArtefactos, onStarted }: { projectId: string; hayArtefactos: boolean; onStarted(): Promise<void> }) {
+/** Lo aprobado, ya validado, para que las vistas crucen datos entre etapas. */
+function approvedContext(artefactos: ProjectArtifact[]): ApprovedContext {
+  const de = (section: string) => artefactos.find((a) => a.section === section)?.content;
+  const discovery = DiscoveryOutput.safeParse(de('discovery'));
+  const dataModel = DataModel.safeParse(de('dataModel'));
+  const apiSpec = ApiSpec.safeParse(de('apiSpec'));
+  return {
+    ...(discovery.success ? { discovery: discovery.data } : {}),
+    ...(dataModel.success ? { dataModel: dataModel.data } : {}),
+    ...(apiSpec.success ? { apiSpec: apiSpec.data } : {}),
+  };
+}
+
+/** Estado de la corrida, refrescado mientras el worker trabaja (ID-75). */
+function useRun(projectId: string, runId: string | null) {
+  const [corrida, setCorrida] = useState<RunDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const cargar = useCallback(async () => {
+    if (runId === null) return;
+    try {
+      setCorrida(await api.run(projectId, runId));
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Se perdió la conexión con la API.');
+    }
+  }, [projectId, runId]);
+
+  useEffect(() => {
+    setCorrida(null);
+    void cargar();
+  }, [cargar]);
+
+  // Solo se pregunta mientras hay algo que esperar: una corrida detenida en un
+  // gate no cambia hasta que alguien decide.
+  const trabajando = runId !== null && (corrida === null || corrida.status === 'queued' || corrida.status === 'running');
+  useEffect(() => {
+    if (!trabajando) return;
+    const id = setInterval(() => void cargar(), POLL_MS);
+    return () => clearInterval(id);
+  }, [trabajando, cargar]);
+
+  return { corrida: runId === null ? null : corrida, error, recargar: cargar };
+}
+
+function Avisos({ documentos, corrida }: { documentos: string[]; corrida: string | null }) {
+  if (documentos.length === 0 && corrida === null) return null;
+  return (
+    <div role="alert" className="aviso aviso-error">
+      {corrida && <p>La corrida no arrancó: {corrida}</p>}
+      {documentos.length > 0 && (
+        <>
+          Algunos documentos no se subieron:
+          <ul>
+            {documentos.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Mientras un agente trabaja: un esqueleto con su nombre, para que se sepa quién y en qué. */
+function Working({ queued, stage }: { queued: boolean; stage: StageId | null }) {
+  return (
+    <section className="tarjeta tarjeta-principal trabajando" role="status" aria-live="polite">
+      <p className="firma">
+        <span className="spinner" aria-hidden="true" />
+        {queued ? 'En cola…' : stage ? `${AGENT_OF_STAGE[stage]} está trabajando en ${STAGE_LABEL[stage]}…` : 'Los agentes están trabajando…'}
+      </p>
+      <div className="esqueleto linea ancha" />
+      <div className="esqueleto linea" />
+      <div className="esqueleto linea media" />
+      <div className="esqueleto bloque" />
+    </section>
+  );
+}
+
+function RunStatusCard({
+  ultima,
+  hayArtefactos,
+  puedeEditar,
+  projectId,
+  onStarted,
+}: {
+  ultima: RunSummary | null;
+  hayArtefactos: boolean;
+  puedeEditar: boolean;
+  projectId: string;
+  onStarted(): Promise<void>;
+}) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,128 +352,68 @@ function StartRunButton({ projectId, hayArtefactos, onStarted }: { projectId: st
     }
   };
 
+  const [icono, titulo, texto] =
+    ultima?.status === 'failed'
+      ? [<CircleAlert key="i" size={18} className="texto-error" />, 'La última corrida falló', 'Puedes lanzar una nueva: parte desde lo que ya está aprobado.']
+      : ultima?.status === 'completed'
+        ? [<CircleCheck key="i" size={18} className="texto-ok" />, 'Especificación lista', 'La última corrida terminó las ocho etapas. Revisa cada una en el stepper.']
+        : [<Chispa key="i" size={18} color="var(--accent)" />, hayArtefactos ? 'Sin corrida en curso' : 'Todo listo para empezar', 'A1 Discovery lee la idea y los documentos, y te pregunta lo que falte.'];
+
   return (
-    <div className="acciones">
-      <button type="button" className="boton" onClick={() => void lanzar()} disabled={enviando}>
-        {enviando ? 'Lanzando…' : hayArtefactos ? 'Lanzar una corrida nueva' : 'Empezar el Discovery'}
-      </button>
-      {error && (
-        <p role="alert" className="aviso aviso-error">
-          {error}
-        </p>
+    <section className={`tarjeta estado-corrida estado-${ultima?.status ?? 'nueva'}`}>
+      <span className="estado-corrida-icono" aria-hidden="true">
+        {icono}
+      </span>
+      <div>
+        <h2>{titulo}</h2>
+        <p className="ayuda">{texto}</p>
+        {!puedeEditar && <p className="ayuda">Tu rol es de lectura: un editor tiene que lanzar la corrida.</p>}
+        {error && (
+          <p role="alert" className="aviso aviso-error">
+            {error}
+          </p>
+        )}
+      </div>
+      {puedeEditar && (
+        <button type="button" className="boton boton-negro" onClick={() => void lanzar()} disabled={enviando}>
+          {hayArtefactos ? <RotateCw size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+          {enviando ? 'Lanzando…' : hayArtefactos ? 'Lanzar una corrida nueva' : 'Empezar el Discovery'}
+        </button>
       )}
+    </section>
+  );
+}
+
+/** Panel lateral para miembros y documentos, sin salir del proyecto. */
+function SidePanel({ titulo, onClose, children }: { titulo: string; onClose(): void; children: ReactNode }) {
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [onClose]);
+  return (
+    <>
+      <div className="velo visible" onClick={onClose} aria-hidden="true" />
+      <aside className="panel-lateral" role="dialog" aria-modal="true" aria-label={titulo}>
+        <header>
+          <button type="button" className="boton-icono" onClick={onClose} aria-label={`Cerrar ${titulo.toLowerCase()}`} autoFocus>
+            <X size={18} />
+          </button>
+        </header>
+        {children}
+      </aside>
+    </>
+  );
+}
+
+function ProjectSkeleton() {
+  return (
+    <div className="pagina" aria-busy="true">
+      <p className="solo-lector">Cargando proyecto…</p>
+      <div className="esqueleto linea media" />
+      <div className="esqueleto titulo" />
+      <div className="esqueleto linea ancha" />
+      <div className="esqueleto bloque" />
     </div>
-  );
-}
-
-/** Estado de la corrida, refrescado mientras el worker trabaja (ID-75). */
-function useRun(projectId: string, runId: string) {
-  const [corrida, setCorrida] = useState<RunDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const cargar = useCallback(async () => {
-    try {
-      setCorrida(await api.run(projectId, runId));
-      setError(null);
-    } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Se perdió la conexión con la API.');
-    }
-  }, [projectId, runId]);
-
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
-
-  // Solo se pregunta mientras hay algo que esperar: una corrida detenida en un
-  // gate no cambia hasta que alguien decide.
-  const trabajando = corrida === null || corrida.status === 'queued' || corrida.status === 'running';
-  useEffect(() => {
-    if (!trabajando) return;
-    const id = setInterval(() => void cargar(), POLL_MS);
-    return () => clearInterval(id);
-  }, [trabajando, cargar]);
-
-  return { corrida, error, recargar: cargar };
-}
-
-function RunPanel({
-  projectId,
-  runId,
-  canEdit,
-  artefactos,
-  onChange,
-}: {
-  projectId: string;
-  runId: string;
-  canEdit: boolean;
-  artefactos: ProjectArtifact[];
-  onChange(): Promise<void>;
-}) {
-  const { corrida, error, recargar } = useRun(projectId, runId);
-  const estadoAnterior = corrida?.status;
-
-  // Cuando el worker termina un paso, se refresca lo que depende de él: los
-  // artefactos aprobados y la lista de corridas.
-  useEffect(() => {
-    if (estadoAnterior === 'waiting' || estadoAnterior === 'completed' || estadoAnterior === 'failed') void onChange();
-  }, [estadoAnterior, onChange]);
-
-  const gate = corrida?.pending ?? null;
-  const despues = async (accion: Promise<unknown>) => {
-    await accion;
-    await recargar();
-  };
-
-  return (
-    <section className="tarjeta panel">
-      <StageProgress states={stageStates(artefactos.map((a) => a.section), gate?.stage ?? null)} />
-
-      {error && <p className="aviso aviso-error">{error}</p>}
-      {corrida === null && <p className="cargando">Cargando corrida…</p>}
-
-      {(corrida?.status === 'queued' || corrida?.status === 'running') && (
-        <div className="trabajando" role="status">
-          <span className="spinner" aria-hidden="true" />
-          {corrida.status === 'queued' ? 'En cola…' : 'Los agentes están trabajando…'}
-        </div>
-      )}
-
-      {corrida?.status === 'waiting' && gate?.type === 'answer-blockers' && (
-        <BlockersPanel gate={gate} canEdit={canEdit} onAnswer={(answers) => despues(api.answer(projectId, runId, answers))} />
-      )}
-      {corrida?.status === 'waiting' && gate?.type === 'approve-stage' && (
-        <ApprovalGate key={gate.stage} gate={gate} canEdit={canEdit} onDecide={(d) => despues(api.decide(projectId, runId, d))} />
-      )}
-      {corrida?.status === 'waiting' && gate === null && <p className="cargando">Leyendo qué espera la etapa…</p>}
-    </section>
-  );
-}
-
-const NOMBRE_SECCION: Record<string, string> = {
-  discovery: 'Discovery (problema, usuarios y alcance)',
-  dataModel: STAGE_LABEL['data-model'],
-  apiSpec: STAGE_LABEL['api-design'],
-  uxSpec: STAGE_LABEL['frontend-design'],
-  architecture: STAGE_LABEL.architecture,
-  documents: 'Documentos finales',
-};
-
-function ArtifactsPanel({ artefactos }: { artefactos: ProjectArtifact[] }) {
-  if (artefactos.length === 0) return null;
-  return (
-    <section className="tarjeta panel">
-      <h2>Aprobado</h2>
-      <ul className="artefactos">
-        {artefactos.map((a) => (
-          <li key={a.section}>
-            <strong>{NOMBRE_SECCION[a.section] ?? a.section}</strong>
-            <span className="ayuda">
-              versión {a.version} · {a.producedBy}
-              {a.editedByHuman && ' · editado a mano'} · {new Date(a.approvedAt).toLocaleString('es-CL')}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

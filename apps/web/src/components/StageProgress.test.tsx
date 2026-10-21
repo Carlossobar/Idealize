@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
 import { StageProgress, stageStates } from './StageProgress';
 
@@ -25,6 +26,15 @@ describe('avance de las etapas (ID-78)', () => {
   it('marca la etapa actual para los lectores de pantalla', () => {
     render(<StageProgress states={stageStates(['discovery'], 'data-model')} />);
     expect(screen.getByText('3 de 8 etapas aprobadas')).toBeInTheDocument();
-    expect(screen.getByText('Modelo de datos').closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByText('Datos').closest('li')).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('solo se pueden abrir las etapas aprobadas y la actual', async () => {
+    const onSelect = vi.fn();
+    render(<StageProgress states={stageStates(['discovery'], 'data-model')} selected="data-model" onSelect={onSelect} />);
+    await userEvent.click(screen.getByRole('button', { name: /Problema/ }));
+    expect(onSelect).toHaveBeenCalledWith('problem-definition');
+    expect(screen.queryByRole('button', { name: /API/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Datos/ })).toHaveAttribute('aria-pressed', 'true');
   });
 });

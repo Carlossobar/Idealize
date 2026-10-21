@@ -113,6 +113,26 @@ export type PendingGate =
 
 export type RunDetail = RunSummary & { pending: PendingGate | null };
 
+/** Sugerencia estructurada del Copiloto. `changeRequest` es lo que se le pediría al agente. */
+export interface CopilotSuggestion {
+  kind: 'cambio' | 'riesgo' | 'pregunta';
+  title: string;
+  detail: string;
+  changeRequest: string | null;
+}
+
+export interface CopilotMessage {
+  id: string;
+  projectId: string;
+  role: 'user' | 'assistant';
+  stage: StageId | null;
+  content: string;
+  suggestion: CopilotSuggestion | null;
+  followUps: string[];
+  authorId: string | null;
+  createdAt: string;
+}
+
 export type ApprovalDecision =
   | { decision: 'approve'; comment?: string; edited?: unknown }
   | { decision: 'reject'; notes: string[] };
@@ -159,4 +179,8 @@ export const api = {
     llamar<RunSummary>('POST', `/proyectos/${id}/corridas/${runId}/respuestas`, { answers }),
   decide: (id: string, runId: string, decision: ApprovalDecision) =>
     llamar<RunSummary>('POST', `/proyectos/${id}/corridas/${runId}/aprobacion`, decision),
+
+  copilot: (id: string) => llamar<{ messages: CopilotMessage[] }>('GET', `/proyectos/${id}/copiloto`),
+  askCopilot: (id: string, datos: { message: string; stage: StageId | null }) =>
+    llamar<{ question: CopilotMessage; reply: CopilotMessage }>('POST', `/proyectos/${id}/copiloto`, datos),
 };

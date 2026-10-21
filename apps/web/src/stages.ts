@@ -14,6 +14,18 @@ export const STAGE_LABEL: Record<StageId, string> = {
   'final-review': 'Revisión final',
 };
 
+/** Nombre de una palabra, para el stepper. */
+export const STAGE_SHORT: Record<StageId, string> = {
+  'problem-definition': 'Problema',
+  'target-users': 'Usuarios',
+  'mvp-scope': 'Alcance',
+  'data-model': 'Datos',
+  'api-design': 'API',
+  'frontend-design': 'Frontend',
+  architecture: 'Arquitectura',
+  'final-review': 'Revisión',
+};
+
 /** Sección aprobada que cubre cada etapa: así se sabe qué etapas ya quedaron listas. */
 export const SECTION_OF_STAGE: Record<StageId, string> = {
   'problem-definition': 'discovery',

@@ -60,7 +60,7 @@ describe('gate de aprobación (ID-73)', () => {
     const onDecide = vi.fn();
     render(<ApprovalGate gate={gate} canEdit onDecide={onDecide} />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Editar a mano' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Editar' }));
     await userEvent.click(screen.getByRole('button', { name: 'Aprobar con mis cambios' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('entities');
