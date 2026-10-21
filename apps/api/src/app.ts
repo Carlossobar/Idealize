@@ -7,6 +7,8 @@ import { clerkWebhookRoutes } from './routes/clerk-webhooks.js';
 import { projectRoutes } from './routes/projects.js';
 import { documentRoutes } from './routes/documents.js';
 import { runRoutes } from './routes/runs.js';
+import { copilotRoutes } from './routes/copilot.js';
+import type { Copilot } from '@idealize/agents';
 import type { RunDeps } from './runs/ports.js';
 
 /**
@@ -51,6 +53,11 @@ export interface AppDeps {
    * de corridas responden 503 pero la autorización se sigue verificando.
    */
   runs?: RunDeps;
+  /**
+   * Copiloto del proyecto (C1). Sin él, el historial se puede leer pero
+   * preguntar responde 503.
+   */
+  copilot?: Copilot;
 }
 
 /**
@@ -119,6 +126,15 @@ export function createApp(deps: AppDeps): Express {
     projectRoutes(deps.pool),
     documentRoutes(deps.pool),
     runRoutes(deps.pool, deps.runs),
+    copilotRoutes(
+      deps.pool,
+      deps.copilot
+        ? {
+            copilot: deps.copilot,
+            ...(deps.runs ? { readPendingGate: deps.runs.readPendingGate } : {}),
+          }
+        : undefined,
+    ),
   );
 
   app.use((_req, _res, next) => {

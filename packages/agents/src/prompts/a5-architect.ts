@@ -37,4 +37,16 @@ Descarta las alternativas no elegidas explicando el motivo exacto, citando antip
 
 ### Componentes de despliegue (\`components\`)
 
-Declara los componentes concretos requeridos por la arquitectura (p. ej., API REST backend, frontend SPA, base de datos PostgreSQL, workers asíncronos si aplican) indicando su responsabilidad y tecnología sugerida compatible con el stack de referencia.`;
+Declara los componentes concretos requeridos por la arquitectura (p. ej., API REST backend, frontend SPA, base de datos PostgreSQL, workers asíncronos si aplican) indicando su responsabilidad y tecnología sugerida compatible con el stack de referencia.
+
+Cada componente lleva su \`zone\`, que ordena el diagrama de arquitectura:
+- \`externo\`: lo que está fuera del sistema (las personas que lo usan, proveedores de identidad o de pago, servicios de terceros).
+- \`nube\`: servicios gestionados de entrada o de apoyo (frontend estático, gestor de secretos, telemetría).
+- \`computo\`: lo que ejecuta el código del producto (API, workers, funciones).
+- \`datos\`: persistencia y mensajería (base de datos, colas, almacenamiento de archivos, modelos de IA consultados).
+
+Incluye como componente a las personas que usan el sistema (zona \`externo\`): son el origen del primer flujo del diagrama.
+
+### Flujos entre componentes (\`connections\`)
+
+Declara cada flujo dirigido entre dos componentes con \`from\` y \`to\` (ids de \`components\`) y un rótulo corto de hasta 40 caracteres que diga qué viaja o cómo (\`HTTPS\`, \`/api JSON\`, \`SQL\`, \`encola\`, \`consume\`, \`JWT\`). Todo componente debe participar en al menos un flujo: una caja suelta en el diagrama no explica nada.`;

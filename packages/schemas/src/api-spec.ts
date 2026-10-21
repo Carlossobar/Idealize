@@ -47,3 +47,4 @@ export const ApiSpec = z.object({
 
 export type ApiSpec = z.infer<typeof ApiSpec>;
 export type Endpoint = z.infer<typeof Endpoint>;
+export type HttpMethod = z.infer<typeof HttpMethod>;

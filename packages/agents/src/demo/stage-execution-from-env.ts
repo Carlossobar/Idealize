@@ -1,6 +1,8 @@
 import { CostLedger, LlmRouter, createTransport, loadRouterConfig } from '@idealize/llm';
 import type { LlmTransport } from '@idealize/llm';
 import { LlmStageExecution } from '../execution.js';
+import { randomUUID } from 'node:crypto';
+import { askCopilot, type Copilot } from '../copilot/copilot.js';
 import { DemoTransport, type DemoCase } from './demo-transport.js';
 
 /**
@@ -25,6 +27,12 @@ export interface ExecutionFactory {
   demoCases: readonly DemoCase[];
   /** Una ejecución por corrida: el libro de costos es de la corrida, no del proceso. */
   forRun(runId: string): LlmStageExecution;
+  /**
+   * El copiloto, sobre el mismo transporte y la misma configuración. Cada
+   * pregunta lleva su propio libro de costos: no pertenece a ninguna corrida,
+   * y el tope por corrida sirve igual como freno a una pregunta desbocada.
+   */
+  copilot: Copilot;
 }
 
 export function stageExecutionFromEnv(
@@ -42,5 +50,12 @@ export function stageExecutionFromEnv(
       new LlmStageExecution(
         new LlmRouter(transport, config, new CostLedger(runId, config.tokenBudgetPerRun)),
       ),
+    copilot: {
+      ask: (input) =>
+        askCopilot(
+          new LlmRouter(transport, config, new CostLedger(randomUUID(), config.tokenBudgetPerRun)),
+          input,
+        ),
+    },
   };
 }

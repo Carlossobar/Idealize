@@ -49,6 +49,16 @@ export const ArchitectureCatalogEntry = z.object({
   tradeoffs: z.array(NonEmptyText).min(1),
 });
 
+/** Zona del diagrama en la que se dibuja un componente. */
+export const ArchitectureZone = z.enum(['externo', 'nube', 'computo', 'datos']);
+
+/** Flujo dirigido entre dos componentes de la decisión. */
+export const ArchitectureConnection = z.object({
+  from: Slug,
+  to: Slug,
+  label: NonEmptyText.max(40),
+});
+
 /** Decisión de A5, con la justificación y las alternativas descartadas. */
 export const ArchitectureDecision = z.object({
   selectedId: ArchitectureId,
@@ -72,15 +82,28 @@ export const ArchitectureDecision = z.object({
         name: NonEmptyText,
         responsibility: NonEmptyText,
         technology: NonEmptyText,
+        /**
+         * Dónde vive el componente en el diagrama: fuera del sistema (personas,
+         * proveedores), en la nube, en el cómputo que corre el código o en la
+         * capa de datos. Ordena el dibujo sin que A5 tenga que dar coordenadas.
+         */
+        zone: ArchitectureZone.default('nube'),
       }),
     )
     .default([]),
+  /**
+   * Flujos entre componentes, con un rótulo corto (`HTTPS`, `encola`, `SQL`).
+   * Son las aristas del diagrama de arquitectura; sin ellas solo hay cajas.
+   */
+  connections: z.array(ArchitectureConnection).default([]),
   confidence: Confidence,
 });
 
 export type ArchitectureId = z.infer<typeof ArchitectureId>;
 export type ArchitectureCatalogEntry = z.infer<typeof ArchitectureCatalogEntry>;
 export type ArchitectureDecision = z.infer<typeof ArchitectureDecision>;
+export type ArchitectureZone = z.infer<typeof ArchitectureZone>;
+export type ArchitectureConnection = z.infer<typeof ArchitectureConnection>;
 
 /**
  * Catálogo semilla con las cinco arquitecturas base (versión 1).

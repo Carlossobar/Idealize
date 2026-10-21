@@ -5,6 +5,8 @@ import type { LlmRequest, LlmResponse, LlmTransport } from '@idealize/llm';
 import { SPECIALISTS } from '../registry.js';
 import { V1_PREFIX } from '../prompts/v1-consistency.js';
 import { V2_PREFIX } from '../prompts/v2-blocking.js';
+import { C1_PREFIX } from '../copilot/prompt.js';
+import { demoCopilotReply } from '../copilot/demo.js';
 
 /**
  * Transporte de demostración: responde con el golden set en vez de llamar a
@@ -96,6 +98,7 @@ export class DemoTransport implements LlmTransport {
 
   private salidaPara(prefijo: string, texto: string): unknown {
     if (prefijo === V1_PREFIX || prefijo === V2_PREFIX) return APRUEBA;
+    if (prefijo === C1_PREFIX) return demoCopilotReply(texto);
 
     const carpeta = this.porPrefijo.get(prefijo);
     if (carpeta === undefined) throw new Error('Modo demo: agente no reconocido.');

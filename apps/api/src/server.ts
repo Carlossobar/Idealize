@@ -110,6 +110,8 @@ const app = createApp({
   ...(clerk ? { clerk } : {}),
   ...(clerkWebhookSecret ? { clerkWebhookSecret } : {}),
   ...(runs ? { runs } : {}),
+  // El copiloto usa el mismo modo que los agentes: Claude, Foundry o el demo.
+  copilot: ejecucion.copilot,
   ...(postLoginRedirect ? { postLoginRedirect } : {}),
   publicConfig: {
     llm: { mode: ejecucion.mode },
