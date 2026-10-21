@@ -4,7 +4,9 @@ Plataforma que lleva una idea de software, etapa por etapa, hasta un paquete de
 documentos listo para construir: problema, usuarios, alcance del MVP, modelo de
 datos, API, frontend y arquitectura. Cada etapa la trabaja un agente
 especialista (A1–A6), la revisan dos validadores (V1, V2) y la aprueba una
-persona antes de avanzar.
+persona antes de avanzar. Un **Copiloto** conversa sobre el proyecto en
+cualquier etapa: responde preguntas y sugiere cambios, que solo se aplican si
+alguien los aprueba.
 
 El contexto completo del proyecto (objetivos, rúbrica del curso, plan de sprints
 y riesgos) está en [`idealize-contexto-proyecto.md`](idealize-contexto-proyecto.md).
@@ -14,18 +16,18 @@ El trabajo se gestiona en Jira, proyecto **ID** (`devready-uai.atlassian.net`).
 
 ```
 apps/
-  api/          API Express: auth (local, Entra ID, Clerk), autorización por proyecto, corridas
-  web/          App React (Vite): login, proyectos y miembros, etapas y aprobaciones
+  api/          API Express: auth (local, Entra ID, Clerk), autorización por proyecto, corridas, copiloto
+  web/          App React (Vite): proyectos, etapas con sus vistas (diagramas, API, pantallas), aprobaciones y copiloto
 packages/
   schemas/      Contratos Zod compartidos: dominio, agentes, etapas, plataforma
   db/           Postgres: migraciones, usuarios, proyectos, membresías, bitácora
-  agents/       Agentes A1–A6 y validadores V1–V2, con su golden set
+  agents/       Agentes A1–A6, validadores V1–V2 y copiloto C1, con su golden set
   graph/        Grafo de etapas (LangGraph) con checkpointer en Postgres
   runner/       Procesa un comando de la cola de corridas: lo que ejecuta el worker
   llm/          Router de modelos, transporte a Claude, ledger de costo
   testing/      Agentes de prueba T1, T2 y T4
 infra/          Bicep de Azure (Container Apps, Postgres, Key Vault, …)
-docs/           Guías de puesta en marcha y ADRs (docs/adr/)
+docs/           Guías de puesta en marcha, ADRs (docs/adr/) y diseño de la interfaz (docs/diseno/)
 ```
 
 ## Puesta en marcha (MVP local)
@@ -54,6 +56,10 @@ proyecto, elige una de las *ideas de ejemplo* para que la respuesta
 corresponda a la idea; con una idea propia el flujo funciona igual, pero el
 contenido no le corresponde (y de A3 en adelante solo el ejemplo de rotación
 de soporte es coherente). Con `ANTHROPIC_API_KEY` en el `.env`, usan Claude.
+
+El **Copiloto** (⌘J en la página de un proyecto) usa el mismo modo: en demo
+responde desde el contexto del proyecto sin modelo detrás; con llave, usa
+Claude (agente `C1_COPILOT`, ruteado y contabilizado como los demás).
 
 En local, las corridas las procesa la propia API (`InProcessRunQueue`). En
 Azure las procesará el worker (ID-155) con la misma `processRunCommand`.
@@ -102,5 +108,6 @@ solo se valida la infraestructura. Ver [`docs/despliegue-azure.md`](docs/desplie
 | [`docs/despliegue-azure.md`](docs/despliegue-azure.md) | Preparar la suscripción y el despliegue continuo |
 | [`docs/sso-entra-id.md`](docs/sso-entra-id.md) | Registrar la aplicación en Entra ID |
 | [`docs/sso-clerk-passkeys.md`](docs/sso-clerk-passkeys.md) | Clerk: passkeys y SSO, y el contrato con la app web |
+| [`docs/diseno/`](docs/diseno/) | Diseño de la interfaz en Pencil (`idealize.pen`) y sus exportaciones para escritorio, tablet y móvil |
 | [`docs/plan-sprints-4-7.html`](docs/plan-sprints-4-7.html) | Plan de los sprints 4 a 7 (los códigos S4-N que citan las historias de Jira) |
 | [`docs/adr/`](docs/adr/) | Decisiones de arquitectura |
