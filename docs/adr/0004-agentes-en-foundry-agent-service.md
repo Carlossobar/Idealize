@@ -104,11 +104,10 @@ sigue siendo el orquestador.
 
 ## Consecuencias
 
-- **Modelos.** Los agentes usan los despliegues que existen: Opus 5.5 para A5 y
-  A6, Sonnet 5.5 para el resto. `ModelId` y `pricing.ts` tienen que incluir
-  `claude-sonnet-5-5` y `claude-opus-5-5`. V1 se pensó para Haiku: o se
-  despliega `claude-haiku-5-5` o V1 usa Sonnet 5.5, a decidir con el costo
-  medido.
+- **Modelos.** Opus 5.5 para A5 y A6, Haiku 5.5 para V1 y Sonnet 5.5 para el
+  resto. `claude-haiku-5-5` se desplegó el 2026-10-23 (versión 2,
+  `GlobalStandard`, capacidad 500): V1 es el agente que más llamadas hace por
+  corrida y en Sonnet costaba lo mismo que A1.
 - **Infraestructura.** Los agentes son datos del plano de datos del proyecto,
   no recursos de ARM: Bicep aprovisiona el recurso, el proyecto, los
   despliegues y los roles (ID-90), y la publicación de los agentes es un paso
@@ -189,12 +188,47 @@ ser mayor y hay que medirla en la corrida de punta a punta.
 
 Con la idea "Préstamo de herramientas entre vecinos", aprobando cada gate:
 
+Por la vía de agentes (`foundry-agents`):
+
 | Corrida | Llegó a | Costo | Qué la detuvo |
 |---|---|---|---|
 | 1 | A1 | sin libro | A1: ids fuera de kebab-case; no había reintento |
 | 2 | A3 (etapa 5) | US$ 1,05 | A3 cortado en 16.000 tokens de salida |
 | 3 | A1 | US$ 0,17 | A1 cortado en 16.000 tokens de salida |
 | 4 | A3 (etapa 5) | US$ 1,71 | A3 omitió un campo obligatorio dos veces |
+
+Por la vía directa (`foundry`, plan C), corrigiendo lo que cada una mostró:
+
+| Corrida | Llegó a | Costo | Qué la detuvo | Corrección |
+|---|---|---|---|---|
+| 1 | A1 | US$ 0,12 | Error de red del equipo local | — |
+| 2 | V2 (etapa 1) | US$ 0,42 | V2 escribió un id con ñ | Ids sin tilde en V1 y V2; reintento de validadores |
+| 3 | A5 (etapa 7) | US$ 1,91 | `projectScores: {}` dos veces | El SDK traducía el `z.record` a un objeto que solo admite `{}` |
+| 4 | A1 (etapa 1) | US$ 0,43 | A1 cortado en 21.000 al reintentar | Streaming en la vía directa |
+| **5** | **las 8 etapas** | **US$ 3,07** | — | — |
+
+La corrida 5 duró 14,9 minutos y no registró ningún error de formato. Por
+agente:
+
+| Agente | Llamadas | USD | Nota |
+|---|---|---|---|
+| A6 | 2 | 1,31 | Opus; el reintento fue inútil (ver abajo) |
+| A5 | 2 | 0,39 | Opus; ídem |
+| V1 | 6 | 0,34 | Corría en Sonnet; con Haiku 5.5 baja a unos US$ 0,02 |
+| A1 | 2 | 0,34 | Reintento por 2 bloqueantes respondidos |
+| V2 | 6 | 0,33 | |
+| A3 | 1 | 0,13 | |
+| A4 | 2 | 0,13 | |
+| A2 | 1 | 0,12 | |
+
+- **Reintentos inútiles.** Un hallazgo de pantallas contra API ya aprobado
+  (`ROL_VE_LO_QUE_NO_PUEDE_PEDIR`) hizo reintentar a A5 y a A6, que no pueden
+  corregirlo: US$ 0,84, el 27 % de la corrida. Ahora un hallazgo que ya estaba
+  en las secciones aprobadas baja a aviso y solo bloquea lo que el candidato
+  introduce.
+- **El caché ayuda poco en los validadores.** Su prefijo estable es de unos
+  3.700 tokens y el resto (unos 20.000) es el resumen del proyecto, que cambia
+  en cada etapa: 11 % de aciertos en la corrida.
 
 - **El razonamiento domina la salida.** A1 cobra entre 11.000 y 16.000 tokens
   de salida para un JSON de 2.000 a 5.500. Con 16.000 de tope los
