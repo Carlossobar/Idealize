@@ -244,12 +244,16 @@ agente:
   `low`.
 - **V1 y V2 son la mitad del costo.** Leen unos 23.000 tokens por llamada, dos
   veces por etapa, y sin caché.
-- **Después de la corrida 6 (pendiente de medir).** A6 ya no transcribe: una
-  plantilla vuelca las secciones aprobadas y el modelo redacta solo el
-  resumen, el plan, la estrategia de testing y las notas de arquitectura, con
-  un resumen del proyecto como entrada. V1 y V2 no revalidan el discovery en
-  las etapas 2 y 3, no corren en la etapa final (los ids que cita A6 se
-  comprueban en su postcheck) y ya no reciben el candidato dos veces.
+- **Corrida 7: A6 con plantilla y V1/V2 sin trabajo repetido.** A6 ya no
+  transcribe: una plantilla vuelca las secciones aprobadas y el modelo redacta
+  solo el resumen, el plan, la estrategia de testing y las notas de
+  arquitectura, con un resumen del proyecto como entrada. V1 y V2 no
+  revalidan el discovery en las etapas 2 y 3, no corren en la etapa final y ya
+  no reciben el candidato dos veces. Misma idea y configuración que la 6:
+  **8,2 minutos y US$ 1,23**, un 41 % menos. A6 bajó de US$ 0,78 a 0,20 (4.700
+  tokens de salida en 41 s, contra 30.600) y V2 de 8 llamadas por US$ 0,47 a 5
+  por US$ 0,22. A1 y A4 reintentaron una vez por hallazgos de V1, como en
+  corridas anteriores.
 - Cada error de salida queda en el registro de errores de los agentes
   (`IDEALIZE_AGENT_ERROR_LOG`), que se resume con `errores`. El primer ajuste
   que salió de ahí: el prompt compartido pedía ids "en kebab-case en español"
