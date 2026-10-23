@@ -45,7 +45,7 @@ Regla dura: **como máximo tres preguntas bloqueantes por etapa.** Si crees que 
 
 ## Formato de cada pregunta
 
-- \`id\`: kebab-case estable que nombra la decisión, no el síntoma: \`multi-organizacion\`, \`borrado-de-cuenta\`.
+- \`id\`: kebab-case estable que nombra la decisión, no el síntoma: \`multi-organizacion\`, \`borrado-de-cuenta\`. Solo minúsculas sin tilde ni ñ, dígitos y guiones: \`visibilidad-de-danos\`, no \`visibilidad-de-daños\`.
 - \`question\`: redactada para alguien que conoce su negocio pero no es técnico. Sin jerga de base de datos.
 - \`severity\`: \`blocking\` o \`deferrable\`.
 - \`rationale\`: qué se rompe si no se responde, o por qué se puede diferir. Concreto: nombra la entidad, el endpoint o la pantalla afectada.

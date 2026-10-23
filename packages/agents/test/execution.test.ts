@@ -443,3 +443,85 @@ describe('validate — V1 semántico y V2', () => {
     expect(verdict.passed).toBe(true);
   });
 });
+
+describe('validate — reintento de un veredicto fuera de formato', () => {
+  /** V2 responde con las salidas encoladas, en orden; el resto aprueba. */
+  class TransporteConV2EnCola implements LlmTransport {
+    readonly requests: LlmRequest<z.ZodType>[] = [];
+    constructor(private readonly v2: unknown[]) {}
+
+    async send<TSchema extends z.ZodType>(
+      request: LlmRequest<TSchema>,
+    ): Promise<LlmResponse<z.infer<TSchema>>> {
+      this.requests.push(request as LlmRequest<z.ZodType>);
+      const salida = request.system[0]!.text === V2_PREFIX ? this.v2.shift() : APRUEBA;
+      return {
+        parsedOutput: salida as z.infer<TSchema>,
+        usage: {
+          inputTokens: 1_000,
+          outputTokens: 100,
+          cacheCreationInputTokens: 0,
+          cacheReadInputTokens: 0,
+        },
+        stopReason: 'end_turn',
+        refusalCategory: null,
+        model: request.model,
+      };
+    }
+  }
+
+  const pregunta = (id: string) => ({
+    id,
+    stage: 'data-model',
+    question: '¿Los vecinos ven los daños de otros?',
+    severity: 'deferrable',
+    rationale: 'Se puede asumir privado y revisarlo después.',
+    suggestedAnswers: [],
+    fallbackAssumption: 'Se asume que solo el dueño y el administrador los ven.',
+    answer: null,
+    answeredBy: null,
+    answeredAt: null,
+  });
+  const conTilde = {
+    passed: true,
+    findings: [],
+    openQuestions: [pregunta('visibilidad-de-daños')],
+  };
+  const corregido = {
+    passed: true,
+    findings: [],
+    openQuestions: [pregunta('visibilidad-de-danos')],
+  };
+
+  function construir(v2: unknown[]) {
+    const transport = new TransporteConV2EnCola(v2);
+    const router = new LlmRouter(transport, loadRouterConfig({}), new CostLedger(RUN_ID, 500_000));
+    return { transport, execution: new LlmStageExecution(router) };
+  }
+
+  it('reintenta una vez con los errores y el valor recibido a la vista', async () => {
+    const { transport, execution } = construir([conTilde, corregido]);
+    const verdict = await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+
+    expect(verdict.openQuestions.map((q) => q.id)).toEqual(['visibilidad-de-danos']);
+    const llamadasV2 = transport.requests.filter((r) => r.system[0]!.text === V2_PREFIX);
+    expect(llamadasV2).toHaveLength(2);
+    expect(llamadasV2[1]!.userContent).toContain('## Corrección de tu respuesta anterior');
+    expect(llamadasV2[1]!.userContent).toContain('(recibido: "visibilidad-de-daños")');
+  });
+
+  it('si el reintento también falla, el error sigue de largo', async () => {
+    const { execution } = construir([conTilde, conTilde]);
+    await expect(
+      execution.validate({
+        stage: 'data-model',
+        state: estadoConDiscovery(),
+        candidate: GOLDEN.a2,
+      }),
+    ).rejects.toThrow(AgentOutputParseError);
+  });
+});

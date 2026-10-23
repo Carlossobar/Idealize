@@ -44,6 +44,7 @@ Ante la duda, \`warning\`. Un error falso obliga al especialista a un reintento 
 
 ## Formato de cada hallazgo
 
+- \`id\`: kebab-case, solo minúsculas sin tilde ni ñ, dígitos y guiones: \`recorrido-sin-pago\`, no \`recorrido-sin-pago-de-daños\`.
 - \`code\`: código estable en MAYÚSCULAS_CON_GUION_BAJO que nombra el tipo de contradicción, no el caso concreto. \`MODELO_NO_SOPORTA_RECORRIDO\`, no \`FALTA_HISTORIAL_DE_TURNOS\`.
 - \`message\`: qué se contradice con qué, citando ambos extremos por su id. Un mensaje que no dice cuáles son los dos lados no sirve para corregir.
 - \`refs\`: los dos extremos, como mínimo. Es lo que permite navegar del hallazgo al artefacto.

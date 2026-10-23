@@ -189,15 +189,47 @@ export class LlmStageExecution implements StageExecution {
       deterministicFindings: ConsistencyFinding[];
     },
   ): Promise<ValidationVerdict> {
-    const validatorInput = validator.buildInput(args);
-    const { data } = await this.router.invoke({
-      agentId: validator.contract.id,
-      stablePrefix: validator.stablePrefix,
-      userContent: validator.renderUserContent(validatorInput),
-      outputSchema: validator.contract.output,
-    });
-    return ValidationVerdictSchema.parse(data);
+    const userContent = validator.renderUserContent(validator.buildInput(args));
+    const invoke = (content: string, attempt: number) =>
+      this.router.invoke({
+        agentId: validator.contract.id,
+        stablePrefix: validator.stablePrefix,
+        userContent: content,
+        outputSchema: validator.contract.output,
+        attempt,
+      });
+
+    try {
+      const { data } = await invoke(userContent, 1);
+      return ValidationVerdictSchema.parse(data);
+    } catch (error) {
+      // Un veredicto fuera de formato (un id con tilde) no puede tumbar la
+      // etapa: el validador tiene un reintento con los errores a la vista,
+      // como el especialista lo tiene a través del grafo.
+      if (!(error instanceof AgentOutputParseError) || error.output === null) throw error;
+      const issues = describeIssues(error.issues as z.core.$ZodIssue[], error.output);
+      const { data } = await invoke(`${userContent}${correccionDeFormato(issues)}`, 2);
+      return ValidationVerdictSchema.parse(data);
+    }
   }
+}
+
+/** Instrucción para reintentar una salida que no cumplió el schema. */
+function correccionDeFormato(issues: ReturnType<typeof describeIssues>): string {
+  const lineas = issues.map(
+    (issue) =>
+      `- ${issue.path}: ${issue.message}` +
+      (issue.received === null ? '' : ` (recibido: ${issue.received})`),
+  );
+  return [
+    '',
+    '',
+    '## Corrección de tu respuesta anterior',
+    '',
+    'Tu respuesta anterior no cumplió el formato. Corrige estos campos y devuelve el objeto completo:',
+    '',
+    ...lineas,
+  ].join('\n');
 }
 
 /** Una pregunta bloqueante sin responder detiene la etapa. */
