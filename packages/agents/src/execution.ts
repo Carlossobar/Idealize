@@ -8,7 +8,8 @@ import type {
 } from '@idealize/schemas';
 import { AgentFeedback, ValidationVerdict as ValidationVerdictSchema } from '@idealize/schemas';
 import type { z } from 'zod';
-import type { LlmRouter } from '@idealize/llm';
+import { AgentOutputParseError, describeIssues, type LlmRouter } from '@idealize/llm';
+import { MAX_VALIDATION_ATTEMPTS } from '@idealize/graph';
 import type { SpecialistResult, StageExecution } from '@idealize/graph';
 import { specialistForStage } from './registry.js';
 import { hasBlockingError, projectGraph, runDeterministicRules } from './validators/rules.js';
@@ -94,15 +95,27 @@ export class LlmStageExecution implements StageExecution {
     const specialist = specialistForStage(input.stage);
     const agentInput = specialist.buildInput(input.state, input.feedback);
 
-    const { data } = await this.router.invoke({
-      agentId: specialist.contract.id,
-      stablePrefix: specialist.stablePrefix,
-      userContent: specialist.renderUserContent(agentInput as never),
-      outputSchema: specialist.contract.output,
-      attempt: input.feedback.attempt,
-    });
-
-    return { value: data, producedBy: specialist.contract.id };
+    try {
+      const { data } = await this.router.invoke({
+        agentId: specialist.contract.id,
+        stablePrefix: specialist.stablePrefix,
+        userContent: specialist.renderUserContent(agentInput as never),
+        outputSchema: specialist.contract.output,
+        attempt: input.feedback.attempt,
+      });
+      return { value: data, producedBy: specialist.contract.id };
+    } catch (error) {
+      // JSON que no cumple el contrato: pasa como candidato y `validate` lo
+      // convierte en hallazgos SCHEMA, con lo que el grafo reintenta con
+      // feedback como con cualquier otro error. Solo si queda un reintento:
+      // el gate guarda el candidato tal cual, y un dato fuera de contrato no
+      // puede llegar a aprobarse. Sin JSON no hay nada que corregir.
+      const quedaReintento = input.feedback.attempt < MAX_VALIDATION_ATTEMPTS;
+      if (error instanceof AgentOutputParseError && error.output !== null && quedaReintento) {
+        return { value: error.output, producedBy: specialist.contract.id };
+      }
+      throw error;
+    }
   }
 
   async validate(input: {
@@ -116,8 +129,14 @@ export class LlmStageExecution implements StageExecution {
     if (!parsed.success) {
       return ValidationVerdictSchema.parse({
         passed: false,
-        findings: parsed.error.issues.map((issue, index) =>
-          finding('SCHEMA', index, `${issue.path.join('.') || '(raíz)'}: ${issue.message}`),
+        // Con el valor recibido, el especialista sabe exactamente qué corregir.
+        findings: describeIssues(parsed.error.issues, input.candidate).map((issue, index) =>
+          finding(
+            'SCHEMA',
+            index,
+            `${issue.path}: ${issue.message}` +
+              (issue.received === null ? '' : ` (recibido: ${issue.received})`),
+          ),
         ),
         openQuestions: [],
       });
@@ -183,7 +202,5 @@ export class LlmStageExecution implements StageExecution {
 
 /** Una pregunta bloqueante sin responder detiene la etapa. */
 function hayBloqueantes(questions: readonly OpenQuestion[]): boolean {
-  return questions.some(
-    (question) => question.severity === 'blocking' && question.answer === null,
-  );
+  return questions.some((question) => question.severity === 'blocking' && question.answer === null);
 }

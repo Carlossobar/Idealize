@@ -52,6 +52,20 @@ export interface MessagesParseClient {
   messages: Pick<Anthropic['messages'], 'parse'>;
 }
 
+/**
+ * El SDK valida la salida con Zod dentro de `messages.parse` y, si no cumple,
+ * lanza un error sin la salida. Acá solo se lee el JSON: valida el router, que
+ * así trata igual a todos los proveedores, registra el error y le pasa la
+ * salida al grafo para que reintente con feedback.
+ */
+function parseJsonOrNull(content: string): unknown {
+  try {
+    return JSON.parse(content) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 /** Transporte real contra la API de Anthropic. */
 export class AnthropicTransport implements LlmTransport {
   private readonly client: MessagesParseClient;
@@ -92,7 +106,7 @@ export class AnthropicTransport implements LlmTransport {
       thinking: { type: 'adaptive' },
       output_config: {
         effort: request.effort,
-        format: zodOutputFormat(request.outputSchema),
+        format: { ...zodOutputFormat(request.outputSchema), parse: parseJsonOrNull },
       },
       system,
       messages: [{ role: 'user', content: request.userContent }],

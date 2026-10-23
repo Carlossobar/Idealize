@@ -20,7 +20,8 @@
     "test": "vitest run",
     "golden": "tsx scripts/golden.ts",
     "foundry:publish": "tsx scripts/publish-foundry-agents.ts",
-    "e2e:run": "tsx scripts/run-e2e.ts"
+    "e2e:run": "tsx scripts/run-e2e.ts",
+    "errores": "tsx scripts/agent-errors.ts"
   },
   "dependencies": {
     "@idealize/graph": "workspace:*",

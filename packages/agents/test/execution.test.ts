@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { CostLedger, LlmRouter, loadRouterConfig } from '@idealize/llm';
+import { AgentOutputParseError, CostLedger, LlmRouter, loadRouterConfig } from '@idealize/llm';
 import type { LlmRequest, LlmResponse, LlmTransport } from '@idealize/llm';
 import type { ValidationVerdict } from '@idealize/schemas';
 import {
@@ -23,7 +23,11 @@ class FakeTransport implements LlmTransport {
   readonly requests: LlmRequest<z.ZodType>[] = [];
 
   constructor(
-    private readonly outputs: { specialist: unknown; v1?: ValidationVerdict; v2?: ValidationVerdict },
+    private readonly outputs: {
+      specialist: unknown;
+      v1?: ValidationVerdict;
+      v2?: ValidationVerdict;
+    },
   ) {}
 
   async send<TSchema extends z.ZodType>(
@@ -87,6 +91,28 @@ describe('runSpecialist', () => {
       feedback,
     });
     expect(result.producedBy).toBe('A2_DATAMODEL');
+  });
+
+  it('una salida fuera de contrato pasa como candidato si queda un reintento', async () => {
+    const { execution } = buildDeterminista({ entities: [] });
+    const result = await execution.runSpecialist({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      feedback,
+    });
+    // `validate` la convierte en hallazgos SCHEMA y el grafo reintenta.
+    expect(result).toEqual({ value: { entities: [] }, producedBy: 'A2_DATAMODEL' });
+  });
+
+  it('en el último intento una salida fuera de contrato lanza: no puede llegar al gate', async () => {
+    const { execution } = buildDeterminista({ entities: [] });
+    await expect(
+      execution.runSpecialist({
+        stage: 'data-model',
+        state: estadoConDiscovery(),
+        feedback: { ...feedback, attempt: 2 },
+      }),
+    ).rejects.toThrow(AgentOutputParseError);
   });
 
   it('usa el modelo configurado para ese agente y su prefijo estable', async () => {
@@ -193,6 +219,8 @@ describe('validate — capas deterministas', () => {
     });
     expect(verdict.passed).toBe(false);
     expect(verdict.findings[0]!.code).toBe('SCHEMA');
+    // El hallazgo dice qué puso el modelo, para que el reintento lo corrija.
+    expect(verdict.findings[0]!.message).toContain('(recibido: [])');
   });
 
   it('aplica también las reglas entre etapas, no solo el postcheck de la etapa', async () => {

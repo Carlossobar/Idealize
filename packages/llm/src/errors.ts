@@ -18,6 +18,11 @@ export class AgentOutputParseError extends Error {
   constructor(
     readonly agentId: string,
     readonly issues: unknown,
+    /**
+     * El JSON que devolvió el modelo, si devolvió uno. Permite que el grafo lo
+     * trate como un candidato con errores de schema y reintente con feedback.
+     */
+    readonly output: unknown = null,
   ) {
     super(`La salida de ${agentId} no valida contra su schema declarado.`);
     this.name = 'AgentOutputParseError';

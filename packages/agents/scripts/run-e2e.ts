@@ -10,12 +10,20 @@
  * grafo llegue al final; no la calidad de las decisiones.
  *
  * Gasta presupuesto de verdad (unos pocos dólares por corrida). Deja en la
- * carpeta de salida el estado final y el libro de costos de la corrida.
+ * carpeta de salida el estado final y el libro de costos, aunque la corrida
+ * falle. Los errores de salida de los agentes van a IDEALIZE_AGENT_ERROR_LOG
+ * o, si no está definida, a `errores-agentes.jsonl` en la misma carpeta.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CostLedger, LlmRouter, createTransport, loadRouterConfig } from '@idealize/llm';
+import {
+  CostLedger,
+  JsonlAgentErrorLog,
+  LlmRouter,
+  createTransport,
+  loadRouterConfig,
+} from '@idealize/llm';
 import {
   Command,
   INTERRUPT,
@@ -43,7 +51,11 @@ const salida = process.argv[2] ?? join('/tmp', `idealize-e2e-${runId}`);
 
 const routerConfig = loadRouterConfig();
 const ledger = new CostLedger(runId, 2_000_000);
-const router = new LlmRouter(createTransport(), routerConfig, ledger);
+const errorLog = new JsonlAgentErrorLog(
+  process.env['IDEALIZE_AGENT_ERROR_LOG'] || join(salida, 'errores-agentes.jsonl'),
+  { provider: process.env['LLM_PROVIDER'] || 'anthropic' },
+);
+const router = new LlmRouter(createTransport(), routerConfig, ledger, errorLog);
 const graph = buildIdealizeGraph({
   execution: new LlmStageExecution(router),
   checkpointer: new MemorySaver(),
@@ -66,31 +78,44 @@ function decidir(request: GateRequest): GateDecision {
 }
 
 const inicio = Date.now();
-let values: unknown = await graph.invoke(
-  createInitialProjectState({
-    projectId: randomUUID(),
-    runId,
-    title: IDEA.title,
-    rawIdea: IDEA.rawIdea,
-    createdBy: USER_ID,
-  }),
-  config,
-);
+const minutos = () => ((Date.now() - inicio) / 60_000).toFixed(1);
+let values: unknown = null;
+let fallo: unknown = null;
 
-while (isInterrupted<GateRequest>(values)) {
-  const request = values[INTERRUPT][0]?.value;
-  if (request === undefined) throw new Error('La interrupción no trae petición de gate');
-  const minutos = ((Date.now() - inicio) / 60_000).toFixed(1);
-  const detalle =
-    request.type === 'answer-blockers' ? ` (${request.questions.length} bloqueantes)` : '';
-  console.log(`[${minutos} min] gate ${request.type} en ${request.stage}${detalle}`);
-  values = await graph.invoke(new Command({ resume: decidir(request) }), config);
+try {
+  values = await graph.invoke(
+    createInitialProjectState({
+      projectId: randomUUID(),
+      runId,
+      title: IDEA.title,
+      rawIdea: IDEA.rawIdea,
+      createdBy: USER_ID,
+    }),
+    config,
+  );
+
+  while (isInterrupted<GateRequest>(values)) {
+    const request = values[INTERRUPT][0]?.value;
+    if (request === undefined) throw new Error('La interrupción no trae petición de gate');
+    const detalle =
+      request.type === 'answer-blockers' ? ` (${request.questions.length} bloqueantes)` : '';
+    console.log(`[${minutos()} min] gate ${request.type} en ${request.stage}${detalle}`);
+    values = await graph.invoke(new Command({ resume: decidir(request) }), config);
+  }
+} catch (error) {
+  fallo = error;
 }
 
+// El libro se guarda aunque la corrida falle: los tokens ya se gastaron.
 await mkdir(salida, { recursive: true });
 await writeFile(join(salida, 'estado-final.json'), JSON.stringify(values, null, 2));
 await writeFile(join(salida, 'libro-de-costos.json'), JSON.stringify(ledger.snapshot(), null, 2));
 
-console.log(`\nCorrida ${runId} terminada en ${((Date.now() - inicio) / 60_000).toFixed(1)} min.`);
+console.log(`\nCorrida ${runId} ${fallo ? 'falló' : 'terminada'} en ${minutos()} min.`);
 console.log(ledger.formatBreakdown());
 console.log(`\nSalida en ${salida}`);
+
+if (fallo) {
+  console.error(fallo);
+  process.exit(1);
+}
