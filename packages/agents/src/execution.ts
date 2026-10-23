@@ -48,6 +48,26 @@ function dedupe(findings: readonly ConsistencyFinding[]): ConsistencyFinding[] {
   });
 }
 
+/**
+ * Un hallazgo que ya estaba en las secciones aprobadas no es culpa del
+ * candidato y el especialista no lo puede corregir: A6 no toca las pantallas.
+ * Baja a aviso, se ve en el gate y no fuerza un reintento. En la corrida de
+ * punta a punta un hallazgo de pantallas contra API hizo reintentar a A5 y a
+ * A6 sin resultado, por el 27 % del costo (ID-203).
+ */
+function heredadosComoAviso(
+  findings: ConsistencyFinding[],
+  stage: StageId,
+  state: ProjectState,
+): ConsistencyFinding[] {
+  const previos = new Set(
+    runDeterministicRules(projectGraph(stage, state, null)).map((finding) => finding.message),
+  );
+  return findings.map((finding) =>
+    previos.has(finding.message) ? { ...finding, severity: 'warning' } : finding,
+  );
+}
+
 export interface ExecutionOptions {
   /**
    * Corre el residuo semántico de V1 y la clasificación de huecos de V2.
@@ -148,7 +168,10 @@ export class LlmStageExecution implements StageExecution {
       .map((mensaje, index) => finding('POSTCHECK', index, mensaje));
 
     const graph = projectGraph(input.stage, input.state, parsed.data);
-    const deterministic = dedupe([...runDeterministicRules(graph), ...postcheck]);
+    const deterministic = dedupe([
+      ...heredadosComoAviso(runDeterministicRules(graph), input.stage, input.state),
+      ...postcheck,
+    ]);
 
     // Corte barato: con una referencia rota, el especialista reintenta igual.
     if (hasBlockingError(deterministic) || !this.semanticValidation) {

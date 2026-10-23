@@ -240,6 +240,24 @@ describe('validate — capas deterministas', () => {
     expect(verdict.findings.map((f) => f.code)).toContain('PANTALLA_SIN_ENDPOINT');
   });
 
+  it('un error que ya estaba en las secciones aprobadas no hace reintentar a otra etapa', async () => {
+    // Las pantallas aprobadas ya consumen un endpoint inexistente: A5 no puede
+    // arreglarlo, así que en arquitectura queda como aviso.
+    const estado = fullState();
+    estado.uxSpec!.value.screens[0]!.consumesEndpointIds = ['endpoint-que-no-existe'];
+
+    const { execution } = buildDeterminista(GOLDEN.a5);
+    const verdict = await execution.validate({
+      stage: 'architecture',
+      state: estado,
+      candidate: GOLDEN.a5,
+    });
+
+    expect(verdict.passed).toBe(true);
+    const heredado = verdict.findings.find((f) => f.code === 'PANTALLA_SIN_ENDPOINT');
+    expect(heredado?.severity).toBe('warning');
+  });
+
   it('no gasta tokens cuando las reglas deterministas ya encontraron un error', async () => {
     const roto = clone(GOLDEN.a2) as { relationships: { toEntityId: string }[] };
     roto.relationships[0]!.toEntityId = 'departamento';
