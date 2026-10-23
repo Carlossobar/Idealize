@@ -54,8 +54,9 @@ válido contra su contrato, así que:
 4. **Esfuerzo y topes por agente.** V1, V2, A3, A4 y A6 corren con esfuerzo
    `low`; A1, A2 y A5 con `high`. El contrato declara el esfuerzo y
    `IDEALIZE_EFFORT_<AGENTE>` / `IDEALIZE_MAX_TOKENS_<AGENTE>` lo ajustan sin
-   tocar código. Por las vías directas el tope de salida no puede pasar de
-   ~21.000 tokens sin streaming.
+   tocar código. La vía directa usa streaming, porque sin él el SDK no acepta
+   topes sobre ~21.000 tokens y A1 llegó a necesitar más al reintentar con las
+   respuestas a sus bloqueantes.
 5. **Errores de salida registrados.** El router anota cada salida inválida,
    cortada o rechazada en `IDEALIZE_AGENT_ERROR_LOG`, y un JSON fuera de
    contrato vuelve al especialista con los errores mientras quede un reintento.

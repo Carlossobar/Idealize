@@ -15,7 +15,7 @@ import {
   loadRouterConfig,
   summarizeAgentErrors,
   type AgentErrorEntry,
-  type MessagesParseClient,
+  type MessagesStreamClient,
 } from '../src/index.js';
 import { FakeTransport } from './fake-transport.js';
 
@@ -182,18 +182,20 @@ describe('AnthropicTransport', () => {
     const bodies: Record<string, unknown>[] = [];
     const client = {
       messages: {
-        parse: async (body: Record<string, unknown>) => {
+        stream: (body: Record<string, unknown>) => {
           bodies.push(body);
           return {
-            parsed_output: null,
-            usage: { input_tokens: 1, output_tokens: 1 },
-            stop_reason: 'end_turn',
-            stop_details: null,
-            model: 'claude-sonnet-5-5',
+            finalMessage: async () => ({
+              parsed_output: null,
+              usage: { input_tokens: 1, output_tokens: 1 },
+              stop_reason: 'end_turn',
+              stop_details: null,
+              model: 'claude-sonnet-5-5',
+            }),
           };
         },
       },
-    } as unknown as MessagesParseClient;
+    } as unknown as MessagesStreamClient;
 
     await new AnthropicTransport(client).send({
       model: 'claude-sonnet-5-5',
