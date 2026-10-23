@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { AgentId, EffortLevel, LlmCallRecord } from '@idealize/schemas';
 import type { RouterConfig } from './config.js';
 import { CostLedger } from './ledger.js';
-import { AgentOutputParseError, ModelRefusalError } from './errors.js';
+import { AgentOutputParseError, AgentOutputTruncatedError, ModelRefusalError } from './errors.js';
 import { describeIssues, type AgentErrorKind, type AgentErrorLog } from './error-log.js';
 import { computeCostUsd } from './pricing.js';
 import type { LlmTransport, SystemBlock } from './transport.js';
@@ -123,6 +123,9 @@ export class LlmRouter {
         await logError('schema', describeIssues(parsed.error.issues, response.parsedOutput));
       } else {
         await logError(response.stopReason === 'max_tokens' ? 'truncated' : 'unparseable');
+      }
+      if (response.parsedOutput === null && response.stopReason === 'max_tokens') {
+        throw new AgentOutputTruncatedError(params.agentId, parsed.error.issues, route.maxTokens);
       }
       throw new AgentOutputParseError(params.agentId, parsed.error.issues, response.parsedOutput);
     }

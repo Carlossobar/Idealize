@@ -29,6 +29,25 @@ export class AgentOutputParseError extends Error {
   }
 }
 
+/**
+ * La salida llegó al tope de tokens y quedó cortada, sin JSON que validar. Es
+ * un `AgentOutputParseError` para quien ya lo maneja, con un motivo que dice
+ * qué ajustar: el tope del agente, no su prompt.
+ */
+export class AgentOutputTruncatedError extends AgentOutputParseError {
+  constructor(
+    agentId: string,
+    issues: unknown,
+    readonly maxTokens: number,
+  ) {
+    super(agentId, issues, null);
+    this.message =
+      `La salida de ${agentId} llegó al tope de ${maxTokens} tokens y quedó cortada. ` +
+      `Se puede subir con IDEALIZE_MAX_TOKENS_${agentId} (hasta 64000).`;
+    this.name = 'AgentOutputTruncatedError';
+  }
+}
+
 /** El clasificador de seguridad rechazó la petición (`stop_reason: "refusal"`). */
 export class ModelRefusalError extends Error {
   constructor(

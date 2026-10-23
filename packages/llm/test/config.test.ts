@@ -54,7 +54,15 @@ describe('loadRouterConfig', () => {
   it('permite subir el tope de tokens de salida de un agente', () => {
     const config = loadRouterConfig({ IDEALIZE_MAX_TOKENS_A3_APIDESIGNER: '32000' });
     expect(config.routes.A3_APIDESIGNER.maxTokens).toBe(32_000);
-    expect(config.routes.A2_DATAMODEL.maxTokens).toBe(16_000);
+    expect(config.routes.A4_UXDESIGNER.maxTokens).toBe(16_000);
+  });
+
+  it('los agentes que razonan mucho traen un tope alto sin variables de entorno', () => {
+    const config = loadRouterConfig({});
+    expect(config.routes.A1_DISCOVERY.maxTokens).toBe(32_000);
+    expect(config.routes.A2_DATAMODEL.maxTokens).toBe(32_000);
+    expect(config.routes.A5_ARCHITECT.maxTokens).toBe(32_000);
+    expect(config.routes.V1_CONSISTENCY.maxTokens).toBe(16_000);
   });
 
   it('falla al arrancar ante un tope de tokens inválido', () => {

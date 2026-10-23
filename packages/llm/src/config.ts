@@ -24,11 +24,15 @@ export const RouterConfig = z.object({
 export type AgentRouteConfig = z.infer<typeof AgentRouteConfig>;
 export type RouterConfig = z.infer<typeof RouterConfig>;
 
-/** Ruteo por defecto: el modelo y el esfuerzo que cada contrato declara. */
+/** Ruteo por defecto: el modelo, el esfuerzo y el tope que cada contrato declara. */
 export function defaultRoutes(): Record<AgentId, AgentRouteConfig> {
   const entries = Object.values(AGENT_CONTRACTS).map((contract) => [
     contract.id,
-    AgentRouteConfig.parse({ model: contract.defaultModel, effort: contract.defaultEffort }),
+    AgentRouteConfig.parse({
+      model: contract.defaultModel,
+      effort: contract.defaultEffort,
+      maxTokens: contract.defaultMaxTokens,
+    }),
   ]);
   return Object.fromEntries(entries) as Record<AgentId, AgentRouteConfig>;
 }

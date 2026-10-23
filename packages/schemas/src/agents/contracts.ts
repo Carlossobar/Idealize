@@ -64,6 +64,12 @@ export interface AgentContract<TInput extends z.ZodType, TOutput extends z.ZodTy
    * la mayor parte de su salida cobrada era razonamiento, no JSON (ID-203).
    */
   readonly defaultEffort?: EffortLevel;
+  /**
+   * Tope de tokens de salida por defecto. Sin declarar es 16.000. Los
+   * agentes que razonan mucho antes de escribir lo necesitan más alto: una
+   * salida cortada no trae JSON que corregir y hace fallar la corrida (ID-203).
+   */
+  readonly defaultMaxTokens?: number;
   readonly description: string;
   readonly input: TInput;
   readonly output: TOutput;
