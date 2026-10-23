@@ -22,6 +22,8 @@ export const DeploymentModel = z.enum([
 ]);
 
 /** Ejes puntuados con los que A5 compara candidatas. */
+const Puntaje = z.number().int().min(1).max(5);
+
 export const ArchitectureCriterion = z.enum([
   'escala-esperada',
   'complejidad-de-dominio',
@@ -54,8 +56,19 @@ export const ArchitectureDecision = z.object({
   selectedId: ArchitectureId,
   catalogVersion: z.number().int().min(1),
   rationale: NonEmptyText.describe('Por qué gana, contra los criterios puntuados'),
-  /** Puntaje que A5 asignó al proyecto en cada criterio (no el del catálogo). */
-  projectScores: z.record(ArchitectureCriterion, z.number().int().min(1).max(5)),
+  /**
+   * Puntaje que A5 asignó al proyecto en cada criterio (no el del catálogo).
+   *
+   * Es un objeto con una propiedad por criterio y no un `z.record`: el
+   * `zodOutputFormat` del SDK traduce un record con claves de enum a
+   * `properties: {}` con `additionalProperties: false`, y con la salida
+   * restringida al schema el modelo solo puede escribir `{}` (ID-203).
+   */
+  projectScores: z.strictObject(
+    Object.fromEntries(ArchitectureCriterion.options.map((criterio) => [criterio, Puntaje])) as {
+      [K in z.infer<typeof ArchitectureCriterion>]: typeof Puntaje;
+    },
+  ),
   rejected: z
     .array(
       z.object({
@@ -217,4 +230,3 @@ export const DEFAULT_ARCHITECTURE_CATALOG: readonly ArchitectureCatalogEntry[] =
     ],
   },
 ];
-
