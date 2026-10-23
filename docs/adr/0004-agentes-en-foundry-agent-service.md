@@ -1,6 +1,6 @@
 # ADR 0004 — Los agentes de Idealize viven en Foundry Agent Service
 
-- **Estado:** aceptada; spike hecho el 2026-10-23, con el caché como punto abierto (ver abajo)
+- **Estado:** en revisión: la salida estructurada no se aplica por la vía de agentes (ver Resultado del spike)
 - **Fecha:** 2026-10-21
 - **Historia:** ID-203
 - **Reemplaza en parte a:** [ADR 0002](0002-claude-en-microsoft-foundry.md) (Foundry solo como proveedor de modelos)
@@ -106,10 +106,17 @@ una.
 1. **Claude responde como agente _prompt_.** Sí: `POST /openai/v1/responses`
    con `agent_reference` devuelve la respuesta del modelo e indica la versión
    del agente que contestó.
-2. **Salida estructurada.** Sí: el formato va **en la definición del agente**
-   (`definition.text.format` con `type: json_schema` y `strict: true`) y la
-   llamada no necesita repetirlo. El JSON Schema se genera con el mismo
-   `zodOutputFormat` que usa `AnthropicTransport`.
+2. **Salida estructurada.** **No se aplica** (corregido tras la corrida de
+   punta a punta). El formato se acepta en la definición del agente
+   (`definition.text.format` con `type: json_schema` y `strict: true`), pero
+   por esta vía es solo una sugerencia: el modelo puede omitir campos
+   obligatorios y hasta envolver el JSON en un bloque de código. En la cuarta
+   corrida A3 omitió `required` en 36 parámetros, dos intentos seguidos. Con
+   un esquema mínimo y la instrucción de omitir un campo obligatorio, el
+   agente lo omite y la llamada directa al despliegue lo incluye siempre: la
+   Messages API restringe la decodificación al esquema y la Responses API con
+   `agent_reference` no. Las salidas válidas del spike fueron porque el modelo
+   cumplió, no porque se le obligara.
 3. **Uso de tokens.** Se reporta en `usage` (`input_tokens`, `output_tokens`,
    `input_tokens_details.cached_tokens` y `cache_write_tokens`), lo que basta
    para el libro de costos. **Pero el caché de prompt no se activa**: dos
@@ -134,10 +141,31 @@ de la llamada completa solo entre un 5 % y un 10 %. En los agentes con
 entradas largas (A5, A6 y V1 reciben las etapas aprobadas) la diferencia va a
 ser mayor y hay que medirla en la corrida de punta a punta.
 
+### Corridas de punta a punta (2026-10-23)
+
+Con la idea "Préstamo de herramientas entre vecinos", aprobando cada gate:
+
+| Corrida | Llegó a | Costo | Qué la detuvo |
+|---|---|---|---|
+| 1 | A1 | sin libro | A1: ids fuera de kebab-case; no había reintento |
+| 2 | A3 (etapa 5) | US$ 1,05 | A3 cortado en 16.000 tokens de salida |
+| 3 | A1 | US$ 0,17 | A1 cortado en 16.000 tokens de salida |
+| 4 | A3 (etapa 5) | US$ 1,71 | A3 omitió un campo obligatorio dos veces |
+
+- **El razonamiento domina la salida.** A1 cobra entre 11.000 y 16.000 tokens
+  de salida para un JSON de 2.000 a 5.500. Con 16.000 de tope los
+  especialistas se cortan; por eso el tope es configurable por agente
+  (`IDEALIZE_MAX_TOKENS_<AGENTE>`) y V1, V2, A3, A4 y A6 bajan a esfuerzo
+  `low`.
+- **V1 y V2 son la mitad del costo.** Leen unos 23.000 tokens por llamada, dos
+  veces por etapa, y sin caché.
+- Cada error de salida queda en el registro de errores de los agentes
+  (`IDEALIZE_AGENT_ERROR_LOG`), que se resume con `errores`.
+
 ## Revisión
 
-Las verificaciones 1 y 2 pasaron, así que los planes B y C quedan como
-respaldo. Si alguna deja de cumplirse con Claude:
+La verificación 2 falló con Claude, así que corresponde decidir entre los
+planes:
 
 - **Plan B:** usar en los agentes un modelo que sí lo soporte (por ejemplo
   `gpt-5.6-luna`, ya desplegado) y comparar la calidad con el golden set antes
