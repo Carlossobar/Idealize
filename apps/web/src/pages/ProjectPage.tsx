@@ -5,6 +5,7 @@ import {
   DataModel,
   DiscoveryOutput,
   STAGE_ORDER,
+  nextStage,
   type MemberWithUser,
   type ProjectArtifact,
   type RunSummary,
@@ -13,6 +14,7 @@ import {
 import { CircleAlert, CircleCheck, FileText, Play, RotateCw, UserPlus, X } from 'lucide-react';
 import { ApiError, api, type ProjectWithRole, type RunDetail } from '../api/client';
 import { AGENT_OF_STAGE, CandidateView, type ApprovedContext } from '../components/CandidateView';
+import { AgentWorking } from '../components/AgentWorking';
 import { CopilotDrawer } from '../components/CopilotDrawer';
 import { DocumentsPanel } from '../components/DocumentsPanel';
 import { Chispa } from '../components/Logo';
@@ -43,6 +45,7 @@ export function ProjectPage() {
   const [panel, setPanel] = useState<Panel>(null);
   const [copiloto, setCopiloto] = useState(false);
   const [elegida, setElegida] = useState<StageId | null>(null);
+  const [esperada, setEsperada] = useState<StageId | null>(null);
 
   const recargar = useCallback(async () => {
     const [a, c] = await Promise.all([api.artifacts(proyectoId), api.runs(proyectoId)]);
@@ -102,9 +105,19 @@ export function ProjectPage() {
   }, [estadoCorrida, alCambiarCorrida]);
 
   const gate = corrida?.status === 'waiting' ? corrida.pending : null;
+  const trabajando = corrida !== null && (corrida.status === 'queued' || corrida.status === 'running');
+  // Etapa en la que trabajan los agentes. El checkpointer la sabe en cuanto
+  // el worker toma la corrida; antes, la da la última decisión, porque los
+  // artefactos recién se refrescan al llegar al gate siguiente.
+  const progreso = corrida?.progress ?? null;
+  const enCurso = !trabajando
+    ? null
+    : progreso && progreso.step !== 'between'
+      ? progreso.stage
+      : (esperada ?? STAGE_ORDER.find((s) => !artefactos.some((a) => a.section === SECTION_OF_STAGE[s])) ?? null);
   const estados = stageStates(
     artefactos.map((a) => a.section),
-    gate?.stage ?? null,
+    gate?.stage ?? enCurso,
   );
   const contexto = useMemo(() => approvedContext(artefactos), [artefactos]);
 
@@ -129,8 +142,10 @@ export function ProjectPage() {
   // o la última aprobada.
   const ultimaAprobada = [...STAGE_ORDER].reverse().find((s) => estados[s] === 'aprobada') ?? null;
   const visible = elegida && estados[elegida] !== 'pendiente' ? elegida : (gate?.stage ?? ultimaAprobada);
-  const decidir = async (accion: Promise<unknown>) => {
+  /** Manda la decisión y anota en qué etapa trabajarán los agentes después. */
+  const decidir = async (accion: Promise<unknown>, siguienteTrabajo: StageId | null) => {
     await accion;
+    setEsperada(siguienteTrabajo);
     await recargarCorrida();
   };
 
@@ -138,9 +153,15 @@ export function ProjectPage() {
   if (gate && visible === gate.stage) {
     cuerpo =
       gate.type === 'answer-blockers' ? (
-        <BlockersPanel gate={gate} canEdit={puedeEditar} onAnswer={(answers) => decidir(api.answer(proyectoId, activa!.id, answers))} />
+        <BlockersPanel gate={gate} canEdit={puedeEditar} onAnswer={(answers) => decidir(api.answer(proyectoId, activa!.id, answers), gate.stage)} />
       ) : (
-        <ApprovalGate key={gate.stage} gate={gate} canEdit={puedeEditar} context={contexto} onDecide={(d) => decidir(api.decide(proyectoId, activa!.id, d))} />
+        <ApprovalGate
+          key={gate.stage}
+          gate={gate}
+          canEdit={puedeEditar}
+          context={contexto}
+          onDecide={(d) => decidir(api.decide(proyectoId, activa!.id, d), d.decision === 'approve' ? nextStage(gate.stage) : gate.stage)}
+        />
       );
   } else if (visible && estados[visible] === 'aprobada') {
     const artefacto = artefactos.find((a) => a.section === SECTION_OF_STAGE[visible]);
@@ -161,11 +182,9 @@ export function ProjectPage() {
     cuerpo = null;
   }
 
-  const trabajando = corrida && (corrida.status === 'queued' || corrida.status === 'running');
-  const siguiente = STAGE_ORDER.find((s) => estados[s] === 'pendiente') ?? null;
   // Mientras trabajan, se muestra el esqueleto salvo que la persona haya
   // abierto una etapa ya aprobada para releerla.
-  const mostrarTrabajo = Boolean(trabajando) && (elegida === null || estados[elegida] !== 'aprobada');
+  const mostrarTrabajo = trabajando && (elegida === null || estados[elegida] !== 'aprobada');
 
   return (
     <div className="pagina pagina-proyecto">
@@ -204,17 +223,37 @@ export function ProjectPage() {
       />
       {errorCorrida && <p className="aviso aviso-error">{errorCorrida}</p>}
 
-      {mostrarTrabajo && <Working queued={corrida!.status === 'queued'} stage={siguiente} />}
+      {mostrarTrabajo && (
+        <AgentWorking
+          stage={enCurso}
+          progress={corrida!.progress ?? null}
+          queued={corrida!.status === 'queued'}
+          since={corrida!.updatedAt}
+        />
+      )}
       {trabajando && !mostrarTrabajo && (
         <p className="aviso aviso-info" role="status">
-          <span className="spinner" aria-hidden="true" /> {siguiente ? `${AGENT_OF_STAGE[siguiente]} está trabajando en ${STAGE_LABEL[siguiente]}…` : 'Los agentes están trabajando…'}
+          <span className="espera-chispa mini" aria-hidden="true">
+            <Chispa size={14} color="var(--accent)" />
+          </span>
+          {enCurso ? `${AGENT_OF_STAGE[enCurso]} está trabajando en ${STAGE_LABEL[enCurso]}…` : 'Los agentes están trabajando…'}
         </p>
       )}
 
       {corrida?.status === 'waiting' && gate === null && <p className="cargando">Leyendo qué espera la etapa…</p>}
 
       {!activa && (
-        <RunStatusCard ultima={ultima} hayArtefactos={artefactos.length > 0} puedeEditar={puedeEditar} projectId={proyectoId} onStarted={alCambiarCorrida} />
+        <RunStatusCard
+          ultima={ultima}
+          hayArtefactos={artefactos.length > 0}
+          puedeEditar={puedeEditar}
+          projectId={proyectoId}
+          onStarted={async () => {
+            // Toda corrida nueva empieza por el problema.
+            setEsperada(STAGE_ORDER[0]);
+            await alCambiarCorrida();
+          }}
+        />
       )}
 
       {!mostrarTrabajo && cuerpo}
@@ -238,7 +277,7 @@ export function ProjectPage() {
         canEdit={puedeEditar}
         tables={contexto.dataModel?.entities.length ?? (gate?.stage === 'data-model' && gate.type === 'approve-stage' ? (DataModel.safeParse(gate.candidate).data?.entities.length ?? null) : null)}
         documents={nDocumentos}
-        onRequestChange={(note) => decidir(api.decide(proyectoId, activa!.id, { decision: 'reject', notes: [note] }))}
+        onRequestChange={(note) => decidir(api.decide(proyectoId, activa!.id, { decision: 'reject', notes: [note] }), gate?.stage ?? null)}
       />
     </div>
   );
@@ -305,22 +344,6 @@ function Avisos({ documentos, corrida }: { documentos: string[]; corrida: string
         </>
       )}
     </div>
-  );
-}
-
-/** Mientras un agente trabaja: un esqueleto con su nombre, para que se sepa quién y en qué. */
-function Working({ queued, stage }: { queued: boolean; stage: StageId | null }) {
-  return (
-    <section className="tarjeta tarjeta-principal trabajando" role="status" aria-live="polite">
-      <p className="firma">
-        <span className="spinner" aria-hidden="true" />
-        {queued ? 'En cola…' : stage ? `${AGENT_OF_STAGE[stage]} está trabajando en ${STAGE_LABEL[stage]}…` : 'Los agentes están trabajando…'}
-      </p>
-      <div className="esqueleto linea ancha" />
-      <div className="esqueleto linea" />
-      <div className="esqueleto linea media" />
-      <div className="esqueleto bloque" />
-    </section>
   );
 }
 

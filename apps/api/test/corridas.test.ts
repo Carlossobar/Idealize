@@ -287,6 +287,26 @@ describe.skipIf(!DATABASE_URL)('ejecución de etapas', () => {
       expect(respuesta.body.pending).toBeNull();
     });
 
+    it('una corrida en proceso dice en qué paso van los agentes', async () => {
+      const proyecto = await proyectoConEquipo();
+      const lanzada = await request(app)
+        .post(`/proyectos/${proyecto.id}/corridas`)
+        .set(como(editor));
+      await setRunStatus(pool, lanzada.body.id, 'running');
+      const progreso = { stage: 'data-model' as const, step: 'validating' as const, attempt: 1 };
+      const conProgreso = createApp({
+        pool,
+        sessionSecret: SECRET,
+        runs: { queue: cola, readPendingGate: async () => null, readProgress: async () => progreso },
+      });
+
+      const respuesta = await request(conProgreso)
+        .get(`/proyectos/${proyecto.id}/corridas/${lanzada.body.id}`)
+        .set(como(viewer));
+      expect(respuesta.body.progress).toEqual(progreso);
+      expect(respuesta.body.pending).toBeNull();
+    });
+
     it('una corrida detenida muestra las preguntas pendientes', async () => {
       const proyecto = await proyectoConEquipo();
       const runId = await corridaEnGate(proyecto, pideRespuestas);

@@ -72,3 +72,53 @@ describe('gate de aprobación (ID-73)', () => {
     expect(screen.queryByRole('button', { name: 'Aprobar etapa' })).not.toBeInTheDocument();
   });
 });
+
+describe('disposición del gate', () => {
+  const aviso = {
+    id: 'rol-sin-pantalla',
+    detectedBy: 'deterministic' as const,
+    code: 'ROL_SIN_PANTALLA',
+    message: 'El rol vecino no tiene ninguna pantalla',
+    severity: 'warning' as const,
+    refs: [{ kind: 'screen' as const, id: 'inicio' }],
+    suggestedFix: 'Agrega una pantalla de inicio para vecinos',
+  };
+
+  it('las observaciones van al final, cada una en su card', () => {
+    const { container } = render(
+      <ApprovalGate gate={{ type: 'approve-stage', stage: 'data-model', candidate: { entities: [] }, warnings: [aviso, { ...aviso, id: 'otro', message: 'Otra observación', suggestedFix: null }] }} canEdit onDecide={vi.fn()} />,
+    );
+
+    const propuesta = container.querySelector('.tarjeta-principal')!;
+    const pendientes = screen.getByRole('region', { name: 'Observaciones y pendientes' });
+    expect(propuesta.compareDocumentPosition(pendientes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pendientes.querySelectorAll('.tarjeta-pendiente')).toHaveLength(2);
+    expect(screen.getByText('Agrega una pantalla de inicio para vecinos')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '2 pendientes' })).toHaveAttribute('href', '#pendientes');
+  });
+
+  it('aprobar está en la misma barra en el discovery y en las etapas de diseño', () => {
+    const discovery = render(<ApprovalGate gate={{ type: 'approve-stage', stage: 'problem-definition', candidate: {}, warnings: [] }} canEdit onDecide={vi.fn()} />);
+    const enDiscovery = screen.getByRole('region', { name: 'Decisión de la etapa' });
+    expect(enDiscovery.querySelector('.barra-acciones > :last-child')).toHaveTextContent('Aprobar etapa');
+    discovery.unmount();
+
+    render(<ApprovalGate gate={{ type: 'approve-stage', stage: 'architecture', candidate: {}, warnings: [] }} canEdit onDecide={vi.fn()} />);
+    const enDiseno = screen.getByRole('region', { name: 'Decisión de la etapa' });
+    expect(enDiseno.querySelector('.barra-acciones > :last-child')).toHaveTextContent('Aprobar etapa');
+  });
+
+  it('pedir cambios no mueve la acción principal: pasa a ser devolver al agente', async () => {
+    render(<ApprovalGate gate={{ type: 'approve-stage', stage: 'api-design', candidate: {}, warnings: [] }} canEdit onDecide={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Pedir cambios' }));
+    const barra = screen.getByRole('region', { name: 'Decisión de la etapa' });
+    expect(barra.querySelector('.barra-acciones > :last-child')).toHaveTextContent('Devolver al agente');
+  });
+
+  it('en los bloqueantes, responder ocupa el mismo lugar que aprobar', () => {
+    render(<BlockersPanel gate={{ type: 'answer-blockers', stage: 'mvp-scope', questions: [pregunta] }} canEdit onAnswer={vi.fn()} />);
+    const barra = screen.getByRole('region', { name: 'Decisión de la etapa' });
+    expect(barra.querySelector('.barra-acciones > :last-child')).toHaveTextContent('Responder y continuar');
+    expect(barra).toHaveTextContent('0 de 1 respondida');
+  });
+});

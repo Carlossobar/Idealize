@@ -1,4 +1,6 @@
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
+import type { StageId } from '@idealize/schemas';
+import type { GraphState } from './annotation.js';
 import type { GateRequest, StageExecution } from './execution.js';
 import { buildIdealizeGraph } from './graph.js';
 
@@ -28,4 +30,46 @@ export async function readPendingGate(
     }
   }
   return null;
+}
+
+/** En qué paso va la etapa en curso de una corrida que se está procesando. */
+export interface RunProgress {
+  stage: StageId;
+  /**
+   * `specialist`: el especialista redacta la propuesta. `validating`: V1 y V2
+   * la revisan. `between`: el grafo todavía no sale del último gate, así que
+   * la etapa que viene la sabe quien conoce lo aprobado.
+   */
+  step: 'specialist' | 'validating' | 'between';
+  /** Intento del especialista en esta etapa, empezando en 1. */
+  attempt: number;
+}
+
+/**
+ * Lo que la interfaz muestra mientras los agentes trabajan, sin adivinar.
+ *
+ * El checkpointer guarda el estado al terminar cada nodo: cuando el
+ * especialista entrega, la etapa queda en `validating` mientras corren los
+ * validadores; antes de eso está en `running`. Devuelve `null` si la corrida
+ * todavía no tiene estado.
+ */
+export async function readRunProgress(
+  checkpointer: BaseCheckpointSaver,
+  runId: string,
+): Promise<RunProgress | null> {
+  const graph = buildIdealizeGraph({ execution: SOLO_LECTURA, checkpointer });
+  const snapshot = await graph.getState({ configurable: { thread_id: runId } });
+  const values = snapshot.values as Partial<GraphState>;
+  const stage = values.meta?.currentStage;
+  const record = stage ? values.stages?.[stage] : undefined;
+  if (stage === undefined || record === undefined) return null;
+
+  // `pending` es la primera etapa recién arrancada; rechazada, el especialista
+  // vuelve a correr en la misma etapa.
+  const especialista = ['pending', 'running', 'rejected'].includes(record.status);
+  if (especialista) return { stage, step: 'specialist', attempt: record.attempts + 1 };
+  if (record.status === 'validating') {
+    return { stage, step: 'validating', attempt: Math.max(record.attempts, 1) };
+  }
+  return { stage, step: 'between', attempt: 1 };
 }

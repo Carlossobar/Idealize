@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import {
   ApiSpec,
   ArchitectureDecision,
@@ -6,74 +6,186 @@ import {
   DiscoveryOutput,
   GeneratedDocuments,
   UxSpec,
+  type ConsistencyFinding,
   type OpenQuestion,
   type StageId,
 } from '@idealize/schemas';
-import { Check, CircleAlert, Lightbulb, MessageSquareDiff, Pencil, Undo2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Lightbulb,
+  MessageSquare,
+  MessageSquareDiff,
+  Pencil,
+  TriangleAlert,
+  Undo2,
+} from 'lucide-react';
 import type { z } from 'zod';
 import { ApiError, type ApprovalDecision, type PendingGate } from '../api/client';
 import { STAGE_LABEL } from '../stages';
 import { CandidateView, assumptionsOf, type ApprovedContext } from './CandidateView';
 
 /**
- * Preguntas al usuario (ID-69). Cada pregunta trae sus respuestas sugeridas
- * como atajo, pero la respuesta es libre: el agente la recibe tal cual en su
- * reintento.
+ * Preguntas al usuario (ID-69), una card por pregunta. Cada pregunta trae sus
+ * respuestas sugeridas como atajo, pero la respuesta es libre: el agente la
+ * recibe tal cual en su reintento.
  */
 export function QuestionsForm({
   questions,
-  onSubmit,
+  answers,
+  onChange,
   disabled,
 }: {
   questions: OpenQuestion[];
-  onSubmit(answers: Record<string, string>): Promise<void>;
+  answers: Record<string, string>;
+  onChange(id: string, answer: string): void;
   disabled: boolean;
 }) {
-  const [respuestas, setRespuestas] = useState<Record<string, string>>({});
-  const completas = questions.every((q) => (respuestas[q.id] ?? '').trim() !== '');
-
-  const enviar = async (evento: FormEvent) => {
-    evento.preventDefault();
-    await onSubmit(Object.fromEntries(Object.entries(respuestas).map(([id, r]) => [id, r.trim()])));
-  };
-
   return (
-    <form onSubmit={enviar} className="formulario">
-      {questions.map((q) => (
-        <fieldset key={q.id} className="pregunta">
-          <legend>{q.question}</legend>
-          <p className="ayuda">{q.rationale}</p>
-          {q.suggestedAnswers.length > 0 && (
-            <div className="sugerencias">
-              {q.suggestedAnswers.map((s) => (
-                <button key={s} type="button" className="chip" onClick={() => setRespuestas((r) => ({ ...r, [q.id]: s }))}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-          <textarea
-            aria-label={`Respuesta a: ${q.question}`}
-            rows={2}
-            value={respuestas[q.id] ?? ''}
-            onChange={(e) => setRespuestas((r) => ({ ...r, [q.id]: e.target.value }))}
-          />
-          {q.fallbackAssumption && (
-            <p className="ayuda">Si no respondes, el agente asumiría: {q.fallbackAssumption}</p>
-          )}
-        </fieldset>
-      ))}
-      <button type="submit" className="boton boton-negro" disabled={disabled || !completas}>
-        Responder y continuar
-      </button>
-    </form>
+    <ol className="grilla-pendientes una-columna">
+      {questions.map((q, i) => {
+        const respondida = (answers[q.id] ?? '').trim() !== '';
+        return (
+          <li key={q.id} className={`tarjeta-pendiente tarjeta-pregunta${respondida ? ' respondida' : ''}`} style={{ '--i': i } as CSSProperties}>
+            <fieldset className="pregunta" disabled={disabled}>
+              <p className="pendiente-cabeza">
+                {respondida ? <CircleCheck size={14} aria-hidden="true" className="texto-ok" /> : <CircleAlert size={14} aria-hidden="true" className="texto-error" />}
+                Pregunta {i + 1} de {questions.length}
+              </p>
+              <legend>{q.question}</legend>
+              <p className="ayuda">{q.rationale}</p>
+              {q.suggestedAnswers.length > 0 && (
+                <div className="sugerencias">
+                  {q.suggestedAnswers.map((s) => (
+                    <button key={s} type="button" className={`chip${answers[q.id] === s ? ' chip-activo' : ''}`} onClick={() => onChange(q.id, s)}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <textarea aria-label={`Respuesta a: ${q.question}`} rows={2} value={answers[q.id] ?? ''} onChange={(e) => onChange(q.id, e.target.value)} />
+              {q.fallbackAssumption && <p className="ayuda">Si no respondes, el agente asumiría: {q.fallbackAssumption}</p>}
+            </fieldset>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * Barra de decisión. Es la misma en todas las etapas y en los bloqueantes: fija
+ * abajo, con la acción principal siempre en el extremo derecho. Lo que haga
+ * falta escribir (un comentario, los cambios) se abre encima, sin moverla.
+ */
+function BarraDecision({
+  etiqueta,
+  pendientes = 0,
+  panel,
+  error,
+  children,
+}: {
+  etiqueta: string;
+  pendientes?: number;
+  panel?: ReactNode;
+  error?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="decision-flotante" role="region" aria-label="Decisión de la etapa">
+      {panel && <div className="tarjeta panel-decision">{panel}</div>}
+      {error}
+      <div className="barra-decision">
+        <span className="punto" aria-hidden="true" />
+        <span className="barra-pregunta">{etiqueta}</span>
+        {pendientes > 0 && (
+          <a href="#pendientes" className="barra-pendientes">
+            {pendientes} pendiente{pendientes === 1 ? '' : 's'}
+          </a>
+        )}
+        <span className="barra-acciones">{children}</span>
+      </div>
+    </div>
+  );
+}
+
+const SOLO_LECTURA = <span className="barra-solo-lectura">Tu rol es de lectura: no puedes decidir en esta etapa.</span>;
+
+/**
+ * Observaciones del validador y supuestos por confirmar, una card cada uno y
+ * al final de la etapa: primero se lee la propuesta, después lo que conviene
+ * mirar antes de decidir.
+ */
+export function Pendientes({ warnings, assumptions }: { warnings: ConsistencyFinding[]; assumptions: string[] }) {
+  if (warnings.length === 0 && assumptions.length === 0) return null;
+  return (
+    <section id="pendientes" className="pendientes" aria-labelledby="pendientes-titulo">
+      <h2 id="pendientes-titulo">Observaciones y pendientes</h2>
+      <p className="ayuda">No impiden aprobar, pero conviene revisarlos antes de decidir.</p>
+
+      {warnings.length > 0 && (
+        <>
+          <h3 className="pendientes-grupo">
+            Observaciones del validador <span className="etiqueta">{warnings.length}</span>
+          </h3>
+          <ul className="grilla-pendientes">
+            {warnings.map((w, i) => (
+              <li key={w.id} className={`tarjeta-pendiente pendiente-${w.severity}`} style={{ '--i': i } as CSSProperties}>
+                <p className="pendiente-cabeza">
+                  {w.severity === 'error' ? <CircleAlert size={14} aria-hidden="true" /> : <TriangleAlert size={14} aria-hidden="true" />}
+                  {w.severity === 'error' ? 'Sin resolver' : 'Aviso'}
+                  <span className="pendiente-origen">{w.detectedBy === 'deterministic' ? 'Regla' : 'V1'}</span>
+                </p>
+                <p className="pendiente-texto">{w.message}</p>
+                {w.suggestedFix && (
+                  <p className="pendiente-sugerencia">
+                    <strong>Sugerencia:</strong> {w.suggestedFix}
+                  </p>
+                )}
+                <p className="pendiente-pie">
+                  <code>{w.code}</code>
+                  {w.refs
+                    .filter((r) => r.id !== 'postcheck')
+                    .map((r) => (
+                      <span key={`${r.kind}-${r.id}`} className="etiqueta">
+                        {r.id}
+                      </span>
+                    ))}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {assumptions.length > 0 && (
+        <>
+          <h3 className="pendientes-grupo">
+            Supuestos por confirmar <span className="etiqueta">{assumptions.length}</span>
+          </h3>
+          <ul className="grilla-pendientes">
+            {assumptions.map((a, i) => (
+              <li key={a} className="tarjeta-pendiente pendiente-supuesto" style={{ '--i': warnings.length + i } as CSSProperties}>
+                <p className="pendiente-cabeza">
+                  <Lightbulb size={14} aria-hidden="true" /> Supuesto
+                </p>
+                <p className="pendiente-texto">{a}</p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 
 /**
  * Bloqueantes de V2 (ID-71). Mientras haya alguno sin responder, la etapa no
- * se puede aprobar: no hay botón de aprobar, solo el de responder. La API lo
- * hace cumplir igual; la interfaz no lo ofrece para no invitar a un 409.
+ * se puede aprobar: no hay botón de aprobar, solo el de responder, en el mismo
+ * lugar de la barra. La API lo hace cumplir igual; la interfaz no lo ofrece
+ * para no invitar a un 409.
  */
 export function BlockersPanel({
   gate,
@@ -84,48 +196,66 @@ export function BlockersPanel({
   canEdit: boolean;
   onAnswer(answers: Record<string, string>): Promise<void>;
 }) {
+  const [respuestas, setRespuestas] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const total = gate.questions.length;
+  const respondidas = gate.questions.filter((q) => (respuestas[q.id] ?? '').trim() !== '').length;
+
+  const enviar = async () => {
+    setEnviando(true);
+    setError(null);
+    try {
+      await onAnswer(Object.fromEntries(Object.entries(respuestas).map(([id, r]) => [id, r.trim()])));
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'No se pudo enviar.');
+      setEnviando(false);
+    }
+  };
 
   return (
-    <div className="tarjeta gate-bloqueado">
-      <p className="estado-linea texto-error">
-        <CircleAlert size={14} aria-hidden="true" /> Preguntas bloqueantes
-      </p>
-      <h2>
-        {STAGE_LABEL[gate.stage]}: {gate.questions.length} pregunta{gate.questions.length === 1 ? '' : 's'} bloqueante
-        {gate.questions.length === 1 ? '' : 's'}
-      </h2>
-      <p className="bajada">
-        El validador encontró decisiones que solo tú puedes tomar. Hasta responderlas, la etapa no avanza.
-      </p>
+    <div className="gate aparecer">
+      <div className="tarjeta gate-bloqueado">
+        <p className="estado-linea texto-error">
+          <CircleAlert size={14} aria-hidden="true" /> Preguntas bloqueantes
+        </p>
+        <h2>
+          {STAGE_LABEL[gate.stage]}: {total} pregunta{total === 1 ? '' : 's'} bloqueante{total === 1 ? '' : 's'}
+        </h2>
+        <p className="bajada">El validador encontró decisiones que solo tú puedes tomar. Hasta responderlas, la etapa no avanza.</p>
+      </div>
       {canEdit ? (
-        <QuestionsForm
-          questions={gate.questions}
-          disabled={enviando}
-          onSubmit={async (answers) => {
-            setEnviando(true);
-            setError(null);
-            try {
-              await onAnswer(answers);
-            } catch (cause) {
-              setError(cause instanceof ApiError ? cause.message : 'No se pudo enviar.');
-              setEnviando(false);
-            }
-          }}
-        />
+        <QuestionsForm questions={gate.questions} answers={respuestas} onChange={(id, r) => setRespuestas((actual) => ({ ...actual, [id]: r }))} disabled={enviando} />
       ) : (
-        <ul>
-          {gate.questions.map((q) => (
-            <li key={q.id}>{q.question}</li>
+        <ul className="grilla-pendientes una-columna">
+          {gate.questions.map((q, i) => (
+            <li key={q.id} className="tarjeta-pendiente tarjeta-pregunta" style={{ '--i': i } as CSSProperties}>
+              <p className="pendiente-cabeza">
+                <CircleAlert size={14} aria-hidden="true" className="texto-error" /> Pregunta {i + 1} de {total}
+              </p>
+              <p className="pendiente-texto">{q.question}</p>
+            </li>
           ))}
         </ul>
       )}
-      {error && (
-        <p role="alert" className="aviso aviso-error">
-          {error}
-        </p>
-      )}
+      <BarraDecision
+        etiqueta={`${respondidas} de ${total} respondida${total === 1 ? '' : 's'}`}
+        error={
+          error && (
+            <p role="alert" className="aviso aviso-error">
+              {error}
+            </p>
+          )
+        }
+      >
+        {canEdit ? (
+          <button type="button" className="boton boton-blanco" disabled={enviando || respondidas < total} onClick={() => void enviar()}>
+            Responder y continuar <ArrowRight size={16} aria-hidden="true" />
+          </button>
+        ) : (
+          SOLO_LECTURA
+        )}
+      </BarraDecision>
     </div>
   );
 }
@@ -152,15 +282,18 @@ export const APPROVAL_QUESTION: Record<StageId, string> = {
   'final-review': '¿Entregamos estos documentos?',
 };
 
-/** El Discovery se revisa con un panel al lado; las vistas anchas, con una barra flotante. */
-const CON_PANEL = new Set<StageId>(['problem-definition', 'target-users', 'mvp-scope']);
+/** Etapas del discovery: sus supuestos se confirman al aprobarlas. */
+const DEL_DISCOVERY = new Set<StageId>(['problem-definition', 'target-users', 'mvp-scope']);
 
-type Modo = 'revisar' | 'cambios' | 'editar';
+type Modo = 'revisar' | 'comentar' | 'cambios' | 'editar';
 
 /**
  * Gate de aprobación (ID-73): aprobar, pedir cambios con comentarios, o
  * corregir a mano y aprobar. La edición se valida contra el mismo esquema que
  * usa el backend antes de salir del navegador.
+ *
+ * Todas las etapas comparten la misma disposición: la propuesta, después las
+ * observaciones y pendientes en cards, y la barra de decisión fija abajo.
  */
 export function ApprovalGate({
   gate,
@@ -214,174 +347,121 @@ export function ApprovalGate({
     await decidir({ decision: 'approve', edited: resultado.data });
   };
 
-  const conPanel = CON_PANEL.has(gate.stage);
-  const supuestos = conPanel ? assumptionsOf(gate.candidate) : [];
-  const pregunta = APPROVAL_QUESTION[gate.stage];
+  const volver = () => {
+    setModo('revisar');
+    setError(null);
+  };
 
-  const formulario =
-    modo === 'cambios' ? (
-      <div className="formulario">
-        <label>
-          ¿Qué hay que cambiar? Una indicación por línea.
-          <textarea rows={4} value={notas} onChange={(e) => setNotas(e.target.value)} autoFocus />
-        </label>
-        <div className="acciones">
-          <button type="button" className="boton boton-secundario" onClick={() => setModo('revisar')}>
-            <Undo2 size={16} aria-hidden="true" /> Volver
-          </button>
-          <button
-            type="button"
-            className="boton boton-negro"
-            disabled={enviando || notas.trim() === ''}
-            onClick={() =>
-              decidir({
-                decision: 'reject',
-                notes: notas
-                  .split('\n')
-                  .map((n) => n.trim())
-                  .filter(Boolean),
-              })
-            }
-          >
-            Devolver al agente
-          </button>
-        </div>
-      </div>
+  const supuestos = DEL_DISCOVERY.has(gate.stage) ? assumptionsOf(gate.candidate) : [];
+  const pendientes = gate.warnings.length + supuestos.length;
+
+  const panel =
+    modo === 'comentar' ? (
+      <label>
+        Comentario para la aprobación (opcional)
+        <input value={comentario} onChange={(e) => setComentario(e.target.value)} placeholder="Queda junto a la aprobación en la bitácora" autoFocus />
+      </label>
+    ) : modo === 'cambios' ? (
+      <label>
+        ¿Qué hay que cambiar? Una indicación por línea.
+        <textarea rows={4} value={notas} onChange={(e) => setNotas(e.target.value)} autoFocus />
+      </label>
     ) : modo === 'editar' ? (
-      <div className="formulario">
-        <p className="ayuda">Al aprobar, el contenido se valida contra el esquema de la etapa y queda marcado como editado a mano.</p>
-        <div className="acciones">
-          <button type="button" className="boton boton-secundario" onClick={() => setModo('revisar')}>
-            Descartar edición
-          </button>
-          <button type="button" className="boton boton-negro" disabled={enviando} onClick={() => void aprobarEdicion()}>
-            Aprobar con mis cambios
-          </button>
-        </div>
-      </div>
+      <p className="ayuda">Editas el JSON de la etapa. Al aprobar, se valida contra su esquema y queda marcado como editado a mano.</p>
     ) : null;
 
-  const errorAlerta = error && (
-    <p role="alert" className="aviso aviso-error">
-      {error}
-    </p>
+  const aprobarEtapa = (
+    <button type="button" className="boton boton-blanco" disabled={enviando} onClick={() => void aprobar()}>
+      Aprobar etapa <Check size={16} aria-hidden="true" />
+    </button>
   );
 
-  const observaciones = gate.warnings.length > 0 && (
-    <div className="aviso aviso-alerta">
-      <strong>El validador dejó {gate.warnings.length} observación(es):</strong>
-      <ul>
-        {gate.warnings.map((w) => (
-          <li key={w.id}>
-            {w.message}
-            {w.suggestedFix && <em> — {w.suggestedFix}</em>}
-          </li>
-        ))}
-      </ul>
-    </div>
+  const acciones = !canEdit ? (
+    SOLO_LECTURA
+  ) : modo === 'revisar' ? (
+    <>
+      <button type="button" className="boton boton-fantasma" onClick={() => setModo('comentar')} disabled={enviando}>
+        <MessageSquare size={15} aria-hidden="true" />
+        <span className="etiqueta-boton">{comentario.trim() ? 'Comentario ✓' : 'Comentar'}</span>
+      </button>
+      <button type="button" className="boton boton-fantasma" onClick={() => setModo('cambios')} disabled={enviando}>
+        <MessageSquareDiff size={15} aria-hidden="true" />
+        <span className="etiqueta-boton">Pedir cambios</span>
+      </button>
+      <button type="button" className="boton boton-fantasma" onClick={() => setModo('editar')} disabled={enviando}>
+        <Pencil size={15} aria-hidden="true" />
+        <span className="etiqueta-boton">Editar</span>
+      </button>
+      {aprobarEtapa}
+    </>
+  ) : modo === 'comentar' ? (
+    <>
+      <button type="button" className="boton boton-fantasma" onClick={volver}>
+        <Undo2 size={15} aria-hidden="true" />
+        <span className="etiqueta-boton">Volver</span>
+      </button>
+      {aprobarEtapa}
+    </>
+  ) : modo === 'cambios' ? (
+    <>
+      <button type="button" className="boton boton-fantasma" onClick={volver}>
+        <Undo2 size={15} aria-hidden="true" />
+        <span className="etiqueta-boton">Volver</span>
+      </button>
+      <button
+        type="button"
+        className="boton boton-blanco"
+        disabled={enviando || notas.trim() === ''}
+        onClick={() =>
+          decidir({
+            decision: 'reject',
+            notes: notas
+              .split('\n')
+              .map((n) => n.trim())
+              .filter(Boolean),
+          })
+        }
+      >
+        Devolver al agente <ArrowRight size={16} aria-hidden="true" />
+      </button>
+    </>
+  ) : (
+    <>
+      <button type="button" className="boton boton-fantasma" onClick={volver}>
+        Descartar edición
+      </button>
+      <button type="button" className="boton boton-blanco" disabled={enviando} onClick={() => void aprobarEdicion()}>
+        Aprobar con mis cambios <Check size={16} aria-hidden="true" />
+      </button>
+    </>
   );
-
-  const contenido =
-    modo === 'editar' ? (
-      <textarea className="editor-json" aria-label="Contenido de la etapa" rows={28} value={editado} onChange={(e) => setEditado(e.target.value)} spellCheck={false} />
-    ) : (
-      <CandidateView stage={gate.stage} candidate={gate.candidate} {...(context ? { context } : {})} />
-    );
-
-  if (conPanel) {
-    return (
-      <div className="gate gate-panel">
-        <article className="tarjeta tarjeta-principal">
-          {observaciones}
-          {contenido}
-        </article>
-        <aside className="gate-lateral">
-          <section className="tarjeta decision" aria-label="Decisión de la etapa">
-            <p className="estado-linea texto-acento">
-              <span className="punto" aria-hidden="true" /> Esperando tu revisión
-            </p>
-            <h2>{pregunta}</h2>
-            {canEdit ? (
-              modo === 'revisar' ? (
-                <>
-                  <p className="ayuda">
-                    Al aprobar, esta etapa queda vinculante para las siguientes. Puedes editarla o devolverla al agente con comentarios.
-                  </p>
-                  <details className="comentario">
-                    <summary>Agregar un comentario</summary>
-                    <label className="solo-lector" htmlFor="comentario-gate">
-                      Comentario (opcional)
-                    </label>
-                    <input id="comentario-gate" value={comentario} onChange={(e) => setComentario(e.target.value)} placeholder="Comentario (opcional)" />
-                  </details>
-                  <button type="button" className="boton boton-negro ancho" disabled={enviando} onClick={() => void aprobar()}>
-                    Aprobar etapa <Check size={16} aria-hidden="true" />
-                  </button>
-                  <div className="dos-botones">
-                    <button type="button" className="boton boton-secundario" onClick={() => setModo('editar')} disabled={enviando}>
-                      <Pencil size={16} aria-hidden="true" /> Editar
-                    </button>
-                    <button type="button" className="boton boton-secundario" onClick={() => setModo('cambios')} disabled={enviando}>
-                      <MessageSquareDiff size={16} aria-hidden="true" /> Pedir cambios
-                    </button>
-                  </div>
-                </>
-              ) : (
-                formulario
-              )
-            ) : (
-              <p className="ayuda">Tu rol en este proyecto es de lectura: no puedes aprobar etapas.</p>
-            )}
-            {errorAlerta}
-          </section>
-          {supuestos.length > 0 && (
-            <section className="tarjeta supuestos" aria-label="Supuestos por confirmar">
-              <p className="estado-linea">
-                <Lightbulb size={14} aria-hidden="true" /> {supuestos.length} supuesto{supuestos.length === 1 ? '' : 's'} por confirmar
-              </p>
-              <ul>
-                {supuestos.map((a) => (
-                  <li key={a}>{a}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </aside>
-      </div>
-    );
-  }
 
   return (
-    <div className="gate gate-barra">
-      {observaciones}
-      <article className="tarjeta tarjeta-principal tarjeta-ancha">{contenido}</article>
-      {canEdit ? (
-        <div className="decision-flotante" role="region" aria-label="Decisión de la etapa">
-          {modo === 'revisar' ? (
-            <div className="barra-decision">
-              <span className="punto" aria-hidden="true" />
-              <span className="barra-pregunta">{pregunta}</span>
-              <button type="button" className="boton boton-fantasma" onClick={() => setModo('cambios')} disabled={enviando}>
-                Pedir cambios
-              </button>
-              <button type="button" className="boton boton-fantasma" onClick={() => setModo('editar')} disabled={enviando}>
-                Editar
-              </button>
-              <button type="button" className="boton boton-blanco" disabled={enviando} onClick={() => void aprobar()}>
-                Aprobar etapa <Check size={16} aria-hidden="true" />
-              </button>
-            </div>
-          ) : (
-            <div className="tarjeta panel-decision">
-              <h2>{modo === 'cambios' ? 'Pedir cambios' : 'Editar a mano'}</h2>
-              {formulario}
-            </div>
-          )}
-          {errorAlerta}
-        </div>
-      ) : (
-        <p className="ayuda">Tu rol en este proyecto es de lectura: no puedes aprobar etapas.</p>
-      )}
+    <div className="gate aparecer">
+      <article className={`tarjeta tarjeta-principal${DEL_DISCOVERY.has(gate.stage) ? '' : ' tarjeta-ancha'}`}>
+        {modo === 'editar' ? (
+          <textarea className="editor-json" aria-label="Contenido de la etapa" rows={28} value={editado} onChange={(e) => setEditado(e.target.value)} spellCheck={false} />
+        ) : (
+          <CandidateView stage={gate.stage} candidate={gate.candidate} {...(context ? { context } : {})} />
+        )}
+      </article>
+
+      <Pendientes warnings={gate.warnings} assumptions={supuestos} />
+
+      <BarraDecision
+        etiqueta={APPROVAL_QUESTION[gate.stage]}
+        pendientes={pendientes}
+        panel={canEdit ? panel : null}
+        error={
+          error && (
+            <p role="alert" className="aviso aviso-error">
+              {error}
+            </p>
+          )
+        }
+      >
+        {acciones}
+      </BarraDecision>
     </div>
   );
 }

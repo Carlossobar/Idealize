@@ -1677,10 +1677,6 @@ textarea:focus {
   background: var(--surface-2);
 }
 
-.trabajando .firma {
-  margin-bottom: 1.5rem;
-}
-
 /* --- Propuesta del agente ---------------------------------------------- */
 
 .firma {
@@ -1877,74 +1873,12 @@ textarea:focus {
 
 /* --- Gates ---------------------------------------------------------------- */
 
-.gate-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 21rem;
-  gap: 1.25rem;
-  align-items: start;
-}
-
-.gate-lateral {
+/* Todas las etapas: la propuesta, después los pendientes, y la barra de
+   decisión fija abajo. La acción principal no cambia de lugar entre etapas. */
+.gate {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  position: sticky;
-  top: 1.5rem;
-}
-
-.decision h2 {
-  font-size: 1.35rem;
-}
-
-.decision .ayuda {
-  margin-bottom: 1rem;
-}
-
-.decision > .boton {
-  margin-top: 0.75rem;
-}
-
-.dos-botones {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  margin-top: 0.6rem;
-}
-
-.comentario summary {
-  font-size: 0.85rem;
-  color: var(--muted);
-  cursor: pointer;
-  margin-bottom: 0.5rem;
-}
-
-.comentario input {
-  margin-bottom: 0.25rem;
-}
-
-.supuestos {
-  background: var(--warning-soft);
-  border-color: #f5e3c4;
-}
-
-.supuestos .estado-linea {
-  color: var(--warning);
-  font-weight: 600;
-}
-
-.supuestos ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  font-size: 0.9rem;
-  color: var(--ink-2);
-}
-
-.gate-barra {
-  padding-bottom: 5rem;
 }
 
 .decision-flotante {
@@ -1953,8 +1887,10 @@ textarea:focus {
   left: calc(var(--lateral) + (100vw - var(--lateral)) / 2);
   transform: translateX(-50%);
   z-index: 30;
-  width: max-content;
-  max-width: calc(100vw - var(--lateral) - 2rem);
+  width: min(66rem, calc(100vw - var(--lateral) - 3rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
 
 .barra-decision {
@@ -1966,15 +1902,44 @@ textarea:focus {
   color: #fff;
   border-radius: 18px;
   box-shadow: var(--sombra-alta);
+  min-height: 3.4rem;
 }
 
 .barra-decision .punto {
   color: #a5b4fc;
+  animation: latido 2.4s ease-in-out infinite;
 }
 
 .barra-pregunta {
   font-weight: 500;
-  margin-right: 0.6rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.barra-pendientes {
+  flex: none;
+  font-size: 0.8rem;
+  color: #fde68a;
+  background: rgb(253 230 138 / 0.12);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  text-decoration: none;
+}
+
+.barra-pendientes:hover {
+  background: rgb(253 230 138 / 0.22);
+}
+
+/* Las acciones van pegadas a la derecha: la última, la principal, siempre
+   queda en el mismo punto de la pantalla. */
+.barra-acciones {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: none;
 }
 
 .barra-decision .boton {
@@ -1982,58 +1947,222 @@ textarea:focus {
   font-size: 0.86rem;
 }
 
+.barra-acciones .boton-blanco {
+  min-width: 12.5rem;
+  justify-content: center;
+}
+
+.barra-solo-lectura {
+  font-size: 0.85rem;
+  color: rgb(255 255 255 / 0.7);
+  padding-right: 0.6rem;
+}
+
 .panel-decision {
-  width: min(32rem, calc(100vw - 2rem));
   box-shadow: var(--sombra-alta);
+  padding: 1rem 1.1rem;
+  animation: subir 0.18s ease-out;
+}
+
+.panel-decision label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.panel-decision .ayuda {
+  margin: 0;
 }
 
 .decision-flotante .aviso {
   box-shadow: var(--sombra);
+  margin: 0;
 }
 
 @media (max-width: 760px) {
   .decision-flotante {
     left: 50%;
-    max-width: calc(100vw - 1.5rem);
+    width: calc(100vw - 1.5rem);
     bottom: 1rem;
   }
 
   .barra-pregunta {
     display: none;
   }
+
+  .barra-acciones .boton-blanco {
+    min-width: 0;
+  }
 }
 
 @media (max-width: 1000px) {
-  .gate-panel {
-    grid-template-columns: 1fr;
-  }
-
-  .gate-lateral {
-    position: static;
-  }
-
   .tarjeta-principal {
     padding: 1.5rem;
   }
+}
+
+/* --- Observaciones y pendientes, en cards ---------------------------------- */
+
+.pendientes {
+  scroll-margin-top: 1.5rem;
+}
+
+.pendientes > h2 {
+  font-size: 1.1rem;
+  margin: 0.5rem 0 0.2rem;
+}
+
+.pendientes > .ayuda {
+  margin: 0 0 0.75rem;
+}
+
+.pendientes-grupo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-2);
+  margin: 1rem 0 0.6rem;
+}
+
+.grilla-pendientes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.75rem;
+}
+
+.grilla-pendientes.una-columna {
+  grid-template-columns: minmax(0, 48rem);
+}
+
+.tarjeta-pendiente {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  animation: subir 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+.tarjeta-pendiente p {
+  margin: 0;
+}
+
+.pendiente-cabeza {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.pendiente-origen {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.pendiente-texto {
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.pendiente-sugerencia {
+  font-size: 0.86rem;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+}
+
+.pendiente-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: auto !important;
+  padding-top: 0.2rem;
+}
+
+.pendiente-pie code {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.pendiente-warning {
+  border-left-color: var(--warning);
+}
+
+.pendiente-warning .pendiente-cabeza {
+  color: var(--warning);
+}
+
+.pendiente-error {
+  border-left-color: var(--danger);
+}
+
+.pendiente-error .pendiente-cabeza {
+  color: var(--danger);
+}
+
+.pendiente-supuesto {
+  border-left-color: var(--accent);
+}
+
+.pendiente-supuesto .pendiente-cabeza {
+  color: var(--accent);
 }
 
 .gate-bloqueado {
   max-width: 48rem;
 }
 
+.gate-bloqueado .bajada {
+  margin: 0;
+}
+
+.tarjeta-pregunta {
+  border-left-color: var(--danger);
+  padding: 1rem 1.1rem;
+}
+
+.tarjeta-pregunta.respondida {
+  border-left-color: var(--success);
+}
+
 .pregunta {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 1rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  margin: 0;
+  min-width: 0;
 }
 
 .pregunta legend {
   font-weight: 600;
-  padding: 0 0.3rem;
+  padding: 0;
+  float: left;
+  width: 100%;
 }
 
 .pregunta .ayuda {
@@ -2044,6 +2173,214 @@ textarea:focus {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+.chip-activo {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* --- Espera: la chispa piensa mientras el agente trabaja ------------------- */
+
+.espera-cabeza {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.espera-texto {
+  min-width: 0;
+}
+
+.espera-texto .firma {
+  margin-bottom: 0.35rem;
+}
+
+.espera-texto h2 {
+  font-size: 1.3rem;
+  margin-bottom: 0.25rem;
+  animation: aparecer-texto 0.4s ease-out;
+}
+
+.espera-texto .ayuda {
+  margin: 0;
+}
+
+.cronometro {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* La chispa gira despacio y respira, como un modelo que piensa. */
+.espera-chispa {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  flex: none;
+}
+
+.espera-chispa .chispa {
+  animation: pensar 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  transform-origin: center;
+}
+
+.espera-chispa.en-cola .chispa {
+  animation-duration: 5s;
+  opacity: 0.6;
+}
+
+.espera-chispa.mini {
+  width: auto;
+  height: auto;
+  background: none;
+}
+
+/* Texto que brilla de izquierda a derecha mientras dura el trabajo. */
+.texto-brillo {
+  background: linear-gradient(
+    90deg,
+    var(--ink) 0%,
+    var(--ink) 40%,
+    #a5b4fc 50%,
+    var(--ink) 60%,
+    var(--ink) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    aparecer-texto 0.4s ease-out,
+    brillo-texto 2.6s linear infinite;
+}
+
+.espera-pasos {
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.espera-pasos li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.75rem 0.35rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  transition:
+    color 0.3s,
+    border-color 0.3s,
+    background 0.3s;
+}
+
+.espera-paso-marca {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+
+.espera-pasos .paso-activo {
+  color: var(--accent-ink);
+  border-color: #c7c4f8;
+  background: var(--accent-soft);
+}
+
+.paso-activo .espera-paso-marca {
+  background: #fff;
+  color: var(--accent);
+}
+
+.paso-activo .chispa {
+  animation: pensar 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.espera-pasos .paso-hecho {
+  color: var(--success);
+}
+
+.paso-hecho .espera-paso-marca {
+  background: var(--success-soft);
+}
+
+.espera-esqueleto {
+  margin-top: 1.75rem;
+  opacity: 0.7;
+}
+
+/* La propuesta entra con un movimiento corto cuando el agente termina. */
+.aparecer {
+  animation: subir 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes pensar {
+  0% {
+    transform: rotate(0deg) scale(0.86);
+  }
+  50% {
+    transform: rotate(90deg) scale(1.06);
+  }
+  100% {
+    transform: rotate(180deg) scale(0.86);
+  }
+}
+
+@keyframes brillo-texto {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+
+@keyframes aparecer-texto {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes subir {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes latido {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .espera-chispa .chispa,
+  .paso-activo .chispa,
+  .barra-decision .punto,
+  .tarjeta-pendiente,
+  .panel-decision,
+  .aparecer,
+  .espera-texto h2 {
+    animation: none;
+  }
+
+  .texto-brillo {
+    animation: none;
+    background: none;
+    color: var(--ink);
+  }
 }
 
 /* --- Paneles laterales (miembros, documentos) --------------------------- */
