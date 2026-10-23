@@ -205,7 +205,8 @@ Por la vía directa (`foundry`, plan C), corrigiendo lo que cada una mostró:
 | 2 | V2 (etapa 1) | US$ 0,42 | V2 escribió un id con ñ | Ids sin tilde en V1 y V2; reintento de validadores |
 | 3 | A5 (etapa 7) | US$ 1,91 | `projectScores: {}` dos veces | El SDK traducía el `z.record` a un objeto que solo admite `{}` |
 | 4 | A1 (etapa 1) | US$ 0,43 | A1 cortado en 21.000 al reintentar | Streaming en la vía directa |
-| **5** | **las 8 etapas** | **US$ 3,07** | — | — |
+| **5** | **las 8 etapas** | **US$ 3,07** | — | Hallazgos heredados como aviso; V1 a Haiku 5.5 |
+| **6** | **las 8 etapas** | **US$ 2,06** | — | — |
 
 La corrida 5 duró 14,9 minutos y no registró ningún error de formato. Por
 agente:
@@ -226,6 +227,12 @@ agente:
   corregirlo: US$ 0,84, el 27 % de la corrida. Ahora un hallazgo que ya estaba
   en las secciones aprobadas baja a aviso y solo bloquea lo que el candidato
   introduce.
+- **Corrida 6, con V1 en Haiku y sin reintentos inútiles:** 11,4 minutos y
+  US$ 2,06, un 33 % menos que la 5. V1 hizo 8 llamadas por US$ 0,03 (antes
+  6 por US$ 0,34). A5 y A6 corrieron una sola vez. Lo que más pesa ahora es
+  A6 (US$ 0,78: Opus con 30.000 tokens de salida, porque redacta los dos
+  documentos finales) y V2 (US$ 0,47: unos 25.000 tokens de entrada por
+  llamada en Sonnet).
 - **El caché ayuda poco en los validadores.** Su prefijo estable es de unos
   3.700 tokens y el resto (unos 20.000) es el resumen del proyecto, que cambia
   en cada etapa: 11 % de aciertos en la corrida.
