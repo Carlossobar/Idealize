@@ -60,6 +60,7 @@ export const A3_ApiDesigner = defineAgent({
   kind: 'specialist',
   stages: ['api-design'],
   defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'low',
   description:
     'Especifica endpoints con método, ruta, parámetros, cuerpo, respuestas 2xx/4xx/5xx y la regla de autorización que el backend debe verificar.',
   input: A3Input,
@@ -79,6 +80,7 @@ export const A4_UxDesigner = defineAgent({
   kind: 'specialist',
   stages: ['frontend-design'],
   defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'low',
   description:
     'Produce el inventario de pantallas, el mapa de navegación, wireframes de baja fidelidad y la visibilidad por rol.',
   input: A4Input,
@@ -122,6 +124,7 @@ export const A6_DocWriter = defineAgent({
   kind: 'specialist',
   stages: ['final-review'],
   defaultModel: 'claude-opus-5-5',
+  defaultEffort: 'low',
   description:
     'Compila especificacion-producto.md y arquitectura.md, autocontenidos y sin referencias colgantes.',
   input: A6Input,

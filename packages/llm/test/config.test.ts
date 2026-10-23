@@ -35,6 +35,22 @@ describe('loadRouterConfig', () => {
     );
   });
 
+  it('usa el esfuerzo que declara cada contrato', () => {
+    const config = loadRouterConfig({});
+    expect(config.routes.A1_DISCOVERY.effort).toBe('high');
+    expect(config.routes.A5_ARCHITECT.effort).toBe('high');
+    expect(config.routes.A6_DOCWRITER.effort).toBe('low');
+    expect(config.routes.V2_BLOCKING.effort).toBe('low');
+  });
+
+  it('permite cambiar el esfuerzo de un agente sin tocar código', () => {
+    const config = loadRouterConfig({ IDEALIZE_EFFORT_A3_APIDESIGNER: 'medium' });
+    expect(config.routes.A3_APIDESIGNER.effort).toBe('medium');
+    expect(() => loadRouterConfig({ IDEALIZE_EFFORT_A3_APIDESIGNER: 'poco' })).toThrow(
+      /no es un esfuerzo válido/,
+    );
+  });
+
   it('permite subir el tope de tokens de salida de un agente', () => {
     const config = loadRouterConfig({ IDEALIZE_MAX_TOKENS_A3_APIDESIGNER: '32000' });
     expect(config.routes.A3_APIDESIGNER.maxTokens).toBe(32_000);
