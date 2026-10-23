@@ -101,7 +101,7 @@ una.
 | Caché | `cached_tokens: 0` en ambas llamadas | Se escribe en la 1ª y se lee en la 2ª |
 | Tokens de salida | 13.759 y 15.135 | 11.329 y 10.684 |
 | Latencia | 92 s y 98 s | 84 s y 72 s |
-| Costo estimado (US$ 3 / 15 por MTok) | 0,22 y 0,24 | 0,19 y 0,16 |
+| Costo (US$ 2 / 10 por MTok, tarifa de Sonnet 5.5) | US$ 0,15 y 0,16 | US$ 0,13 y 0,11 |
 
 1. **Claude responde como agente _prompt_.** Sí: `POST /openai/v1/responses`
    con `agent_reference` devuelve la respuesta del modelo e indica la versión

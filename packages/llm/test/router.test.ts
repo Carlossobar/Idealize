@@ -32,7 +32,7 @@ describe('ruteo por agente', () => {
     const { transport, router } = build();
     transport.enqueue({ output: validOutput });
     await router.invoke({ agentId: 'A5_ARCHITECT', ...baseCall });
-    expect(transport.requests[0]!.model).toBe('claude-opus-5');
+    expect(transport.requests[0]!.model).toBe('claude-opus-5-5');
   });
 
   it('respeta el override de entorno', async () => {

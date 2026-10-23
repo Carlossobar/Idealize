@@ -69,6 +69,7 @@ export class LlmRouter {
 
     const startedAt = Date.now();
     const response = await this.transport.send({
+      agentId: params.agentId,
       model: route.model,
       maxTokens: route.maxTokens,
       effort,

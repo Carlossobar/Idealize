@@ -63,7 +63,7 @@ export const V2_BlockingGate = defineAgent({
     'architecture',
     'final-review',
   ],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
   description:
     'Clasifica huecos de información en bloqueantes o diferibles y detiene el avance si quedan bloqueantes sin responder.',
   input: V2Input,

@@ -40,6 +40,7 @@ function stubClient() {
 }
 
 const request: LlmRequest<z.ZodType> = {
+  agentId: 'V1_CONSISTENCY',
   model: 'claude-haiku-4-5',
   maxTokens: 1_000,
   effort: 'low',

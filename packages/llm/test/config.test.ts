@@ -18,15 +18,15 @@ describe('defaultRoutes', () => {
 describe('loadRouterConfig', () => {
   it('sin variables de entorno usa los modelos por defecto', () => {
     const config = loadRouterConfig({});
-    expect(config.routes.A5_ARCHITECT.model).toBe('claude-opus-5');
+    expect(config.routes.A5_ARCHITECT.model).toBe('claude-opus-5-5');
     expect(config.promptCachingEnabled).toBe(true);
   });
 
   it('permite cambiar el modelo de un agente sin tocar código', () => {
-    const config = loadRouterConfig({ IDEALIZE_MODEL_A5_ARCHITECT: 'claude-sonnet-5' });
-    expect(config.routes.A5_ARCHITECT.model).toBe('claude-sonnet-5');
+    const config = loadRouterConfig({ IDEALIZE_MODEL_A5_ARCHITECT: 'claude-sonnet-5-5' });
+    expect(config.routes.A5_ARCHITECT.model).toBe('claude-sonnet-5-5');
     // El resto no se mueve.
-    expect(config.routes.A6_DOCWRITER.model).toBe('claude-opus-5');
+    expect(config.routes.A6_DOCWRITER.model).toBe('claude-opus-5-5');
   });
 
   it('falla al arrancar ante un id de modelo inválido, no a mitad de la corrida', () => {
@@ -37,7 +37,7 @@ describe('loadRouterConfig', () => {
 
   it('ignora una variable vacía', () => {
     const config = loadRouterConfig({ IDEALIZE_MODEL_A1_DISCOVERY: '' });
-    expect(config.routes.A1_DISCOVERY.model).toBe('claude-sonnet-5');
+    expect(config.routes.A1_DISCOVERY.model).toBe('claude-sonnet-5-5');
   });
 
   it('lee el tope de tokens del entorno', () => {

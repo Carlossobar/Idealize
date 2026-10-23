@@ -33,8 +33,8 @@ describe('registro de contratos', () => {
   });
 
   it('rutea los agentes caros a Opus y el validador determinista a Haiku', () => {
-    expect(AGENT_CONTRACTS.A5_ARCHITECT.defaultModel).toBe('claude-opus-5');
-    expect(AGENT_CONTRACTS.A6_DOCWRITER.defaultModel).toBe('claude-opus-5');
+    expect(AGENT_CONTRACTS.A5_ARCHITECT.defaultModel).toBe('claude-opus-5-5');
+    expect(AGENT_CONTRACTS.A6_DOCWRITER.defaultModel).toBe('claude-opus-5-5');
     expect(AGENT_CONTRACTS.V1_CONSISTENCY.defaultModel).toBe('claude-haiku-4-5');
   });
 });

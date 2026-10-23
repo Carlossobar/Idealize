@@ -7,6 +7,8 @@ import { NonEmptyText, Timestamp } from './common.js';
  * medio de una corrida.
  */
 export const ModelId = z.enum([
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
   'claude-opus-5',
   'claude-sonnet-5',
   'claude-haiku-4-5',

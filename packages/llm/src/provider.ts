@@ -1,12 +1,16 @@
 import { z } from 'zod';
 import { FoundryTransport, loadFoundryConfig } from './foundry.js';
+import { FoundryAgentTransport, loadFoundryAgentsConfig } from './foundry-agents.js';
 import { AnthropicTransport, type LlmTransport } from './transport.js';
 
 /**
- * Proveedor de los modelos. `foundry` es el destino en Azure (ADR 0002);
- * `anthropic` queda como respaldo y es el valor por defecto en local.
+ * Proveedor de los modelos. `foundry-agents` es el destino en Azure: los
+ * agentes publicados en Foundry Agent Service (ADR 0004). `foundry` llama
+ * directo a los despliegues de Claude (ADR 0002) y queda de respaldo dentro de
+ * Azure; `anthropic` es el respaldo fuera de Azure y el valor por defecto en
+ * local.
  */
-export const LlmProvider = z.enum(['anthropic', 'foundry']);
+export const LlmProvider = z.enum(['anthropic', 'foundry', 'foundry-agents']);
 export type LlmProvider = z.infer<typeof LlmProvider>;
 
 /** Elige el transporte según `LLM_PROVIDER`, sin tocar código. */
@@ -21,7 +25,12 @@ export function createTransport(
     );
   }
 
-  return provider.data === 'foundry'
-    ? new FoundryTransport(loadFoundryConfig(env))
-    : new AnthropicTransport();
+  switch (provider.data) {
+    case 'foundry-agents':
+      return new FoundryAgentTransport(loadFoundryAgentsConfig(env));
+    case 'foundry':
+      return new FoundryTransport(loadFoundryConfig(env));
+    case 'anthropic':
+      return new AnthropicTransport();
+  }
 }

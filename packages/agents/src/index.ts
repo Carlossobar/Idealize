@@ -19,3 +19,4 @@ export { V1_PREFIX } from './prompts/v1-consistency.js';
 export { V2_PREFIX } from './prompts/v2-blocking.js';
 export * from './golden/compare.js';
 export * from './golden/runner.js';
+export * from './foundry.js';

@@ -98,7 +98,7 @@ describe('runSpecialist', () => {
     });
 
     const request = transport.requests[0]!;
-    expect(request.model).toBe('claude-sonnet-5');
+    expect(request.model).toBe('claude-sonnet-5-5');
     expect(request.system[0]!.text).toBe(a2DataModel.stablePrefix);
     expect(request.system[0]!.cacheable).toBe(true);
   });

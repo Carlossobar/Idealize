@@ -38,6 +38,8 @@ export interface ModelPricing {
 }
 
 export const MODEL_PRICING: Record<ModelId, ModelPricing> = {
+  'claude-opus-5-5': { inputPerMTok: 4, outputPerMTok: 20, contextWindow: 1_000_000 },
+  'claude-sonnet-5-5': { inputPerMTok: 2, outputPerMTok: 10, contextWindow: 1_000_000 },
   'claude-opus-5': { inputPerMTok: 5, outputPerMTok: 25, contextWindow: 1_000_000 },
   'claude-sonnet-5': {
     inputPerMTok: 3,

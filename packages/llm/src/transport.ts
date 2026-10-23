@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { z } from 'zod';
-import type { EffortLevel, ModelId, TokenUsage } from '@idealize/schemas';
+import type { AgentId, EffortLevel, ModelId, TokenUsage } from '@idealize/schemas';
 
 /** Bloque del system prompt. `cacheable` marca dónde va el punto de caché. */
 export interface SystemBlock {
@@ -10,6 +10,11 @@ export interface SystemBlock {
 }
 
 export interface LlmRequest<TSchema extends z.ZodType> {
+  /**
+   * Agente que hace la llamada. Los transportes de modelos lo ignoran; el de
+   * agentes de Foundry lo usa para saber a qué agente invocar (ADR 0004).
+   */
+  agentId: AgentId;
   model: ModelId;
   maxTokens: number;
   effort: EffortLevel;

@@ -18,7 +18,9 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.typecheck.json",
     "test": "vitest run",
-    "golden": "tsx scripts/golden.ts"
+    "golden": "tsx scripts/golden.ts",
+    "foundry:publish": "tsx scripts/publish-foundry-agents.ts",
+    "e2e:run": "tsx scripts/run-e2e.ts"
   },
   "dependencies": {
     "@idealize/graph": "workspace:*",
