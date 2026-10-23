@@ -1,6 +1,6 @@
 # ADR 0004 — Los agentes de Idealize viven en Foundry Agent Service
 
-- **Estado:** aceptada, con verificaciones pendientes (ver abajo)
+- **Estado:** aceptada; spike hecho el 2026-10-23, con el caché como punto abierto (ver abajo)
 - **Fecha:** 2026-10-21
 - **Historia:** ID-203
 - **Reemplaza en parte a:** [ADR 0002](0002-claude-en-microsoft-foundry.md) (Foundry solo como proveedor de modelos)
@@ -85,23 +85,59 @@ sigue siendo el orquestador.
   contra los agentes de forma síncrona o contra la API de Anthropic, como en el
   ADR 0002.
 
-## Qué falta verificar (spike de ID-203)
+## Resultado del spike (ID-203, 2026-10-23)
 
-Con un agente de prueba `idealize-spike` sobre `claude-sonnet-5-5`:
+Con un agente de prueba `idealize-spike` sobre `claude-sonnet-5-5`, primero
+con un prompt corto y después con el prefijo estable y el esquema reales de A1
+(versión 2 del agente). La comparación es contra la misma llamada directa al
+despliegue con `FoundryTransport`, con la misma idea de entrada, dos veces cada
+una.
 
-1. **Que un agente _prompt_ con Claude responda vía Responses API.** Microsoft
-   anunció que Agent Service puede usar Claude, pero no encontramos un ejemplo
-   de un agente _prompt_ con Claude invocado por `agent_reference`.
-2. **Que respete el JSON Schema de salida.** Los contratos de los agentes
-   dependen de una salida estructurada válida; hay que confirmar si el formato
-   va en la definición del agente o en cada llamada.
-3. **Que reporte tokens de entrada, salida y caché**, para el libro de costos.
-4. **Latencia y límites** de una llamada de A1 contra la misma llamada directa
-   al modelo.
+| | Vía agente (`agent_reference`) | Directo (Messages API) |
+|---|---|---|
+| Responde | Sí, `status: completed` | Sí, `end_turn` |
+| Salida válida contra `DiscoveryOutput` | 2 de 2, `postcheck` sin problemas | 2 de 2, `postcheck` sin problemas |
+| Tokens de entrada | 4.927 en ambas llamadas | 218 + 6.027 escritos en caché; luego 218 + 6.027 leídos |
+| Caché | `cached_tokens: 0` en ambas llamadas | Se escribe en la 1ª y se lee en la 2ª |
+| Tokens de salida | 13.759 y 15.135 | 11.329 y 10.684 |
+| Latencia | 92 s y 98 s | 84 s y 72 s |
+| Costo estimado (US$ 3 / 15 por MTok) | 0,22 y 0,24 | 0,19 y 0,16 |
+
+1. **Claude responde como agente _prompt_.** Sí: `POST /openai/v1/responses`
+   con `agent_reference` devuelve la respuesta del modelo e indica la versión
+   del agente que contestó.
+2. **Salida estructurada.** Sí: el formato va **en la definición del agente**
+   (`definition.text.format` con `type: json_schema` y `strict: true`) y la
+   llamada no necesita repetirlo. El JSON Schema se genera con el mismo
+   `zodOutputFormat` que usa `AnthropicTransport`.
+3. **Uso de tokens.** Se reporta en `usage` (`input_tokens`, `output_tokens`,
+   `input_tokens_details.cached_tokens` y `cache_write_tokens`), lo que basta
+   para el libro de costos. **Pero el caché de prompt no se activa**: dos
+   llamadas idénticas con 4.927 tokens de entrada cobran todo el prefijo, y
+   tampoco cambia con `prompt_cache_key` ni con `prompt_cache_retention`.
+4. **Latencia.** Del mismo orden que la llamada directa (unos 10 a 25 s más en
+   esta muestra). Con dos llamadas por lado no alcanza para atribuir la
+   diferencia ni la de tokens de salida al agente.
+
+Detalles para el script de publicación:
+
+- `POST /agents` crea el agente y responde **409** si ya existe; las versiones
+  nuevas van a `POST /agents/{nombre}/versions`.
+- `usage.output_tokens_details.reasoning_tokens` viene en 0 con Claude, así que
+  el razonamiento no se puede separar de la salida en el libro.
+
+### Qué significa para el costo
+
+El prefijo de A1 es una parte chica del costo de una llamada (la salida pesa
+más del 90 %), así que sin caché el costo de entrada sube unas 6 veces pero el
+de la llamada completa solo entre un 5 % y un 10 %. En los agentes con
+entradas largas (A5, A6 y V1 reciben las etapas aprobadas) la diferencia va a
+ser mayor y hay que medirla en la corrida de punta a punta.
 
 ## Revisión
 
-Si las verificaciones 1 o 2 fallan con Claude:
+Las verificaciones 1 y 2 pasaron, así que los planes B y C quedan como
+respaldo. Si alguna deja de cumplirse con Claude:
 
 - **Plan B:** usar en los agentes un modelo que sí lo soporte (por ejemplo
   `gpt-5.6-luna`, ya desplegado) y comparar la calidad con el golden set antes
