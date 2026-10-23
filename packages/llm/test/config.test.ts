@@ -35,6 +35,21 @@ describe('loadRouterConfig', () => {
     );
   });
 
+  it('permite subir el tope de tokens de salida de un agente', () => {
+    const config = loadRouterConfig({ IDEALIZE_MAX_TOKENS_A3_APIDESIGNER: '32000' });
+    expect(config.routes.A3_APIDESIGNER.maxTokens).toBe(32_000);
+    expect(config.routes.A2_DATAMODEL.maxTokens).toBe(16_000);
+  });
+
+  it('falla al arrancar ante un tope de tokens inválido', () => {
+    expect(() => loadRouterConfig({ IDEALIZE_MAX_TOKENS_A3_APIDESIGNER: '100000' })).toThrow(
+      /no es un tope válido/,
+    );
+    expect(() => loadRouterConfig({ IDEALIZE_MAX_TOKENS_A3_APIDESIGNER: 'mucho' })).toThrow(
+      /no es un tope válido/,
+    );
+  });
+
   it('ignora una variable vacía', () => {
     const config = loadRouterConfig({ IDEALIZE_MODEL_A1_DISCOVERY: '' });
     expect(config.routes.A1_DISCOVERY.model).toBe('claude-sonnet-5-5');

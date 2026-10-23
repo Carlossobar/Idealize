@@ -56,6 +56,21 @@ export function loadRouterConfig(
     routes[agentId] = { ...routes[agentId], model: model.data };
   }
 
+  // `IDEALIZE_MAX_TOKENS_<AGENT_ID>`. Por la API de Anthropic y por Foundry con
+  // modelos directos el SDK exige streaming sobre ~21.000 tokens de salida; los
+  // agentes de Foundry corren en segundo plano y no tienen ese límite.
+  for (const agentId of AgentId.options) {
+    const raw = env[`IDEALIZE_MAX_TOKENS_${agentId}`];
+    if (raw === undefined || raw === '') continue;
+    const maxTokens = AgentRouteConfig.shape.maxTokens.safeParse(Number(raw));
+    if (!maxTokens.success) {
+      throw new Error(
+        `IDEALIZE_MAX_TOKENS_${agentId}="${raw}" no es un tope válido: entero entre 1 y 64000.`,
+      );
+    }
+    routes[agentId] = { ...routes[agentId], maxTokens: maxTokens.data };
+  }
+
   const budgetRaw = env['IDEALIZE_TOKEN_BUDGET_PER_RUN'];
 
   return RouterConfig.parse({
