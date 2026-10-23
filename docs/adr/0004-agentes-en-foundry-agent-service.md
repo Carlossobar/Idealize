@@ -240,8 +240,9 @@ agente:
 - **El razonamiento domina la salida.** A1 cobra entre 11.000 y 16.000 tokens
   de salida para un JSON de 2.000 a 5.500. Con 16.000 de tope los
   especialistas se cortan; por eso el tope es configurable por agente
-  (`IDEALIZE_MAX_TOKENS_<AGENTE>`) y V1, V2, A3, A4 y A6 bajan a esfuerzo
-  `low`.
+  (`IDEALIZE_MAX_TOKENS_<AGENTE>`), A1, A2 y A5 lo traen en 32.000 desde su
+  contrato, y V1, V2, A3, A4 y A6 bajan a esfuerzo `low`. Sin ese tope de
+  contrato, la app arrancaba con 16.000 y A1 se cortaba con una idea larga.
 - **V1 y V2 son la mitad del costo.** Leen unos 23.000 tokens por llamada, dos
   veces por etapa, y sin caché.
 - **Corrida 7: A6 con plantilla y V1/V2 sin trabajo repetido.** A6 ya no

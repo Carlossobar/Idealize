@@ -38,6 +38,7 @@ export const A1_Discovery = defineAgent({
   kind: 'specialist',
   stages: ['problem-definition', 'target-users', 'mvp-scope'],
   defaultModel: 'claude-sonnet-5-5',
+  defaultMaxTokens: 32_000,
   description:
     'Convierte una idea informal en problema, usuarios objetivo, alcance MVP, recorrido principal, requisitos, reglas de negocio y casos borde.',
   input: A1Input,
@@ -55,6 +56,7 @@ export const A2_DataModel = defineAgent({
   kind: 'specialist',
   stages: ['data-model'],
   defaultModel: 'claude-sonnet-5-5',
+  defaultMaxTokens: 32_000,
   description:
     'Deriva el modelo físico de base de datos: entidades, atributos tipados, PK/FK, cardinalidades e índices justificados.',
   input: A2Input,
@@ -120,6 +122,7 @@ export const A5_Architect = defineAgent({
   kind: 'specialist',
   stages: ['architecture'],
   defaultModel: 'claude-opus-5-5',
+  defaultMaxTokens: 32_000,
   description:
     'Selecciona una de las cinco arquitecturas base contra el catálogo versionado y justifica el descarte de las alternativas.',
   input: A5Input,
