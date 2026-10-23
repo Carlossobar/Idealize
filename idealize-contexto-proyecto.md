@@ -57,7 +57,7 @@ Dos familias, que **no se mezclan**. Las de runtime (5.1) y el copiloto C1 está
 | A3 ApiDesigner | Especificación de endpoints: método, ruta, params, body, respuestas 2xx/4xx/5xx | Sonnet 5 |
 | A4 UxDesigner | Inventario de pantallas, mapa de navegación, wireframes de baja fidelidad, visibilidad por rol | Sonnet 5 |
 | A5 Architect | Selecciona y justifica una de las 5 arquitecturas base contra un catálogo versionado en BD | Opus 5 |
-| A6 DocWriter | Compila los dos `.md` finales, autocontenidos | Opus 5 |
+| A6 DocWriter | Redacta el resumen, el plan de implementación, la estrategia de testing y las notas de arquitectura; una plantilla vuelca lo aprobado y arma los dos `.md` finales | Opus 5 |
 | V1 ConsistencyValidator | Detecta contradicciones entre etapas. **≥70% código determinista** (recorre el grafo), solo el residuo semántico va al LLM | Haiku 4.5 |
 | V2 BlockingGate | Clasifica huecos de información en bloqueante vs. diferible; bloquea el avance si hay bloqueantes sin resolver | Sonnet 5 |
 

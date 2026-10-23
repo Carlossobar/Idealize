@@ -23,6 +23,8 @@ export const V1Input = z.object({
 export const V1_Consistency = defineAgent({
   id: 'V1_CONSISTENCY',
   kind: 'validator',
+  // Sin `final-review`: los documentos vuelcan secciones que ya pasaron por
+  // aquí, y lo que A6 redacta se revisa con sus referencias en el postcheck.
   stages: [
     'problem-definition',
     'target-users',
@@ -31,7 +33,6 @@ export const V1_Consistency = defineAgent({
     'api-design',
     'frontend-design',
     'architecture',
-    'final-review',
   ],
   defaultModel: 'claude-haiku-5-5',
   defaultEffort: 'low',
@@ -54,6 +55,8 @@ export const V2Input = z.object({
 export const V2_BlockingGate = defineAgent({
   id: 'V2_BLOCKING',
   kind: 'validator',
+  // Sin `final-review`: los documentos vuelcan secciones que ya pasaron por
+  // aquí, y lo que A6 redacta se revisa con sus referencias en el postcheck.
   stages: [
     'problem-definition',
     'target-users',
@@ -62,7 +65,6 @@ export const V2_BlockingGate = defineAgent({
     'api-design',
     'frontend-design',
     'architecture',
-    'final-review',
   ],
   defaultModel: 'claude-sonnet-5-5',
   defaultEffort: 'low',

@@ -15,7 +15,13 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { CostLedger, LlmRouter, createTransport, loadRouterConfig } from '@idealize/llm';
-import type { AgentId } from '@idealize/schemas';
+import { a6DocWriter } from '@idealize/agents';
+import {
+  AgentFeedback,
+  ProjectState,
+  createInitialProjectState,
+  type AgentId,
+} from '@idealize/schemas';
 import {
   appendHistory,
   checkThresholds,
@@ -66,6 +72,45 @@ const leerJson = async (ruta: string): Promise<unknown> =>
 const salida = (carpeta: string, caseId: string) =>
   leerJson(join(GOLDEN, carpeta, `${caseId}.output.json`));
 
+/**
+ * A6 devuelve la narrativa, pero lo que lee la IA externa —y lo que se juzga—
+ * son los documentos armados con ella y las secciones aprobadas del caso.
+ */
+async function documentosDeA6(caseId: string, narrativa: unknown): Promise<unknown> {
+  const entrada = (await leerJson(join(GOLDEN, 'a1', `${caseId}.input.json`))) as {
+    title: string;
+    rawIdea: string;
+  };
+  const base = createInitialProjectState({
+    projectId: randomUUID(),
+    runId: randomUUID(),
+    title: entrada.title,
+    rawIdea: entrada.rawIdea,
+    createdBy: randomUUID(),
+  });
+  const aprobada = async (carpeta: string, producedBy: AgentId) => ({
+    value: await salida(carpeta, caseId),
+    provenance: {
+      producedBy,
+      runId: base.meta.runId,
+      at: base.meta.createdAt,
+      editedByHuman: false,
+      editedBy: null,
+    },
+  });
+  const state = ProjectState.parse({
+    ...base,
+    discovery: await aprobada('a1', 'A1_DISCOVERY'),
+    dataModel: await aprobada('a2', 'A2_DATAMODEL'),
+    apiSpec: await aprobada('a3', 'A3_APIDESIGNER'),
+    uxSpec: await aprobada('a4', 'A4_UXDESIGNER'),
+    architecture: await aprobada('a5', 'A5_ARCHITECT'),
+  });
+
+  const input = a6DocWriter.buildInput(state, AgentFeedback.parse({}));
+  return a6DocWriter.assemble!(a6DocWriter.contract.output.parse(narrativa), input);
+}
+
 async function commitActual(): Promise<string> {
   const { stdout } = await ejecutar('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO_ROOT });
   return stdout.trim();
@@ -99,7 +144,13 @@ async function main(): Promise<void> {
       caseId: evaluacion.caseId,
       rawIdea: entrada.rawIdea,
       context: contexto,
-      output: await salida(evaluacion.carpeta, evaluacion.caseId),
+      output:
+        evaluacion.agentId === 'A6_DOCWRITER'
+          ? await documentosDeA6(
+              evaluacion.caseId,
+              await salida(evaluacion.carpeta, evaluacion.caseId),
+            )
+          : await salida(evaluacion.carpeta, evaluacion.caseId),
     });
 
     const rubrica = rubricFor(evaluacion.agentId);

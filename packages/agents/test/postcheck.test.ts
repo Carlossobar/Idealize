@@ -273,7 +273,8 @@ describe('A5 — postchecks', () => {
 
 describe('A6 — postchecks', () => {
   const input = a6DocWriter.buildInput(fullState(), feedback);
-  const base = () => a6DocWriter.contract.output.parse(clone(GOLDEN.a6));
+  const narrativa = () => a6DocWriter.contract.output.parse(clone(GOLDEN.a6));
+  const base = () => a6DocWriter.assemble!(narrativa(), input);
 
   it('detecta si falta la estrategia de testing en especificacion-producto.md', () => {
     const output = base();
@@ -292,6 +293,15 @@ describe('A6 — postchecks', () => {
     const output = base();
     output.documents[0]!.danglingReferences = ['seccion-inexistente'];
     expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/referencias colgantes/);
+  });
+
+  it('detecta un id inexistente citado por la narrativa', () => {
+    const conIdInventado = narrativa();
+    conIdInventado.testingStrategy.unit[0]!.refs = ['tabla-inexistente'];
+    const output = a6DocWriter.assemble!(conIdInventado, input);
+    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(
+      /referencias colgantes: tabla-inexistente/,
+    );
   });
 
   it('detecta un nombre de archivo incorrecto para arquitectura', () => {

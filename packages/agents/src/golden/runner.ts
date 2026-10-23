@@ -172,7 +172,12 @@ export async function runGoldenSet(options: RunGoldenSetOptions): Promise<Golden
       };
 
       if (parsed.success) {
-        resultado.postcheckIssues = specialist.postcheck(parsed.data as never, input as never);
+        // El snapshot es de lo que devolvió el modelo; el postcheck y la etapa
+        // siguiente ven la salida ya armada, como en una corrida.
+        const salidaDeEtapa = specialist.assemble
+          ? specialist.assemble(parsed.data as never, input as never)
+          : parsed.data;
+        resultado.postcheckIssues = specialist.postcheck(salidaDeEtapa as never, input as never);
 
         const esperado = snapshots[agentId]?.[caso.id];
         if (esperado !== undefined) {
@@ -180,7 +185,7 @@ export async function runGoldenSet(options: RunGoldenSetOptions): Promise<Golden
         }
 
         // La etapa se da por aprobada para que la siguiente tenga con qué correr.
-        estados.set(caso.id, aprobar(estados.get(caso.id)!, agentId, parsed.data, now()));
+        estados.set(caso.id, aprobar(estados.get(caso.id)!, agentId, salidaDeEtapa, now()));
       }
 
       deLaEtapa.push(resultado);
