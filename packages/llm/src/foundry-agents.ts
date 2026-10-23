@@ -241,6 +241,12 @@ const PENDIENTE = new Set(['queued', 'in_progress']);
  * (ADR 0004). El motor no cambia: el router le pasa el mismo `LlmRequest` y
  * este transporte invoca al agente por nombre con los datos del proyecto.
  *
+ * **No es el camino de producción.** Con Claude, la Responses API toma el
+ * JSON Schema del agente como sugerencia: el modelo puede omitir campos
+ * obligatorios, y en la corrida de punta a punta A3 lo hizo dos veces
+ * seguidas. Producción usa `FoundryTransport`; los agentes publicados quedan
+ * como registro versionado de modelo, prompt y schema (plan C del ADR 0004).
+ *
  * Diferencias con los transportes de modelos, todas medidas en el spike:
  * - Las instrucciones (el prefijo estable), el modelo, el esfuerzo y el
  *   formato de salida viven en el agente publicado, así que `system`,

@@ -1,9 +1,9 @@
 # ADR 0004 — Los agentes de Idealize viven en Foundry Agent Service
 
-- **Estado:** en revisión: la salida estructurada no se aplica por la vía de agentes (ver Resultado del spike)
+- **Estado:** aceptada con el plan C (revisada el 2026-10-23): los agentes se publican en Foundry como registro y se ejecutan por los despliegues directos
 - **Fecha:** 2026-10-21
 - **Historia:** ID-203
-- **Reemplaza en parte a:** [ADR 0002](0002-claude-en-microsoft-foundry.md) (Foundry solo como proveedor de modelos)
+- **Complementa a:** [ADR 0002](0002-claude-en-microsoft-foundry.md), cuyo `FoundryTransport` sigue siendo el camino de ejecución
 - **Afecta a:** ID-90, ID-103 a ID-108 (Foundry en Bicep), ID-112 (trazas en Foundry), ID-151 (dejar de depender de `ANTHROPIC_API_KEY`)
 
 ## Contexto
@@ -28,7 +28,43 @@ Estado del recurso al decidir (verificado con `az` y la API del proyecto):
   `gpt-5.6-luna` y las herramientas `web_search` y `file_search`. Es una prueba
   creada desde el portal y no es parte de Idealize.
 
-## Decisión
+## Decisión vigente (2026-10-23): plan C
+
+El spike y cuatro corridas de punta a punta (ver Resultado del spike) mostraron
+que, con Claude, la vía de agentes no obliga la salida al JSON Schema y no
+aplica caché de prompt. Todo el motor depende de que cada agente entregue JSON
+válido contra su contrato, así que:
+
+1. **Los agentes se publican en Foundry como registro.** Los ocho agentes de
+   la app (A1–A6, V1, V2) existen en el proyecto `idialize` con su modelo, sus
+   instrucciones, su esfuerzo y su JSON Schema, generados desde el código por
+   `pnpm --filter @idealize/agents foundry:publish`. El script es idempotente:
+   solo crea versión cuando la definición cambió. El portal muestra qué agentes
+   hay y con qué prompt y modelo corre cada versión.
+2. **La app ejecuta por los despliegues directos.** `LLM_PROVIDER=foundry` usa
+   el `FoundryTransport` del ADR 0002 contra los mismos despliegues
+   (`claude-sonnet-5-5`, `claude-opus-5-5`) del mismo recurso: Messages API,
+   estructura de la salida restringida al schema y caché del prefijo estable. Lo publicado y lo
+   ejecutado salen del mismo código (prefijos estables, rutas del router y
+   contratos), así que no se separan mientras la publicación corra en cada
+   despliegue.
+3. **`FoundryAgentTransport` queda solo para pruebas** (`LLM_PROVIDER=foundry-agents`),
+   para volver a medir si Microsoft agrega salida estricta a los agentes con
+   Claude.
+4. **Esfuerzo y topes por agente.** V1, V2, A3, A4 y A6 corren con esfuerzo
+   `low`; A1, A2 y A5 con `high`. El contrato declara el esfuerzo y
+   `IDEALIZE_EFFORT_<AGENTE>` / `IDEALIZE_MAX_TOKENS_<AGENTE>` lo ajustan sin
+   tocar código. Por las vías directas el tope de salida no puede pasar de
+   ~21.000 tokens sin streaming.
+5. **Errores de salida registrados.** El router anota cada salida inválida,
+   cortada o rechazada en `IDEALIZE_AGENT_ERROR_LOG`, y un JSON fuera de
+   contrato vuelve al especialista con los errores mientras quede un reintento.
+
+**Lo que se pierde:** el portal de Foundry no agrupa las llamadas por agente,
+porque la app llama al modelo y no al agente. Se recupera con trazas
+etiquetadas con el nombre del agente (ID-112).
+
+## Decisión original (2026-10-21)
 
 **Cada agente LLM de Idealize es un agente de Foundry Agent Service (tipo
 _prompt_) en el proyecto `idialize`, y la app lo invoca por nombre.** LangGraph
@@ -117,6 +153,13 @@ una.
    Messages API restringe la decodificación al esquema y la Responses API con
    `agent_reference` no. Las salidas válidas del spike fueron porque el modelo
    cumplió, no porque se le obligara.
+
+   Lo que la vía directa obliga es la **estructura**: campos requeridos, tipos
+   y nada de campos extra. `pattern`, `enum` y las longitudes no: el helper
+   `zodOutputFormat` del SDK los pasa a la descripción del schema en las dos
+   vías. Por eso, en la primera corrida directa, A1 igual escribió el id
+   `no-autopréstamo` (con tilde). Esas reglas las valida Zod en el router, y
+   un fallo vuelve al especialista mientras quede un reintento.
 3. **Uso de tokens.** Se reporta en `usage` (`input_tokens`, `output_tokens`,
    `input_tokens_details.cached_tokens` y `cache_write_tokens`), lo que basta
    para el libro de costos. **Pero el caché de prompt no se activa**: dos
@@ -160,12 +203,18 @@ Con la idea "Préstamo de herramientas entre vecinos", aprobando cada gate:
 - **V1 y V2 son la mitad del costo.** Leen unos 23.000 tokens por llamada, dos
   veces por etapa, y sin caché.
 - Cada error de salida queda en el registro de errores de los agentes
-  (`IDEALIZE_AGENT_ERROR_LOG`), que se resume con `errores`.
+  (`IDEALIZE_AGENT_ERROR_LOG`), que se resume con `errores`. El primer ajuste
+  que salió de ahí: el prompt compartido pedía ids "en kebab-case en español"
+  y el modelo les ponía tildes; ahora pide solo minúsculas sin tilde, con el
+  valor fallido como ejemplo.
+- Redis no ayuda con este costo; el análisis está en
+  [docs/analisis-redis.md](../analisis-redis.md).
 
 ## Revisión
 
-La verificación 2 falló con Claude, así que corresponde decidir entre los
-planes:
+La verificación 2 falló con Claude. Se eligió el plan C (ver Decisión
+vigente); el B queda como alternativa si el equipo prefiere ejecutar por
+agentes con otro modelo:
 
 - **Plan B:** usar en los agentes un modelo que sí lo soporte (por ejemplo
   `gpt-5.6-luna`, ya desplegado) y comparar la calidad con el golden set antes
