@@ -33,9 +33,24 @@ describe('registro de contratos', () => {
   });
 
   it('rutea los agentes caros a Opus y el validador determinista a Haiku', () => {
-    expect(AGENT_CONTRACTS.A5_ARCHITECT.defaultModel).toBe('claude-opus-5');
-    expect(AGENT_CONTRACTS.A6_DOCWRITER.defaultModel).toBe('claude-opus-5');
-    expect(AGENT_CONTRACTS.V1_CONSISTENCY.defaultModel).toBe('claude-haiku-4-5');
+    expect(AGENT_CONTRACTS.A5_ARCHITECT.defaultModel).toBe('claude-opus-5-5');
+    expect(AGENT_CONTRACTS.A6_DOCWRITER.defaultModel).toBe('claude-opus-5-5');
+    expect(AGENT_CONTRACTS.V1_CONSISTENCY.defaultModel).toBe('claude-haiku-5-5');
+  });
+
+  it('baja el esfuerzo en los agentes que clasifican o transcriben', () => {
+    const bajos = Object.values(AGENT_CONTRACTS)
+      .filter((contract) => contract.defaultEffort === 'low')
+      .map((contract) => contract.id)
+      .sort();
+    expect(bajos).toEqual([
+      'A3_APIDESIGNER',
+      'A4_UXDESIGNER',
+      'A6_DOCWRITER',
+      'C1_COPILOT',
+      'V1_CONSISTENCY',
+      'V2_BLOCKING',
+    ]);
   });
 });
 

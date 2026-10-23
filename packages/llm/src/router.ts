@@ -4,6 +4,7 @@ import type { AgentId, EffortLevel, LlmCallRecord } from '@idealize/schemas';
 import type { RouterConfig } from './config.js';
 import { CostLedger } from './ledger.js';
 import { AgentOutputParseError, ModelRefusalError } from './errors.js';
+import { describeIssues, type AgentErrorKind, type AgentErrorLog } from './error-log.js';
 import { computeCostUsd } from './pricing.js';
 import type { LlmTransport, SystemBlock } from './transport.js';
 
@@ -40,6 +41,8 @@ export class LlmRouter {
     private readonly transport: LlmTransport,
     private readonly config: RouterConfig,
     private readonly ledger: CostLedger,
+    /** Registro de salidas fallidas, para aprender de ellas. Opcional. */
+    private readonly errorLog?: AgentErrorLog,
   ) {}
 
   /** Ruta configurada de un agente. */
@@ -69,6 +72,7 @@ export class LlmRouter {
 
     const startedAt = Date.now();
     const response = await this.transport.send({
+      agentId: params.agentId,
       model: route.model,
       maxTokens: route.maxTokens,
       effort,
@@ -95,13 +99,32 @@ export class LlmRouter {
     };
     this.ledger.record(record);
 
+    const logError = (kind: AgentErrorKind, issues: ReturnType<typeof describeIssues> = []) =>
+      this.errorLog?.record({
+        at: record.at,
+        runId: record.runId,
+        agentId: params.agentId,
+        model: route.model,
+        attempt,
+        kind,
+        stopReason: response.stopReason,
+        issues,
+        context: {},
+      });
+
     if (response.stopReason === 'refusal') {
+      await logError('refusal');
       throw new ModelRefusalError(params.agentId, response.refusalCategory);
     }
 
     const parsed = params.outputSchema.safeParse(response.parsedOutput);
     if (!parsed.success) {
-      throw new AgentOutputParseError(params.agentId, parsed.error.issues);
+      if (response.parsedOutput !== null) {
+        await logError('schema', describeIssues(parsed.error.issues, response.parsedOutput));
+      } else {
+        await logError(response.stopReason === 'max_tokens' ? 'truncated' : 'unparseable');
+      }
+      throw new AgentOutputParseError(params.agentId, parsed.error.issues, response.parsedOutput);
     }
 
     return { data: parsed.data as z.infer<TSchema>, record };

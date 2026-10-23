@@ -33,7 +33,8 @@ export const V1_Consistency = defineAgent({
     'architecture',
     'final-review',
   ],
-  defaultModel: 'claude-haiku-4-5',
+  defaultModel: 'claude-haiku-5-5',
+  defaultEffort: 'low',
   description:
     'Detecta contradicciones entre etapas. Corre después de las reglas deterministas y solo resuelve el residuo semántico.',
   input: V1Input,
@@ -63,7 +64,8 @@ export const V2_BlockingGate = defineAgent({
     'architecture',
     'final-review',
   ],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'low',
   description:
     'Clasifica huecos de información en bloqueantes o diferibles y detiene el avance si quedan bloqueantes sin responder.',
   input: V2Input,

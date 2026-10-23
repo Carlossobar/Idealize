@@ -8,7 +8,8 @@ import type {
 } from '@idealize/schemas';
 import { AgentFeedback, ValidationVerdict as ValidationVerdictSchema } from '@idealize/schemas';
 import type { z } from 'zod';
-import type { LlmRouter } from '@idealize/llm';
+import { AgentOutputParseError, describeIssues, type LlmRouter } from '@idealize/llm';
+import { MAX_VALIDATION_ATTEMPTS } from '@idealize/graph';
 import type { SpecialistResult, StageExecution } from '@idealize/graph';
 import { specialistForStage } from './registry.js';
 import { hasBlockingError, projectGraph, runDeterministicRules } from './validators/rules.js';
@@ -45,6 +46,26 @@ function dedupe(findings: readonly ConsistencyFinding[]): ConsistencyFinding[] {
     vistos.add(clave);
     return true;
   });
+}
+
+/**
+ * Un hallazgo que ya estaba en las secciones aprobadas no es culpa del
+ * candidato y el especialista no lo puede corregir: A6 no toca las pantallas.
+ * Baja a aviso, se ve en el gate y no fuerza un reintento. En la corrida de
+ * punta a punta un hallazgo de pantallas contra API hizo reintentar a A5 y a
+ * A6 sin resultado, por el 27 % del costo (ID-203).
+ */
+function heredadosComoAviso(
+  findings: ConsistencyFinding[],
+  stage: StageId,
+  state: ProjectState,
+): ConsistencyFinding[] {
+  const previos = new Set(
+    runDeterministicRules(projectGraph(stage, state, null)).map((finding) => finding.message),
+  );
+  return findings.map((finding) =>
+    previos.has(finding.message) ? { ...finding, severity: 'warning' } : finding,
+  );
 }
 
 export interface ExecutionOptions {
@@ -94,15 +115,27 @@ export class LlmStageExecution implements StageExecution {
     const specialist = specialistForStage(input.stage);
     const agentInput = specialist.buildInput(input.state, input.feedback);
 
-    const { data } = await this.router.invoke({
-      agentId: specialist.contract.id,
-      stablePrefix: specialist.stablePrefix,
-      userContent: specialist.renderUserContent(agentInput as never),
-      outputSchema: specialist.contract.output,
-      attempt: input.feedback.attempt,
-    });
-
-    return { value: data, producedBy: specialist.contract.id };
+    try {
+      const { data } = await this.router.invoke({
+        agentId: specialist.contract.id,
+        stablePrefix: specialist.stablePrefix,
+        userContent: specialist.renderUserContent(agentInput as never),
+        outputSchema: specialist.contract.output,
+        attempt: input.feedback.attempt,
+      });
+      return { value: data, producedBy: specialist.contract.id };
+    } catch (error) {
+      // JSON que no cumple el contrato: pasa como candidato y `validate` lo
+      // convierte en hallazgos SCHEMA, con lo que el grafo reintenta con
+      // feedback como con cualquier otro error. Solo si queda un reintento:
+      // el gate guarda el candidato tal cual, y un dato fuera de contrato no
+      // puede llegar a aprobarse. Sin JSON no hay nada que corregir.
+      const quedaReintento = input.feedback.attempt < MAX_VALIDATION_ATTEMPTS;
+      if (error instanceof AgentOutputParseError && error.output !== null && quedaReintento) {
+        return { value: error.output, producedBy: specialist.contract.id };
+      }
+      throw error;
+    }
   }
 
   async validate(input: {
@@ -116,8 +149,14 @@ export class LlmStageExecution implements StageExecution {
     if (!parsed.success) {
       return ValidationVerdictSchema.parse({
         passed: false,
-        findings: parsed.error.issues.map((issue, index) =>
-          finding('SCHEMA', index, `${issue.path.join('.') || '(raíz)'}: ${issue.message}`),
+        // Con el valor recibido, el especialista sabe exactamente qué corregir.
+        findings: describeIssues(parsed.error.issues, input.candidate).map((issue, index) =>
+          finding(
+            'SCHEMA',
+            index,
+            `${issue.path}: ${issue.message}` +
+              (issue.received === null ? '' : ` (recibido: ${issue.received})`),
+          ),
         ),
         openQuestions: [],
       });
@@ -129,7 +168,10 @@ export class LlmStageExecution implements StageExecution {
       .map((mensaje, index) => finding('POSTCHECK', index, mensaje));
 
     const graph = projectGraph(input.stage, input.state, parsed.data);
-    const deterministic = dedupe([...runDeterministicRules(graph), ...postcheck]);
+    const deterministic = dedupe([
+      ...heredadosComoAviso(runDeterministicRules(graph), input.stage, input.state),
+      ...postcheck,
+    ]);
 
     // Corte barato: con una referencia rota, el especialista reintenta igual.
     if (hasBlockingError(deterministic) || !this.semanticValidation) {
@@ -170,20 +212,50 @@ export class LlmStageExecution implements StageExecution {
       deterministicFindings: ConsistencyFinding[];
     },
   ): Promise<ValidationVerdict> {
-    const validatorInput = validator.buildInput(args);
-    const { data } = await this.router.invoke({
-      agentId: validator.contract.id,
-      stablePrefix: validator.stablePrefix,
-      userContent: validator.renderUserContent(validatorInput),
-      outputSchema: validator.contract.output,
-    });
-    return ValidationVerdictSchema.parse(data);
+    const userContent = validator.renderUserContent(validator.buildInput(args));
+    const invoke = (content: string, attempt: number) =>
+      this.router.invoke({
+        agentId: validator.contract.id,
+        stablePrefix: validator.stablePrefix,
+        userContent: content,
+        outputSchema: validator.contract.output,
+        attempt,
+      });
+
+    try {
+      const { data } = await invoke(userContent, 1);
+      return ValidationVerdictSchema.parse(data);
+    } catch (error) {
+      // Un veredicto fuera de formato (un id con tilde) no puede tumbar la
+      // etapa: el validador tiene un reintento con los errores a la vista,
+      // como el especialista lo tiene a través del grafo.
+      if (!(error instanceof AgentOutputParseError) || error.output === null) throw error;
+      const issues = describeIssues(error.issues as z.core.$ZodIssue[], error.output);
+      const { data } = await invoke(`${userContent}${correccionDeFormato(issues)}`, 2);
+      return ValidationVerdictSchema.parse(data);
+    }
   }
+}
+
+/** Instrucción para reintentar una salida que no cumplió el schema. */
+function correccionDeFormato(issues: ReturnType<typeof describeIssues>): string {
+  const lineas = issues.map(
+    (issue) =>
+      `- ${issue.path}: ${issue.message}` +
+      (issue.received === null ? '' : ` (recibido: ${issue.received})`),
+  );
+  return [
+    '',
+    '',
+    '## Corrección de tu respuesta anterior',
+    '',
+    'Tu respuesta anterior no cumplió el formato. Corrige estos campos y devuelve el objeto completo:',
+    '',
+    ...lineas,
+  ].join('\n');
 }
 
 /** Una pregunta bloqueante sin responder detiene la etapa. */
 function hayBloqueantes(questions: readonly OpenQuestion[]): boolean {
-  return questions.some(
-    (question) => question.severity === 'blocking' && question.answer === null,
-  );
+  return questions.some((question) => question.severity === 'blocking' && question.answer === null);
 }

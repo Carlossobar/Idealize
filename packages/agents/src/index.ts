@@ -24,3 +24,4 @@ export * from './demo/stage-execution-from-env.js';
 export * from './copilot/copilot.js';
 export { C1_PREFIX } from './copilot/prompt.js';
 export { demoCopilotReply } from './copilot/demo.js';
+export * from './foundry.js';

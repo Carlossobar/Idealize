@@ -11,7 +11,8 @@ export const C1_Copilot = defineAgent({
   id: 'C1_COPILOT',
   kind: 'assistant',
   stages: STAGE_ORDER,
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'low',
   description:
     'Conversa sobre el proyecto: responde preguntas, explica decisiones de los agentes y sugiere cambios que una persona decide si devolver al agente.',
   input: CopilotInput,

@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { z as zod } from 'zod';
-import type { ModelId } from '../cost.js';
+import type { EffortLevel, ModelId } from '../cost.js';
 import type { StageId } from '../stages.js';
 import { NonEmptyText } from '../common.js';
 import { ConsistencyFinding, OpenQuestion } from '../quality.js';
@@ -58,6 +58,12 @@ export interface AgentContract<TInput extends z.ZodType, TOutput extends z.ZodTy
   readonly kind: 'specialist' | 'validator' | 'tester' | 'assistant';
   readonly stages: readonly StageId[];
   readonly defaultModel: ModelId;
+  /**
+   * Esfuerzo por defecto (`output_config.effort`). Sin declarar es `high`.
+   * Baja a `low` en los agentes que clasifican o transcriben lo ya aprobado:
+   * la mayor parte de su salida cobrada era razonamiento, no JSON (ID-203).
+   */
+  readonly defaultEffort?: EffortLevel;
   readonly description: string;
   readonly input: TInput;
   readonly output: TOutput;

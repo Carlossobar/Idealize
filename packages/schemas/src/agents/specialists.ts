@@ -26,7 +26,7 @@ export const A1_Discovery = defineAgent({
   id: 'A1_DISCOVERY',
   kind: 'specialist',
   stages: ['problem-definition', 'target-users', 'mvp-scope'],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
   description:
     'Convierte una idea informal en problema, usuarios objetivo, alcance MVP, recorrido principal, requisitos, reglas de negocio y casos borde.',
   input: A1Input,
@@ -43,7 +43,7 @@ export const A2_DataModel = defineAgent({
   id: 'A2_DATAMODEL',
   kind: 'specialist',
   stages: ['data-model'],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
   description:
     'Deriva el modelo físico de base de datos: entidades, atributos tipados, PK/FK, cardinalidades e índices justificados.',
   input: A2Input,
@@ -61,7 +61,8 @@ export const A3_ApiDesigner = defineAgent({
   id: 'A3_APIDESIGNER',
   kind: 'specialist',
   stages: ['api-design'],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'low',
   description:
     'Especifica endpoints con método, ruta, parámetros, cuerpo, respuestas 2xx/4xx/5xx y la regla de autorización que el backend debe verificar.',
   input: A3Input,
@@ -80,7 +81,8 @@ export const A4_UxDesigner = defineAgent({
   id: 'A4_UXDESIGNER',
   kind: 'specialist',
   stages: ['frontend-design'],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'low',
   description:
     'Produce el inventario de pantallas, el mapa de navegación, wireframes de baja fidelidad y la visibilidad por rol.',
   input: A4Input,
@@ -106,7 +108,7 @@ export const A5_Architect = defineAgent({
   id: 'A5_ARCHITECT',
   kind: 'specialist',
   stages: ['architecture'],
-  defaultModel: 'claude-opus-5',
+  defaultModel: 'claude-opus-5-5',
   description:
     'Selecciona una de las cinco arquitecturas base contra el catálogo versionado y justifica el descarte de las alternativas.',
   input: A5Input,
@@ -123,7 +125,8 @@ export const A6_DocWriter = defineAgent({
   id: 'A6_DOCWRITER',
   kind: 'specialist',
   stages: ['final-review'],
-  defaultModel: 'claude-opus-5',
+  defaultModel: 'claude-opus-5-5',
+  defaultEffort: 'low',
   description:
     'Compila especificacion-producto.md y arquitectura.md, autocontenidos y sin referencias colgantes.',
   input: A6Input,

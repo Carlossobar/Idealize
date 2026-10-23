@@ -24,11 +24,11 @@ export const RouterConfig = z.object({
 export type AgentRouteConfig = z.infer<typeof AgentRouteConfig>;
 export type RouterConfig = z.infer<typeof RouterConfig>;
 
-/** Ruteo por defecto: el modelo que cada contrato declara. */
+/** Ruteo por defecto: el modelo y el esfuerzo que cada contrato declara. */
 export function defaultRoutes(): Record<AgentId, AgentRouteConfig> {
   const entries = Object.values(AGENT_CONTRACTS).map((contract) => [
     contract.id,
-    AgentRouteConfig.parse({ model: contract.defaultModel }),
+    AgentRouteConfig.parse({ model: contract.defaultModel, effort: contract.defaultEffort }),
   ]);
   return Object.fromEntries(entries) as Record<AgentId, AgentRouteConfig>;
 }
@@ -54,6 +54,35 @@ export function loadRouterConfig(
       );
     }
     routes[agentId] = { ...routes[agentId], model: model.data };
+  }
+
+  // `IDEALIZE_EFFORT_<AGENT_ID>`, p. ej. para volver a `high` un agente cuya
+  // calidad baje con `low` sin tocar el contrato.
+  for (const agentId of AgentId.options) {
+    const raw = env[`IDEALIZE_EFFORT_${agentId}`];
+    if (raw === undefined || raw === '') continue;
+    const effort = EffortLevel.safeParse(raw);
+    if (!effort.success) {
+      throw new Error(
+        `IDEALIZE_EFFORT_${agentId}="${raw}" no es un esfuerzo válido. Opciones: ${EffortLevel.options.join(', ')}`,
+      );
+    }
+    routes[agentId] = { ...routes[agentId], effort: effort.data };
+  }
+
+  // `IDEALIZE_MAX_TOKENS_<AGENT_ID>`, hasta 64.000. Los transportes van por
+  // streaming o en segundo plano, así que un tope alto no hace expirar la
+  // conexión; solo limita lo que se puede llegar a gastar en una llamada.
+  for (const agentId of AgentId.options) {
+    const raw = env[`IDEALIZE_MAX_TOKENS_${agentId}`];
+    if (raw === undefined || raw === '') continue;
+    const maxTokens = AgentRouteConfig.shape.maxTokens.safeParse(Number(raw));
+    if (!maxTokens.success) {
+      throw new Error(
+        `IDEALIZE_MAX_TOKENS_${agentId}="${raw}" no es un tope válido: entero entre 1 y 64000.`,
+      );
+    }
+    routes[agentId] = { ...routes[agentId], maxTokens: maxTokens.data };
   }
 
   const budgetRaw = env['IDEALIZE_TOKEN_BUDGET_PER_RUN'];

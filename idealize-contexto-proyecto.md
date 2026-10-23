@@ -37,7 +37,7 @@ Criterios de evaluación del proyecto: calidad de las preguntas que hace la app,
 - **Backend:** Node.js + Express
 - **Frontend:** React
 - **Orquestación de agentes:** LangGraph.js — grafo con estado único (`ProjectState`, tipado con Zod), checkpointer en Postgres, `interrupt()` entre etapas para gates de aprobación humana (permite pausar y reanudar sin perder estado).
-- **LLM:** Claude servido desde **Microsoft Foundry** (despliegues de Haiku/Sonnet/Opus en el recurso Foundry del proyecto, autenticación con identidad administrada, facturado contra la suscripción de Azure). La orquestación sigue en LangGraph; Foundry reemplaza solo el proveedor de modelos (`FoundryTransport` detrás de `LlmTransport`). `AnthropicTransport` se mantiene como respaldo seleccionable por configuración. Presupuesto limitado → ruteo de modelos por agente.
+- **Agentes LLM:** cada agente de Idealize (A1–A6, V1, V2 y el copiloto C1) está **publicado en Microsoft Foundry Agent Service** (tipo *prompt*) en el proyecto `idialize` del recurso `idialize-resource` (eastus2), con su modelo Claude (Sonnet 5.5 u Opus 5.5), sus instrucciones, su esfuerzo y su esquema de salida. Las definiciones viven en el repo y se publican con `foundry:publish`, que es idempotente. **La app no los invoca por esa vía:** llama directo a los despliegues de Claude del mismo recurso con `FoundryTransport` (Messages API, `LLM_PROVIDER=foundry`) e identidad administrada, porque por la vía de agentes el esquema de salida no es obligatorio y no hay caché de prompt. Los agentes publicados quedan como registro versionado (plan C del ADR 0004). LangGraph sigue orquestando gates, checkpoints y reintentos. El modo demo y `AnthropicTransport` quedan como respaldo.
 - **Persistencia:** PostgreSQL Flexible Server (Azure).
 - **Despliegue:** Azure — Container Apps (api/worker), App Service for Containers (web), Container Apps Job (worker de agentes con cola), Azure Functions (contenedorizadas, sobre el mismo entorno de Container Apps o Premium EP1 — decisión pendiente), Key Vault, Application Insights, ACR. **Docker obligatorio en todo el stack.** AKS explícitamente descartado.
 - **IaC:** Bicep.
@@ -46,7 +46,7 @@ Criterios de evaluación del proyecto: calidad de las preguntas que hace la app,
 
 ## 5. Arquitectura de agentes
 
-Dos familias, que **no se mezclan**:
+Dos familias, que **no se mezclan**. Las de runtime (5.1) y el copiloto C1 están publicadas como agentes en Foundry Agent Service, como registro, y se ejecutan contra los despliegues de Claude (ADR 0004, plan C); las de desarrollo (5.2) no:
 
 ### 5.1 Agentes especialistas y validadores de runtime (nodos del grafo LangGraph, corren en cada sesión de usuario)
 
@@ -111,7 +111,7 @@ El catálogo se implementa como datos versionados en Postgres (no texto fijo en 
 1. **Verificar permiso para registrar aplicación en Entra ID** de la universidad — bloqueante para el SSO del Sprint 2. Si no hay permiso, buscar tenant propio o proveedor alternativo.
 2. **Hospedaje de Azure Functions:** el plan Consumption no admite imágenes de contenedor propias, y Docker es obligatorio. Decidir entre correr sobre el entorno de Container Apps o plan Premium EP1 (spike con ADR, Sprint 2).
 3. **Presupuesto de LLM:** optimizar con ruteo de modelos por agente, prompt caching sobre el prefijo estable compartido, y Batch API para el golden set de regresión (50% descuento). Instrumentar costo por corrida desde el Sprint 1.
-4. **Claude en Microsoft Foundry (decisión: opción A, 2026-09-29):** verificar que la suscripción de Azure del curso pueda desplegar modelos Claude y en qué región; confirmar que el prompt caching se aplica realmente vía Foundry (medir `cache_read_input_tokens` en el ledger) y si la Batch API está disponible para el runner de T4. Si Batch no está, T4 corre en modo síncrono o usa `AnthropicTransport` como respaldo.
+4. **Agentes en Foundry Agent Service (ADR 0004, revisado el 2026-10-23):** el spike de ID-203 mostró que un agente *prompt* con Claude responde por Responses API y reporta tokens, pero **no obliga la salida al JSON Schema ni aplica caché de prompt**, y en las corridas de punta a punta eso tumbó etapas. Se adoptó el plan C: ejecución por los despliegues directos (ADR 0002) y agentes publicados como registro. Pendiente: trazas por agente (ID-112) y decidir el modelo de V1 (no hay Haiku desplegado). No hay Batch API en Foundry: el golden set corre síncrono o contra la API de Anthropic.
 
 ## 9. Plan de sprints (resumen, 10 semanas)
 

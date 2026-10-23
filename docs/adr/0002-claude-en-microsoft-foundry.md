@@ -1,6 +1,6 @@
 # ADR 0002 — Claude servido desde Microsoft Foundry
 
-- **Estado:** aceptada, con dos verificaciones pendientes (ver abajo)
+- **Estado:** vigente. El [ADR 0004](0004-agentes-en-foundry-agent-service.md) agrega los agentes publicados en Foundry Agent Service como registro; la ejecución sigue por el `FoundryTransport` de este ADR (plan C, revisado el 2026-10-23)
 - **Fecha:** 2026-10-13
 - **Historia:** ID-68 (spike)
 - **Desbloquea:** ID-90 (Foundry en Bicep), ID-114 (FoundryTransport), ID-136 (evaluación en CI vía OIDC)

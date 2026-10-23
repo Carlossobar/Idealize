@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { z } from 'zod';
-import type { EffortLevel, ModelId, TokenUsage } from '@idealize/schemas';
+import type { AgentId, EffortLevel, ModelId, TokenUsage } from '@idealize/schemas';
 
 /** Bloque del system prompt. `cacheable` marca dónde va el punto de caché. */
 export interface SystemBlock {
@@ -10,6 +10,11 @@ export interface SystemBlock {
 }
 
 export interface LlmRequest<TSchema extends z.ZodType> {
+  /**
+   * Agente que hace la llamada. Los transportes de modelos lo ignoran; el de
+   * agentes de Foundry lo usa para saber a qué agente invocar (ADR 0004).
+   */
+  agentId: AgentId;
   model: ModelId;
   maxTokens: number;
   effort: EffortLevel;
@@ -43,13 +48,27 @@ export interface LlmTransport {
  * Lo único que el transporte usa del SDK. Lo cumplen tanto `Anthropic` como
  * `AnthropicFoundry`, y un doble de prueba no necesita más que esto.
  */
-export interface MessagesParseClient {
-  messages: Pick<Anthropic['messages'], 'parse'>;
+export interface MessagesStreamClient {
+  messages: Pick<Anthropic['messages'], 'stream'>;
+}
+
+/**
+ * El SDK valida la salida con Zod dentro de `messages.parse` y, si no cumple,
+ * lanza un error sin la salida. Acá solo se lee el JSON: valida el router, que
+ * así trata igual a todos los proveedores, registra el error y le pasa la
+ * salida al grafo para que reintente con feedback.
+ */
+function parseJsonOrNull(content: string): unknown {
+  try {
+    return JSON.parse(content) as unknown;
+  } catch {
+    return null;
+  }
 }
 
 /** Transporte real contra la API de Anthropic. */
 export class AnthropicTransport implements LlmTransport {
-  private readonly client: MessagesParseClient;
+  private readonly client: MessagesStreamClient;
 
   /**
    * @param modelName Traduce el id de modelo al nombre que espera el
@@ -57,7 +76,7 @@ export class AnthropicTransport implements LlmTransport {
    *   nombre del despliegue.
    */
   constructor(
-    client?: MessagesParseClient,
+    client?: MessagesStreamClient,
     private readonly modelName: (model: ModelId) => string = (model) => model,
   ) {
     // Sin argumentos, el SDK resuelve la credencial del entorno
@@ -81,17 +100,21 @@ export class AnthropicTransport implements LlmTransport {
       ...(block.cacheable ? { cache_control: { type: 'ephemeral' as const } } : {}),
     }));
 
-    const response = await this.client.messages.parse({
+    // Por streaming: sin él, el SDK rechaza topes de salida sobre ~21.000
+    // tokens, y A1 llegó a necesitar más al reintentar con las respuestas a
+    // sus bloqueantes (ID-203). La respuesta final es la misma que con `parse`.
+    const stream = this.client.messages.stream({
       model: this.modelName(request.model),
       max_tokens: request.maxTokens,
       thinking: { type: 'adaptive' },
       output_config: {
         effort: request.effort,
-        format: zodOutputFormat(request.outputSchema),
+        format: { ...zodOutputFormat(request.outputSchema), parse: parseJsonOrNull },
       },
       system,
       messages: [{ role: 'user', content: request.userContent }],
     });
+    const response = await stream.finalMessage();
 
     return {
       parsedOutput: (response.parsed_output ?? null) as z.infer<TSchema> | null,

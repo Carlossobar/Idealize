@@ -1,4 +1,10 @@
-import { CostLedger, LlmRouter, createTransport, loadRouterConfig } from '@idealize/llm';
+import {
+  CostLedger,
+  LlmRouter,
+  createAgentErrorLog,
+  createTransport,
+  loadRouterConfig,
+} from '@idealize/llm';
 import type { LlmTransport } from '@idealize/llm';
 import { LlmStageExecution } from '../execution.js';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +22,10 @@ import { DemoTransport, type DemoCase } from './demo-transport.js';
 export type LlmMode = 'foundry' | 'anthropic' | 'demo';
 
 export function llmModeFromEnv(env: Record<string, string | undefined> = process.env): LlmMode {
-  if (env['LLM_PROVIDER'] === 'foundry') return 'foundry';
+  // `foundry-agents` también es Foundry: `createTransport` elige cuál de los dos.
+  if (env['LLM_PROVIDER'] === 'foundry' || env['LLM_PROVIDER'] === 'foundry-agents') {
+    return 'foundry';
+  }
   if (env['LLM_PROVIDER'] === 'demo') return 'demo';
   return env['ANTHROPIC_API_KEY'] ? 'anthropic' : 'demo';
 }
@@ -42,18 +51,25 @@ export function stageExecutionFromEnv(
   const config = loadRouterConfig(env);
   const demo = mode === 'demo' ? new DemoTransport({ delayMs: 800 }) : null;
   const transport: LlmTransport = demo ?? createTransport(env);
+  // Con IDEALIZE_AGENT_ERROR_LOG, cada salida fallida queda anotada para aprender de ella.
+  const errorLog = createAgentErrorLog(env, { provider: mode });
 
   return {
     mode,
     demoCases: demo?.cases ?? [],
     forRun: (runId) =>
       new LlmStageExecution(
-        new LlmRouter(transport, config, new CostLedger(runId, config.tokenBudgetPerRun)),
+        new LlmRouter(transport, config, new CostLedger(runId, config.tokenBudgetPerRun), errorLog),
       ),
     copilot: {
       ask: (input) =>
         askCopilot(
-          new LlmRouter(transport, config, new CostLedger(randomUUID(), config.tokenBudgetPerRun)),
+          new LlmRouter(
+            transport,
+            config,
+            new CostLedger(randomUUID(), config.tokenBudgetPerRun),
+            errorLog,
+          ),
           input,
         ),
     },
