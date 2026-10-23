@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { Pool } from '@idealize/db';
 import { findRun, listRuns, resumeRun, startRun } from '@idealize/db';
-import type { GateRequest } from '@idealize/graph';
+import type { GateRequest, RunProgress } from '@idealize/graph';
 import type { GateDecision, RunSummary } from '@idealize/schemas';
 import { parseBody } from '../body.js';
 import { badRequest, conflict, notFound, unavailable } from '../errors.js';
@@ -71,6 +71,10 @@ export function runRoutes(pool: Pool, deps: RunDeps | undefined): Router {
   const pendiente = async (corrida: RunSummary): Promise<GateRequest | null> =>
     corrida.status === 'waiting' ? ejecucion().readPendingGate(corrida.id) : null;
 
+  /** En qué paso van los agentes. Solo una corrida en proceso avanza. */
+  const progreso = async (corrida: RunSummary): Promise<RunProgress | null> =>
+    corrida.status === 'running' ? ((await deps?.readProgress?.(corrida.id)) ?? null) : null;
+
   /**
    * Devuelve la corrida a la cola con la decisión. Si entremedio otra persona
    * ya decidió, `resumeRun` no la encuentra esperando y se responde 409.
@@ -114,7 +118,8 @@ export function runRoutes(pool: Pool, deps: RunDeps | undefined): Router {
 
   router.get('/:proyectoId/corridas/:corridaId', requireRole(pool, 'viewer'), async (req, res) => {
     const corrida = await corridaDe(req);
-    res.json({ ...corrida, pending: await pendiente(corrida) });
+    const [pending, progress] = await Promise.all([pendiente(corrida), progreso(corrida)]);
+    res.json({ ...corrida, pending, progress });
   });
 
   router.post(

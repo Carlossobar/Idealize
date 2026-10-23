@@ -1,4 +1,4 @@
-import type { GateRequest } from '@idealize/graph';
+import type { GateRequest, RunProgress } from '@idealize/graph';
 import type { RunCommand } from '@idealize/schemas';
 
 /**
@@ -12,9 +12,14 @@ export interface RunQueue {
 /** Lo que el gate de una corrida está esperando, leído del checkpointer. */
 export type PendingGateReader = (runId: string) => Promise<GateRequest | null>;
 
+/** En qué paso va la etapa en curso de una corrida en proceso. */
+export type RunProgressReader = (runId: string) => Promise<RunProgress | null>;
+
 export interface RunDeps {
   queue: RunQueue;
   readPendingGate: PendingGateReader;
+  /** Opcional: sin él, la interfaz muestra la espera sin el paso en curso. */
+  readProgress?: RunProgressReader;
 }
 
 /**

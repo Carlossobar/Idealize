@@ -3,7 +3,7 @@ import { createApp } from './app.js';
 import { entraIdConfig } from './auth/oidc.js';
 import { clerkConfig } from './auth/clerk.js';
 import { stageExecutionFromEnv } from '@idealize/agents';
-import { createCheckpointer, readPendingGate } from '@idealize/graph';
+import { createCheckpointer, readPendingGate, readRunProgress } from '@idealize/graph';
 import { InProcessRunQueue } from '@idealize/runner';
 import type { RunDeps } from './runs/ports.js';
 
@@ -90,6 +90,7 @@ const runs: RunDeps | undefined =
           },
         }),
         readPendingGate: (runId) => readPendingGate(checkpointer, runId),
+        readProgress: (runId) => readRunProgress(checkpointer, runId),
       };
 
 if (runs === undefined) {

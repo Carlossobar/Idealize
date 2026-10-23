@@ -111,7 +111,14 @@ export type PendingGate =
       warnings: ConsistencyFinding[];
     };
 
-export type RunDetail = RunSummary & { pending: PendingGate | null };
+/** En qué paso van los agentes de una corrida en proceso. */
+export interface RunProgress {
+  stage: StageId;
+  step: 'specialist' | 'validating' | 'between';
+  attempt: number;
+}
+
+export type RunDetail = RunSummary & { pending: PendingGate | null; progress?: RunProgress | null };
 
 /** Sugerencia estructurada del Copiloto. `changeRequest` es lo que se le pediría al agente. */
 export interface CopilotSuggestion {
