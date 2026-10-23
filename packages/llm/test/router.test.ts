@@ -46,7 +46,7 @@ describe('ruteo por agente', () => {
 
   it('routeFor expone la ruta configurada', () => {
     const { router } = build();
-    expect(router.routeFor('V1_CONSISTENCY').model).toBe('claude-haiku-4-5');
+    expect(router.routeFor('V1_CONSISTENCY').model).toBe('claude-haiku-5-5');
   });
 });
 

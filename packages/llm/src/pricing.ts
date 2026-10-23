@@ -40,6 +40,9 @@ export interface ModelPricing {
 export const MODEL_PRICING: Record<ModelId, ModelPricing> = {
   'claude-opus-5-5': { inputPerMTok: 4, outputPerMTok: 20, contextWindow: 1_000_000 },
   'claude-sonnet-5-5': { inputPerMTok: 2, outputPerMTok: 10, contextWindow: 1_000_000 },
+  // Tarifa para prompts de hasta 100.000 tokens; sobre eso sube a 0,50 / 2,50.
+  // V1 recibe un resumen del proyecto de unos 20.000 tokens, lejos del umbral.
+  'claude-haiku-5-5': { inputPerMTok: 0.1, outputPerMTok: 0.5, contextWindow: 1_000_000 },
   'claude-opus-5': { inputPerMTok: 5, outputPerMTok: 25, contextWindow: 1_000_000 },
   'claude-sonnet-5': {
     inputPerMTok: 3,

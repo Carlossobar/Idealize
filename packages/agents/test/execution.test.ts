@@ -275,7 +275,7 @@ describe('validate — V1 semántico y V2', () => {
       state: estadoConDiscovery(),
       candidate: GOLDEN.a2,
     });
-    expect(transport.requests[0]!.model).toBe('claude-haiku-4-5');
+    expect(transport.requests[0]!.model).toBe('claude-haiku-5-5');
   });
 
   it('un hallazgo semántico detiene la etapa y no se llega a V2', async () => {
