@@ -1,16 +1,35 @@
 import {
   A6Input,
   A6_DocWriter,
-  type GeneratedDocuments,
+  GeneratedDocuments,
+  type GeneratedDocument,
 } from '@idealize/schemas';
 import { A6_PREFIX } from '../prompts/a6-docwriter.js';
 import { SHARED_PREFIX, renderFeedback } from '../prompts/shared.js';
 import { block, requireSection, type Specialist } from '../specialist.js';
+import { projectGraph } from '../validators/rules.js';
+import { answeredQuestions, projectDigest } from '../validators/validator.js';
+import {
+  approvedSections,
+  architectureMarkdown,
+  danglingNarrativeRefs,
+  productSpecMarkdown,
+} from './a6-templates.js';
 
-export const a6DocWriter: Specialist<typeof A6Input, typeof A6_DocWriter.output> = {
+/**
+ * A6 DocWriter. El modelo redacta solo el resumen, el plan, la estrategia de
+ * testing y las notas de arquitectura; `assemble` los intercala en las
+ * plantillas, que vuelcan las secciones aprobadas tal cual.
+ */
+export const a6DocWriter: Specialist<
+  typeof A6Input,
+  typeof A6_DocWriter.output,
+  typeof GeneratedDocuments
+> = {
   contract: A6_DocWriter,
   stages: A6_DocWriter.stages,
   stablePrefix: `${SHARED_PREFIX}\n\n${A6_PREFIX}`,
+  stageOutput: GeneratedDocuments,
 
   buildInput(state, feedback) {
     // Asegurar que todas las etapas previas obligatorias estén aprobadas
@@ -26,34 +45,70 @@ export const a6DocWriter: Specialist<typeof A6Input, typeof A6_DocWriter.output>
     });
   },
 
+  /**
+   * Las piezas que redacta no necesitan cada descripción de cada columna: con
+   * la forma del proyecto y sus ids le basta. Es el mismo resumen que leen los
+   * validadores, y la tercera parte de lo que A6 recibía antes.
+   */
   renderUserContent(input) {
-    const discovery = input.state.discovery!.value;
-    const dataModel = input.state.dataModel!.value;
-    const apiSpec = input.state.apiSpec!.value;
-    const uxSpec = input.state.uxSpec!.value;
-    const architecture = input.state.architecture!.value;
+    const respondidas = answeredQuestions(input.state);
 
     return [
-      `# Estado consolidado del proyecto: ${input.state.meta.title}`,
+      `# Proyecto: ${input.state.meta.title}`,
       '',
-      'A continuación se presentan todas las secciones aprobadas por el usuario a lo largo de las etapas previas.',
-      'Tu objetivo es compilar los dos documentos Markdown finales: "especificacion-producto.md" y "arquitectura.md", completamente autocontenidos.',
+      projectDigest(projectGraph('final-review', input.state, null)),
+      block('Decisión de arquitectura', input.state.architecture!.value),
+      '## Decisiones que el usuario tomó',
       '',
-      block('1. Descubrimiento y Alcance (Discovery)', discovery),
-      block('2. Modelo Físico de Base de Datos (DataModel)', dataModel),
-      block('3. Especificación de API REST (ApiSpec)', apiSpec),
-      block('4. Diseño de Experiencia de Usuario y Frontend (UxSpec)', uxSpec),
-      block('5. Decisión de Arquitectura Base (Architecture)', architecture),
+      respondidas.length === 0
+        ? 'Ninguna.'
+        : respondidas
+            .map((question) => `- ${question.question}\n  Respuesta: ${question.answer}`)
+            .join('\n'),
+      '',
       renderFeedback(input.feedback),
-      'Genera el objeto JSON con la lista de los dos documentos generados ("especificacion-producto" y "arquitectura"). Recuerda que "especificacion-producto.md" DEBE incluir una sección/párrafo explícito con la estrategia de testing (unitarias, integración/API, E2E, casos borde).',
+      'Devuelve el objeto JSON con `overview`, `implementationPlan`, `testingStrategy` y `architectureNotes`.',
     ].join('\n');
+  },
+
+  assemble(narrative, input) {
+    const sections = approvedSections(input.state);
+    const generatedAt = new Date().toISOString();
+    const documents: GeneratedDocument[] = [
+      {
+        kind: 'especificacion-producto',
+        fileName: 'especificacion-producto.md',
+        markdown: productSpecMarkdown(sections, narrative),
+        generatedAt,
+        coversStages: [
+          'problem-definition',
+          'target-users',
+          'mvp-scope',
+          'data-model',
+          'api-design',
+          'frontend-design',
+        ],
+        danglingReferences: danglingNarrativeRefs(narrative, sections),
+      },
+      {
+        kind: 'arquitectura',
+        fileName: 'arquitectura.md',
+        markdown: architectureMarkdown(sections, narrative),
+        generatedAt,
+        coversStages: ['architecture'],
+        danglingReferences: [],
+      },
+    ];
+    return { documents };
   },
 
   postcheck(output: GeneratedDocuments, input) {
     const problemas: string[] = [];
 
     if (output.documents.length !== 2) {
-      problemas.push(`Se esperaban exactamente 2 documentos, pero se recibieron ${output.documents.length}.`);
+      problemas.push(
+        `Se esperaban exactamente 2 documentos, pero se recibieron ${output.documents.length}.`,
+      );
       return problemas;
     }
 
@@ -90,7 +145,10 @@ export const a6DocWriter: Specialist<typeof A6Input, typeof A6_DocWriter.output>
       // Comprobar que mencione entidades y endpoints clave del estado
       if (input.state.dataModel) {
         for (const entity of input.state.dataModel.value.entities) {
-          if (!docSpec.markdown.includes(entity.tableName) && !docSpec.markdown.includes(entity.name)) {
+          if (
+            !docSpec.markdown.includes(entity.tableName) &&
+            !docSpec.markdown.includes(entity.name)
+          ) {
             problemas.push(
               `"especificacion-producto.md" no menciona la entidad/tabla "${entity.name}" (${entity.tableName}) del modelo de datos.`,
             );

@@ -21,14 +21,16 @@ export const v1Consistency: Validator<typeof V1Input> = {
   },
 
   renderUserContent(input) {
-    const graph = projectGraph(input.stage, input.state, input.candidate);
+    // Solo lo aprobado: el candidato va completo más abajo, y repetirlo
+    // resumido en el digest era pagar dos veces por la misma sección.
+    const graph = projectGraph(input.stage, input.state, null);
 
     return [
       `# Etapa en curso: ${input.stage}`,
       '',
-      'Las secciones de abajo son el estado aprobado, con la etapa en curso ya sustituida por el candidato que estás validando. Todo lo aprobado es vinculante.',
+      'Las secciones de abajo son el estado aprobado. Todo lo aprobado es vinculante.',
       '',
-      projectDigest(graph),
+      projectDigest(graph) || 'Todavía no hay etapas aprobadas.',
       '',
       '## Candidato de la etapa en curso',
       '',

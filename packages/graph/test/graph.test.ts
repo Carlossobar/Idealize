@@ -245,6 +245,40 @@ describe('recorrido completo', () => {
     expect(discoveryCalls).toHaveLength(1);
   });
 
+  it('tampoco vuelve a validar el discovery en las etapas 2 y 3', async () => {
+    const ctx = setup();
+    let values = await ctx.graph.invoke(initialState(), ctx.config);
+    for (let i = 0; i < 3 && isInterrupted<GateRequest>(values); i += 1) {
+      values = await ctx.graph.invoke(new Command({ resume: approve }), ctx.config);
+    }
+
+    expect(ctx.execution.validateCalls).toEqual(['problem-definition', 'data-model']);
+    expect(interruptOf(values).stage).toBe('data-model');
+  });
+
+  it('al rechazar la etapa 2, A1 vuelve a correr con las notas y se valida', async () => {
+    const ctx = setup();
+    await ctx.graph.invoke(initialState(), ctx.config);
+    await ctx.graph.invoke(new Command({ resume: approve }), ctx.config);
+    const values = await ctx.graph.invoke(
+      new Command({
+        resume: {
+          type: 'reject',
+          by: USER_ID,
+          notes: ['Falta la persona del supervisor'],
+        } satisfies GateDecision,
+      }),
+      ctx.config,
+    );
+
+    expect(ctx.execution.specialistCalls).toEqual([
+      { stage: 'problem-definition', attempt: 1 },
+      { stage: 'target-users', attempt: 1 },
+    ]);
+    expect(ctx.execution.validateCalls).toEqual(['problem-definition', 'target-users']);
+    expect(interruptOf(values)).toMatchObject({ type: 'approve-stage', stage: 'target-users' });
+  });
+
   it('el historial deja la traza de quién aprobó cada etapa', async () => {
     const ctx = setup();
     await ctx.graph.invoke(initialState(), ctx.config);

@@ -29,7 +29,11 @@ export class MissingApprovedStageError extends Error {
  * El prefijo estable no se guarda acá por comodidad: es lo que se cachea, así
  * que tiene que ser idéntico byte a byte entre corridas.
  */
-export interface Specialist<TInput extends z.ZodType, TOutput extends z.ZodType> {
+export interface Specialist<
+  TInput extends z.ZodType,
+  TOutput extends z.ZodType,
+  TStage extends z.ZodType = TOutput,
+> {
   readonly contract: AgentContract<TInput, TOutput>;
   /** Etapas que este especialista cubre. */
   readonly stages: readonly StageId[];
@@ -43,6 +47,19 @@ export interface Specialist<TInput extends z.ZodType, TOutput extends z.ZodType>
   renderUserContent(input: z.infer<TInput>): string;
 
   /**
+   * Schema de la salida de la etapa, cuando no es la del modelo. Va siempre
+   * con `assemble`: hoy solo en A6, que redacta una parte de los documentos y
+   * el resto lo vuelca una plantilla desde las secciones aprobadas.
+   */
+  readonly stageOutput?: TStage;
+
+  /**
+   * Arma la salida de la etapa con la del modelo y la entrada. Sin costo: es
+   * código. A6 arma los documentos; A1 repone las partes ya aprobadas.
+   */
+  assemble?(output: z.infer<TOutput>, input: z.infer<TInput>): z.infer<TStage>;
+
+  /**
    * Invariantes que el esquema Zod no puede expresar, casi todas referencias
    * cruzadas entre etapas: un endpoint que toca una entidad inexistente, una
    * pantalla que consume un endpoint que nadie declaró.
@@ -50,7 +67,7 @@ export interface Specialist<TInput extends z.ZodType, TOutput extends z.ZodType>
    * Devuelve la lista de problemas encontrados; vacía significa que pasó. Es
    * el germen de las reglas deterministas de V1 (ID-19).
    */
-  postcheck(output: z.infer<TOutput>, input: z.infer<TInput>): string[];
+  postcheck(output: z.infer<TStage>, input: z.infer<TInput>): string[];
 }
 
 /**
@@ -68,7 +85,14 @@ export interface ErasedSpecialist {
   readonly stablePrefix: string;
   buildInput(state: ProjectState, feedback: AgentFeedback): unknown;
   renderUserContent(input: never): string;
+  readonly stageOutput?: z.ZodType;
+  assemble?(output: never, input: never): unknown;
   postcheck(output: never, input: never): string[];
+}
+
+/** Schema contra el que se valida el candidato de la etapa. */
+export function stageSchema(specialist: ErasedSpecialist): z.ZodType {
+  return specialist.stageOutput ?? specialist.contract.output;
 }
 
 /** Sección aprobada o error explícito. */

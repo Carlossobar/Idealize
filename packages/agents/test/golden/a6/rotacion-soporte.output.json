@@ -1,29 +1,102 @@
 {
-  "documents": [
+  "overview": "Rotación de Soporte reemplaza la planilla con la que el líder de soporte arma cada mes los turnos de su equipo. Hoy los choques de turno y los turnos sin cubrir se descubren cuando ya ocurrieron; el producto los impide antes de que la rotación llegue a los agentes.\n\nHay dos roles. El líder crea la rotación de un mes, elige qué agentes participan, asigna un agente a cada turno y la publica. El sistema señala cada asignación que se solapa con otro turno del mismo agente y no deja publicar mientras quede un turno descubierto o solapado. Los agentes solo ven rotaciones publicadas, en un calendario donde destacan sus propios turnos.\n\nEl recorrido principal termina cuando un agente abre el calendario de la rotación publicada y encuentra sus turnos, sin que el líder haya tenido que revisar choques a mano.",
+  "implementationPlan": [
     {
-      "kind": "especificacion-producto",
-      "fileName": "especificacion-producto.md",
-      "generatedAt": "2026-08-24T10:00:00.000Z",
-      "coversStages": [
-        "problem-definition",
-        "target-users",
-        "mvp-scope",
-        "data-model",
-        "api-design",
-        "frontend-design"
-      ],
-      "danglingReferences": [],
-      "markdown": "# Especificación de Producto — Rotación de Soporte\n\n## 1. Definición del Problema y Alcance\n\n### Problema\nLos equipos pequeños pierden horas coordinando turnos de soporte por chat. Hoy la rotación vive en una planilla que nadie actualiza a tiempo, provocando turnos descubiertos y conflictos de horario no anticipados.\n\n### Personas y Roles\n- **Líder de soporte (`lider-de-soporte`, rol: `lider`)**: Responsable de armar la rotación mensual sin conflictos y garantizar la cobertura del servicio.\n- **Agente de turno (`agente-de-turno`, rol: `agente`)**: Integrante del equipo que necesita consultar cuándo le toca cubrir turnos de forma clara.\n\n### Recorrido Principal del MVP\n1. El líder de soporte accede al sistema y crea una rotación para el mes.\n2. El sistema genera los turnos correspondientes y notifica automáticamente cualquier choque o solapamiento.\n3. El agente de turno visualiza su calendario asignado.\n\n### Requisitos y Reglas de Negocio\n- **Requisito `crear-rotacion`**: El líder puede crear una rotación mensual con turnos sin solapamiento.\n- **Regla de Negocio `sin-turnos-solapados`**: Un agente no puede tener dos turnos que se solapen en el tiempo. Verificado en backend y frontend.\n- **Caso Borde `agente-sin-disponibilidad`**: Si ningún agente está disponible para un bloque, el turno se marca como descubierto y se alerta al líder.\n\n## 2. Modelo Físico de Base de Datos\n\n### Tablas y Entidades\n- **Tabla `agente` (Entidad: Agente)**:\n  - `id`: `uuid` (PK, NOT NULL) — Identificador único del agente.\n  - `nombre`: `varchar(120)` (NOT NULL) — Nombre visible del agente.\n- **Tabla `rotacion` (Entidad: Rotación)**:\n  - `id`: `uuid` (PK, NOT NULL) — Identificador de la rotación mensual.\n  - `mes`: `varchar(7)` (NOT NULL) — Mes en formato YYYY-MM.\n  - `creada_por`: `uuid` (NOT NULL) — Trazabilidad de creación.\n  - `creada_en`: `timestamptz` (NOT NULL) — Fecha de creación.\n- **Tabla `turno` (Entidad: Turno)**:\n  - `id`: `uuid` (PK, NOT NULL) — Identificador del turno.\n  - `rotacion_id`: `uuid` (FK -> `rotacion.id`, NOT NULL).\n  - `agente_id`: `uuid` (FK -> `agente.id`, NOT NULL).\n  - `inicio`: `timestamptz` (NOT NULL) — Inicio del turno.\n  - `fin`: `timestamptz` (NOT NULL) — Fin del turno.\n\n### Índices\n- `idx_turno_por_agente_e_inicio` en `turno(agente_id, inicio)`: Acelera la consulta y validación de turnos por agente en un rango de fechas.\n\n## 3. Especificación de API REST\n\n- **Prefijo base**: `/api`\n- **Endpoints**:\n  1. `GET /rotaciones`: Lista las rotaciones visibles para quien consulta.\n  2. `POST /rotaciones`: Crea una rotación mensual en borrador con sus participantes.\n  3. `GET /rotaciones/{rotacionId}/turnos`: Lista los turnos de una rotación consultada con sus conflictos marcados.\n  4. `PUT /rotaciones/{rotacionId}/turnos/{turnoId}`: Asigna un agente a un turno o lo deja descubierto.\n  5. `POST /rotaciones/{rotacionId}/publicacion`: Publica la rotación si no tiene turnos descubiertos ni solapados.\n\n### Reglas de Autorización de Backend\n- Para `GET /rotaciones/{rotacionId}/turnos`: El usuario autenticado debe ser miembro con acceso al proyecto de la rotación.\n- Para endpoints de modificación y publicación (`POST /rotaciones`, `PUT /rotaciones/{rotacionId}/turnos/{turnoId}`, `POST /rotaciones/{rotacionId}/publicacion`): El usuario debe contar con rol `lider` validado estrictamente en backend.\n\n## 4. Diseño de Experiencia de Usuario (UX)\n\n- **Pantalla de Entrada**: `calendario-de-turnos` (`/turnos`).\n- **Pantalla `calendario-de-turnos`**:\n  - **Propósito**: Visualizar la rotación del mes y los turnos individuales.\n  - **Roles**: `lider`, `agente`.\n  - **Bloques**: Encabezado de mes (`encabezado-mes`), Tabla de turnos (`tabla-turnos`).\n  - **Consumo**: Consume el endpoint `GET /rotaciones/{rotacionId}/turnos` y muestra la entidad `turno`.\n\n## 5. Estrategia de Testing\n\nLa estrategia de testing para garantizar la calidad y robustez de la implementación comprende cuatro niveles de verificación automatizada:\n1. **Pruebas unitarias**: Cobertura completa de la regla de negocio `sin-turnos-solapados` comprobando algoritmos de detección de solapamiento de intervalos de tiempo para un mismo agente, además de validaciones de tipos y esquemas de datos.\n2. **Pruebas de integración y API**: Pruebas sobre la API REST con Supertest, verificando respuestas 200 con payloads válidos, respuestas 404 ante identificadores inexistentes y control estricto de autorización (401 para no autenticados y 403 para usuarios sin permisos según rol validado en backend).\n3. **Pruebas End-to-End (E2E)**: Validación del flujo completo del usuario con Playwright, desde la autenticación, creación de rotación y visualización del calendario mensual.\n4. **Pruebas de casos borde**: Verificación del comportamiento del sistema ante agentes sin disponibilidad o colisiones concurrentes."
+      "order": 1,
+      "title": "Esquema de base de datos",
+      "description": "Crear las tablas con sus claves, relaciones e índices. Queda listo cuando las migraciones corren sobre una base vacía y las restricciones rechazan un turno sin rotación.",
+      "refs": ["agente", "rotacion", "turno"]
     },
     {
-      "kind": "arquitectura",
-      "fileName": "arquitectura.md",
-      "generatedAt": "2026-08-24T10:00:00.000Z",
-      "coversStages": [
-        "architecture"
-      ],
-      "danglingReferences": [],
-      "markdown": "# Documento de Arquitectura — Rotación de Soporte\n\n## 1. Arquitectura Base Seleccionada\n\n- **Identificador**: `cliente-servidor-desacoplado`\n- **Nombre**: Cliente-Servidor Desacoplado\n- **Versión del catálogo**: 1\n- **Topología de la aplicación**: `desacoplada`\n- **Modelo de despliegue**: `servidor-gestionado`\n\n## 2. Justificación Técnica y Match en Ambos Ejes\n\nEl sistema de rotación de soporte se caracteriza por un dominio enfocado y una interfaz interactiva de calendario que se beneficia de una clara separación entre cliente y servidor.\n\n### Match de Topología: Desacoplada\nLa topología `desacoplada` permite que el frontend web (SPA en React) maneje de forma fluida el estado de la interfaz de usuario, la representación gráfica del calendario mensual y la navegación, mientras que la API backend centraliza la validación estricta de las reglas de negocio (como `sin-turnos-solapados`) y la autorización.\n\n### Match de Modelo de Despliegue: Servidor Gestionado\nEl modelo de despliegue en `servidor-gestionado` ofrece la mejor relación costo/beneficio para una escala esperada moderada y un equipo pequeño, evitando la sobrecarga operacional de mantener clústeres o tracing distribuido innecesarios.\n\n## 3. Puntuación en Criterios de Decisión\n\n| Criterio | Puntuación (1-5) | Justificación |\n|---|---|---|\n| `escala-esperada` | 2 | Equipos pequeños con volumen de turnos moderado |\n| `complejidad-de-dominio` | 2 | Entidades acotadas (agente, turno, rotación) |\n| `cargas-asincronas` | 2 | Operaciones predominantemente síncronas de lectura y creación |\n| `madurez-operacional` | 4 | Fácil de operar sin necesidad de infraestructura compleja |\n| `sensibilidad-a-costo` | 4 | Infraestructura ligera y económica |\n| `portabilidad` | 4 | Basado en tecnologías estándar (Node.js, PostgreSQL) |\n\n## 4. Alternativas Descartadas\n\n- **`microservicios`**: Descartado por incurrir en el antipatrón de microservicios prematuros. Un dominio de 3 entidades no justifica múltiples bases de datos ni comunicación entre servicios.\n- **`monolito-tradicional`**: Descartado porque acopla la interfaz de usuario al ciclo de vida del servidor, dificultando la experiencia rica de cliente SPA requerida para el calendario.\n- **`serverless-baas`**: Descartado debido a latencias de arranque en frío en consultas frecuentes y menor previsibilidad de costos.\n\n## 5. Componentes de Despliegue\n\n1. **`web-spa` (Frontend Web SPA)**: Interfaz interactiva de usuario desarrollada en React + TypeScript para visualización y gestión de rotaciones.\n2. **`api-backend` (API Backend REST)**: Servicio backend en Node.js + Express que ejecuta las reglas de negocio, endpoints y validaciones de autorización.\n3. **`base-datos` (Base de Datos Relacional)**: Instancia de PostgreSQL 15 encargada de la persistencia transaccional y relaciones de integridad."
+      "order": 2,
+      "title": "Reglas de negocio en el backend",
+      "description": "Implementar la detección de solapamientos y la verificación de turnos completos como funciones puras, antes de exponerlas por la API.",
+      "refs": ["sin-turnos-solapados", "publicacion-sin-huecos"]
+    },
+    {
+      "order": 3,
+      "title": "Autenticación y autorización por rol",
+      "description": "Resolver el rol de la sesión y aplicar la matriz de autorización en cada endpoint, incluida la regla de que solo el líder de la rotación la modifica.",
+      "refs": ["solo-lider-asigna", "agentes-solo-ven-publicadas"]
+    },
+    {
+      "order": 4,
+      "title": "Endpoints de rotaciones y turnos",
+      "description": "Construir los cinco endpoints con sus respuestas 4xx declaradas. Quedan listos cuando las pruebas de integración pasan contra la base real.",
+      "refs": [
+        "listar-rotaciones",
+        "crear-rotacion",
+        "listar-turnos",
+        "asignar-turno",
+        "publicar-rotacion"
+      ]
+    },
+    {
+      "order": 5,
+      "title": "Pantallas del líder",
+      "description": "Construir la creación de la rotación y el editor de turnos, mostrando junto a cada turno los conflictos que devuelve la API al asignarlo.",
+      "refs": ["nueva-rotacion", "editor-de-rotacion"]
+    },
+    {
+      "order": 6,
+      "title": "Calendario de turnos",
+      "description": "Construir el calendario que ven los agentes, destacando los turnos propios y con un estado vacío para rotaciones sin turnos.",
+      "refs": ["calendario-de-turnos"]
     }
-  ]
+  ],
+  "testingStrategy": {
+    "unit": [
+      {
+        "description": "Dos turnos del mismo agente que se tocan en un extremo no se solapan; si comparten un minuto, sí.",
+        "refs": ["sin-turnos-solapados"]
+      },
+      {
+        "description": "Una rotación con un solo turno sin agente no se puede publicar; con todos asignados, sí.",
+        "refs": ["publicacion-sin-huecos"]
+      }
+    ],
+    "integration": [
+      {
+        "description": "Asignar un turno que se solapa con otro del mismo agente responde 200 con el conflicto en el cuerpo; publicar mientras siga solapado responde 409 y enumera los turnos.",
+        "refs": ["asignar-turno"]
+      },
+      {
+        "description": "Publicar una rotación con turnos descubiertos responde 409; un agente que intenta publicar recibe 403.",
+        "refs": ["publicar-rotacion"]
+      },
+      {
+        "description": "Sin sesión, cada endpoint responde 401. Un agente que pide los turnos de un borrador recibe 404.",
+        "refs": ["listar-rotaciones", "listar-turnos"]
+      },
+      {
+        "description": "Crear una rotación con un rol distinto de líder responde 403.",
+        "refs": ["crear-rotacion"]
+      }
+    ],
+    "e2e": [
+      {
+        "description": "El líder crea la rotación del mes, asigna todos los turnos, la publica, y un agente la abre en el calendario y ve sus turnos destacados.",
+        "refs": ["nueva-rotacion", "editor-de-rotacion", "calendario-de-turnos"]
+      }
+    ],
+    "edgeCases": [
+      {
+        "description": "Si ningún agente puede cubrir un turno sin solaparse, el editor lo muestra como descubierto y la publicación sigue bloqueada.",
+        "refs": ["mes-sin-agentes-disponibles"]
+      },
+      {
+        "description": "Dos líderes asignan el mismo turno a la vez: la primera asignación queda y la segunda recibe 409 en vez de sobrescribirla.",
+        "refs": ["edicion-simultanea"]
+      },
+      {
+        "description": "Un agente que deja la rotación libera sus turnos, que vuelven a contar como descubiertos.",
+        "refs": ["agente-sale-del-equipo"]
+      },
+      {
+        "description": "Una rotación recién creada se muestra como un calendario con todos los turnos descubiertos, no como un error.",
+        "refs": ["mes-sin-turnos"]
+      }
+    ]
+  },
+  "architectureNotes": "La aplicación web (`web-spa`) sirve las tres pantallas y nunca habla con la base de datos: todo pasa por `api-backend`, que expone los cinco endpoints bajo el prefijo de la API y es el único lugar donde se hacen cumplir las reglas de negocio y la matriz de autorización. La interfaz oculta acciones por rol solo por comodidad; la decisión la toma siempre el backend.\n\nUna asignación de turno recorre el sistema así: el editor de la rotación envía la asignación, `api-backend` verifica que quien la pide es el líder de esa rotación, guarda la asignación en `base-datos` y devuelve los solapamientos que genera para que el editor los muestre. Si otra persona modificó el turno entretanto, responde 409 en vez de sobrescribirlo. Al publicar, `api-backend` vuelve a comprobar que no queden turnos descubiertos ni solapados."
 }

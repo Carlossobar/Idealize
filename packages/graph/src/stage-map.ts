@@ -41,3 +41,17 @@ export function sectionAlreadyProduced(
   const section = state[SECTION_FOR_STAGE[stage]];
   return section !== null && section.provenance.producedBy === specialistForStage(stage);
 }
+
+/**
+ * La etapa reutiliza la sección tal como quedó aprobada, sin llamar a su
+ * especialista ni a los validadores. Deja de hacerlo en cuanto una persona la
+ * rechaza: sus notas solo sirven si el especialista vuelve a correr.
+ */
+export function reusesApprovedSection(
+  state: Pick<ProjectState, SectionKey | 'stages'>,
+  stage: StageId,
+): boolean {
+  return (
+    sectionAlreadyProduced(state, stage) && (state.stages[stage]?.rejectionNotes.length ?? 0) === 0
+  );
+}

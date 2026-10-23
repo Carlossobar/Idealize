@@ -274,8 +274,10 @@ describe('A6 DocWriter — golden set', () => {
       answeredQuestions: [],
       rejectionNotes: [],
     });
+  const documentos = () =>
+    a6DocWriter.assemble!(a6DocWriter.contract.output.parse(GOLDEN.a6), input());
 
-  it('valida contra el schema del contrato', () => {
+  it('la narrativa valida contra el schema del contrato', () => {
     const result = a6DocWriter.contract.output.safeParse(GOLDEN.a6);
     if (!result.success) {
       throw new Error(`No valida:\n${JSON.stringify(result.error.issues, null, 2)}`);
@@ -283,31 +285,60 @@ describe('A6 DocWriter — golden set', () => {
     expect(result.success).toBe(true);
   });
 
-  it('pasa los postchecks', () => {
-    const output = a6DocWriter.contract.output.parse(GOLDEN.a6);
+  it('los documentos armados validan contra el schema de la etapa y pasan los postchecks', () => {
+    const output = documentos();
+    expect(a6DocWriter.stageOutput!.safeParse(output).success).toBe(true);
     expect(a6DocWriter.postcheck(output, input())).toEqual([]);
   });
 
   it('genera exactamente los dos documentos finales autocontenidos', () => {
-    const output = a6DocWriter.contract.output.parse(GOLDEN.a6);
+    const output = documentos();
     expect(output.documents).toHaveLength(2);
     const kinds = output.documents.map((d) => d.kind).sort();
     expect(kinds).toEqual(['arquitectura', 'especificacion-producto']);
   });
 
   it('especificacion-producto.md incluye un párrafo/sección de estrategia de testing', () => {
-    const output = a6DocWriter.contract.output.parse(GOLDEN.a6);
-    const docSpec = output.documents.find((d) => d.kind === 'especificacion-producto')!;
+    const docSpec = documentos().documents.find((d) => d.kind === 'especificacion-producto')!;
     const lower = docSpec.markdown.toLowerCase();
     expect(lower).toContain('testing');
     expect(lower).toContain('unitarias');
   });
 
   it('ambos documentos no contienen referencias colgantes', () => {
-    const output = a6DocWriter.contract.output.parse(GOLDEN.a6);
-    for (const doc of output.documents) {
+    for (const doc of documentos().documents) {
       expect(doc.danglingReferences).toEqual([]);
       expect(doc.markdown.length).toBeGreaterThanOrEqual(500);
     }
+  });
+
+  it('vuelca cada id aprobado tal cual, sin pasar por el modelo', () => {
+    const state = fullState();
+    const docSpec = documentos().documents.find((d) => d.kind === 'especificacion-producto')!;
+    const aprobados = [
+      ...state.discovery!.value.requirements.map((r) => r.id),
+      ...state.discovery!.value.businessRules.map((r) => r.id),
+      ...state.discovery!.value.edgeCases.map((c) => c.id),
+      ...state.dataModel!.value.entities.flatMap((e) => e.attributes.map((a) => a.name)),
+      ...state.apiSpec!.value.endpoints.map((e) => e.id),
+      ...state.uxSpec!.value.screens.map((p) => p.route),
+    ];
+    for (const valor of aprobados) expect(docSpec.markdown).toContain(valor);
+  });
+
+  it('a la narrativa le llega un resumen, no el estado completo', () => {
+    const state = fullState();
+    // Lo que recibía cuando transcribía los documentos: cada sección completa.
+    // En este caso el resumen mide el 60 % de eso.
+    const completo = [
+      state.discovery!.value,
+      state.dataModel!.value,
+      state.apiSpec!.value,
+      state.uxSpec!.value,
+      state.architecture!.value,
+    ].map((seccion) => JSON.stringify(seccion, null, 2));
+    expect(a6DocWriter.renderUserContent(input()).length).toBeLessThan(
+      completo.join('').length * 0.65,
+    );
   });
 });

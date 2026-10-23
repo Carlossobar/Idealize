@@ -244,6 +244,12 @@ agente:
   `low`.
 - **V1 y V2 son la mitad del costo.** Leen unos 23.000 tokens por llamada, dos
   veces por etapa, y sin caché.
+- **Después de la corrida 6 (pendiente de medir).** A6 ya no transcribe: una
+  plantilla vuelca las secciones aprobadas y el modelo redacta solo el
+  resumen, el plan, la estrategia de testing y las notas de arquitectura, con
+  un resumen del proyecto como entrada. V1 y V2 no revalidan el discovery en
+  las etapas 2 y 3, no corren en la etapa final (los ids que cita A6 se
+  comprueban en su postcheck) y ya no reciben el candidato dos veces.
 - Cada error de salida queda en el registro de errores de los agentes
   (`IDEALIZE_AGENT_ERROR_LOG`), que se resume con `errores`. El primer ajuste
   que salió de ahí: el prompt compartido pedía ids "en kebab-case en español"
