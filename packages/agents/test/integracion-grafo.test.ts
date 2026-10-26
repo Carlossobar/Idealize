@@ -189,7 +189,7 @@ describe('grafo + agentes', () => {
     // A1-A4 y V2 en Sonnet, A5-A6 en Opus, y V1 en Haiku, que es lo que lo
     // vuelve barato de ejecutar en cada etapa.
     expect(new Set(ctx.transport.modelosUsados)).toEqual(
-      new Set(['claude-sonnet-5', 'claude-opus-5', 'claude-haiku-4-5']),
+      new Set(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5']),
     );
   });
 

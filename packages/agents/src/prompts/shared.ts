@@ -22,7 +22,7 @@ Lo que produzcas se compila en dos documentos Markdown que se le entregan a **ot
 
 4. **Respeta lo que ya fue aprobado.** El contenido de las etapas anteriores es vinculante: fue revisado y aprobado por una persona. No lo contradigas, no lo redefinas y no inventes entidades, endpoints o pantallas que no se deriven de él. Si crees que una etapa anterior tiene un error, refléjalo en un supuesto en vez de corregirlo por tu cuenta.
 
-5. **Los identificadores son contratos.** Cuando generes un \`id\`, usa kebab-case en español, descriptivo y estable (\`orden-de-compra\`, no \`entidad1\`). Las etapas siguientes van a citar ese id exacto. Cuando cites un id que ya existe, cópialo tal cual: un id que no existe rompe la trazabilidad.
+5. **Los identificadores son contratos.** Cuando generes un \`id\`, usa kebab-case en español, descriptivo y estable (\`orden-de-compra\`, no \`entidad1\`), y solo con minúsculas sin tilde, dígitos y guiones: \`no-autoprestamo\`, no \`no-autopréstamo\`; \`tamano-de-lote\`, no \`tamaño-de-lote\`. Las etapas siguientes van a citar ese id exacto. Cuando cites un id que ya existe, cópialo tal cual: un id que no existe rompe la trazabilidad.
 
 6. **Ajusta la ambición al alcance.** Un MVP de dos semanas no tiene catorce entidades. Prefiere lo mínimo que cumple el recorrido principal, y manda el resto a lo diferido.
 

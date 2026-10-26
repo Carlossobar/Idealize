@@ -9,7 +9,7 @@ import {
 } from '@idealize/schemas';
 import type { GraphState, GraphUpdate } from './annotation.js';
 import { toProjectState } from './annotation.js';
-import { SECTION_FOR_STAGE, sectionAlreadyProduced, specialistForStage } from './stage-map.js';
+import { SECTION_FOR_STAGE, reusesApprovedSection, specialistForStage } from './stage-map.js';
 import type { GateDecision, GateRequest, StageExecution } from './execution.js';
 
 /** Ciclos especialista→validador antes de escalar la duda al usuario. */
@@ -43,14 +43,15 @@ export interface NodeDeps {
 /**
  * Ejecuta el especialista de la etapa actual. Si la sección ya fue producida
  * por ese mismo agente (el caso de A1, que cubre tres etapas de una), no vuelve
- * a llamarlo y deja pasar el candidato al validador.
+ * a llamarlo y deja pasar el candidato al validador, salvo que una persona haya
+ * rechazado la etapa: entonces corre con sus notas.
  */
 export function makeSpecialistNode({ execution, now = () => new Date().toISOString() }: NodeDeps) {
   return async (state: GraphState): Promise<GraphUpdate> => {
     const stage = state.meta.currentStage;
     const at = now();
 
-    if (sectionAlreadyProduced(state, stage)) {
+    if (reusesApprovedSection(state, stage)) {
       const section = state[SECTION_FOR_STAGE[stage]];
       return {
         candidate: section!.value,
@@ -102,6 +103,25 @@ export function makeValidateNode({ execution, now = () => new Date().toISOString
   return async (state: GraphState): Promise<GraphUpdate> => {
     const stage = state.meta.currentStage;
     const at = now();
+
+    // La sección reutilizada ya pasó por los validadores en la etapa que la
+    // produjo y una persona la aprobó: validarla otra vez es pagar dos veces
+    // por el mismo veredicto. Es el caso de A1 en sus etapas 2 y 3.
+    if (reusesApprovedSection(state, stage)) {
+      return {
+        findings: [],
+        stages: patchStage(state.stages, stage, { status: 'awaiting-approval', updatedAt: at }),
+        history: [
+          event(
+            stage,
+            'graph',
+            'validation-passed',
+            'Validada en la etapa que la produjo; no se vuelve a validar.',
+            at,
+          ),
+        ],
+      };
+    }
 
     const verdict = await execution.validate({
       stage,

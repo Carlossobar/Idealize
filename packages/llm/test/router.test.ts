@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   AgentOutputParseError,
+  AgentOutputTruncatedError,
   CostLedger,
   LlmRouter,
   ModelRefusalError,
@@ -32,7 +33,7 @@ describe('ruteo por agente', () => {
     const { transport, router } = build();
     transport.enqueue({ output: validOutput });
     await router.invoke({ agentId: 'A5_ARCHITECT', ...baseCall });
-    expect(transport.requests[0]!.model).toBe('claude-opus-5');
+    expect(transport.requests[0]!.model).toBe('claude-opus-5-5');
   });
 
   it('respeta el override de entorno', async () => {
@@ -46,7 +47,7 @@ describe('ruteo por agente', () => {
 
   it('routeFor expone la ruta configurada', () => {
     const { router } = build();
-    expect(router.routeFor('V1_CONSISTENCY').model).toBe('claude-haiku-4-5');
+    expect(router.routeFor('V1_CONSISTENCY').model).toBe('claude-haiku-5-5');
   });
 });
 
@@ -143,6 +144,16 @@ describe('validación de la salida', () => {
     await expect(router.invoke({ agentId: 'A1_DISCOVERY', ...baseCall })).rejects.toThrow(
       AgentOutputParseError,
     );
+  });
+
+  it('una salida cortada por el tope dice cuál tope subir', async () => {
+    const { transport, router } = build();
+    transport.enqueue({ output: null, stopReason: 'max_tokens' });
+    const fallo = router.invoke({ agentId: 'A1_DISCOVERY', ...baseCall });
+    await expect(fallo).rejects.toThrow(AgentOutputTruncatedError);
+    await expect(fallo).rejects.toThrow(/tope de 32000 tokens.*IDEALIZE_MAX_TOKENS_A1_DISCOVERY/);
+    // Sigue siendo un error de salida para quien ya los maneja.
+    await expect(fallo).rejects.toThrow(AgentOutputParseError);
   });
 
   it('cobra igual los tokens de una salida inválida: ya se gastaron', async () => {

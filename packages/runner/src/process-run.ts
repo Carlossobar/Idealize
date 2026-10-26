@@ -1,5 +1,12 @@
 import type { Pool } from '@idealize/db';
-import { claimRun, findProjectById, listMembers, recordAudit, setRunStatus } from '@idealize/db';
+import {
+  claimRun,
+  documentTextsFor,
+  findProjectById,
+  listMembers,
+  recordAudit,
+  setRunStatus,
+} from '@idealize/db';
 import { Command, buildIdealizeGraph, type BuildGraphOptions } from '@idealize/graph';
 import {
   RunCommand,
@@ -115,6 +122,9 @@ async function initialState(
     runId: command.runId,
     title: proyecto.title,
     rawIdea: proyecto.rawIdea,
+    // Los documentos se toman al empezar: los que se suban durante la corrida
+    // aplican a la siguiente, para que A1 no cambie de insumo a mitad de camino.
+    documents: await documentTextsFor(deps.pool, proyecto.id),
     createdBy: startedBy,
     memberIds: miembros.map((m) => m.userId),
     ...(deps.now ? { now: deps.now() } : {}),

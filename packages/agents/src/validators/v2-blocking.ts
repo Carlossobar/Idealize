@@ -21,13 +21,14 @@ export const v2BlockingGate: Validator<typeof V2Input> = {
   },
 
   renderUserContent(input) {
-    const graph = projectGraph(input.stage, input.state, input.candidate);
+    // Solo lo aprobado: el candidato va completo más abajo.
+    const graph = projectGraph(input.stage, input.state, null);
     const respondidas = answeredQuestions(input.state);
 
     return [
       `# Etapa en curso: ${input.stage}`,
       '',
-      projectDigest(graph),
+      projectDigest(graph) || 'Todavía no hay etapas aprobadas.',
       '',
       '## Candidato de la etapa en curso',
       '',

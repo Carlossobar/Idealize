@@ -1,4 +1,4 @@
-export { createApp, type AppDeps } from './app.js';
+export { createApp, type AppDeps, type PublicConfig } from './app.js';
 export * from './auth/session.js';
 export * from './auth/passwords.js';
 export * from './auth/oidc.js';

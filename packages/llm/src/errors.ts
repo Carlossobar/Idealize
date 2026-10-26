@@ -18,9 +18,33 @@ export class AgentOutputParseError extends Error {
   constructor(
     readonly agentId: string,
     readonly issues: unknown,
+    /**
+     * El JSON que devolvió el modelo, si devolvió uno. Permite que el grafo lo
+     * trate como un candidato con errores de schema y reintente con feedback.
+     */
+    readonly output: unknown = null,
   ) {
     super(`La salida de ${agentId} no valida contra su schema declarado.`);
     this.name = 'AgentOutputParseError';
+  }
+}
+
+/**
+ * La salida llegó al tope de tokens y quedó cortada, sin JSON que validar. Es
+ * un `AgentOutputParseError` para quien ya lo maneja, con un motivo que dice
+ * qué ajustar: el tope del agente, no su prompt.
+ */
+export class AgentOutputTruncatedError extends AgentOutputParseError {
+  constructor(
+    agentId: string,
+    issues: unknown,
+    readonly maxTokens: number,
+  ) {
+    super(agentId, issues, null);
+    this.message =
+      `La salida de ${agentId} llegó al tope de ${maxTokens} tokens y quedó cortada. ` +
+      `Se puede subir con IDEALIZE_MAX_TOKENS_${agentId} (hasta 64000).`;
+    this.name = 'AgentOutputTruncatedError';
   }
 }
 

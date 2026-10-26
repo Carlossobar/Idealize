@@ -66,7 +66,7 @@ export const a5Architect: Specialist<typeof A5Input, typeof A5_Architect.output>
       }),
       block('Catálogo de arquitecturas base disponibles', input.catalog),
       renderFeedback(input.feedback),
-      'Produce el objeto JSON con la decisión de arquitectura: arquitectura seleccionada, versión del catálogo, justificación (explicando el match en ambos ejes: topología y modelo de despliegue), puntuación en los 6 criterios, alternativas descartadas y componentes de despliegue.',
+      'Produce el objeto JSON con la decisión de arquitectura: arquitectura seleccionada, versión del catálogo, justificación (explicando el match en ambos ejes: topología y modelo de despliegue), puntuación en los 6 criterios, alternativas descartadas, componentes de despliegue con su zona y los flujos entre ellos.',
     ].join('\n');
   },
 
@@ -144,6 +144,21 @@ export const a5Architect: Specialist<typeof A5Input, typeof A5_Architect.output>
         problemas.push(`El componente de despliegue "${comp.id}" está declarado más de una vez.`);
       }
       componentIds.add(comp.id);
+    }
+
+    // Los flujos solo pueden unir componentes declarados: una arista colgante
+    // deja al diagrama con una flecha que no llega a ninguna caja.
+    for (const flujo of output.connections) {
+      for (const extremo of [flujo.from, flujo.to]) {
+        if (!componentIds.has(extremo)) {
+          problemas.push(
+            `El flujo "${flujo.from} → ${flujo.to}" cita el componente "${extremo}", que no está declarado.`,
+          );
+        }
+      }
+      if (flujo.from === flujo.to) {
+        problemas.push(`El flujo "${flujo.from} → ${flujo.to}" une un componente consigo mismo.`);
+      }
     }
 
     return problemas;

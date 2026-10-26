@@ -5,23 +5,29 @@
   "type": "module",
   "main": "./dist/index.js",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "start": "node dist/server.js",
+    "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
+    "start": "node --env-file-if-exists=../../.env dist/server.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.typecheck.json",
     "test": "vitest run"
   },
   "dependencies": {
+    "@idealize/agents": "workspace:*",
     "@idealize/db": "workspace:*",
     "@idealize/graph": "workspace:*",
+    "@idealize/llm": "workspace:*",
+    "@idealize/runner": "workspace:*",
     "@idealize/schemas": "workspace:*",
     "express": "^5.2.1",
     "jose": "^6.2.12",
+    "mammoth": "^1.13.0",
+    "unpdf": "^1.9.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
     "@types/supertest": "^6.0.2",
+    "jszip": "^3.10.2",
     "supertest": "^7.1.1"
   },
   "types": "./dist/index.d.ts",

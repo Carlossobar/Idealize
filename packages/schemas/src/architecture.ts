@@ -22,6 +22,8 @@ export const DeploymentModel = z.enum([
 ]);
 
 /** Ejes puntuados con los que A5 compara candidatas. */
+const Puntaje = z.number().int().min(1).max(5);
+
 export const ArchitectureCriterion = z.enum([
   'escala-esperada',
   'complejidad-de-dominio',
@@ -49,13 +51,34 @@ export const ArchitectureCatalogEntry = z.object({
   tradeoffs: z.array(NonEmptyText).min(1),
 });
 
+/** Zona del diagrama en la que se dibuja un componente. */
+export const ArchitectureZone = z.enum(['externo', 'nube', 'computo', 'datos']);
+
+/** Flujo dirigido entre dos componentes de la decisión. */
+export const ArchitectureConnection = z.object({
+  from: Slug,
+  to: Slug,
+  label: NonEmptyText.max(40),
+});
+
 /** Decisión de A5, con la justificación y las alternativas descartadas. */
 export const ArchitectureDecision = z.object({
   selectedId: ArchitectureId,
   catalogVersion: z.number().int().min(1),
   rationale: NonEmptyText.describe('Por qué gana, contra los criterios puntuados'),
-  /** Puntaje que A5 asignó al proyecto en cada criterio (no el del catálogo). */
-  projectScores: z.record(ArchitectureCriterion, z.number().int().min(1).max(5)),
+  /**
+   * Puntaje que A5 asignó al proyecto en cada criterio (no el del catálogo).
+   *
+   * Es un objeto con una propiedad por criterio y no un `z.record`: el
+   * `zodOutputFormat` del SDK traduce un record con claves de enum a
+   * `properties: {}` con `additionalProperties: false`, y con la salida
+   * restringida al schema el modelo solo puede escribir `{}` (ID-203).
+   */
+  projectScores: z.strictObject(
+    Object.fromEntries(ArchitectureCriterion.options.map((criterio) => [criterio, Puntaje])) as {
+      [K in z.infer<typeof ArchitectureCriterion>]: typeof Puntaje;
+    },
+  ),
   rejected: z
     .array(
       z.object({
@@ -72,15 +95,28 @@ export const ArchitectureDecision = z.object({
         name: NonEmptyText,
         responsibility: NonEmptyText,
         technology: NonEmptyText,
+        /**
+         * Dónde vive el componente en el diagrama: fuera del sistema (personas,
+         * proveedores), en la nube, en el cómputo que corre el código o en la
+         * capa de datos. Ordena el dibujo sin que A5 tenga que dar coordenadas.
+         */
+        zone: ArchitectureZone.default('nube'),
       }),
     )
     .default([]),
+  /**
+   * Flujos entre componentes, con un rótulo corto (`HTTPS`, `encola`, `SQL`).
+   * Son las aristas del diagrama de arquitectura; sin ellas solo hay cajas.
+   */
+  connections: z.array(ArchitectureConnection).default([]),
   confidence: Confidence,
 });
 
 export type ArchitectureId = z.infer<typeof ArchitectureId>;
 export type ArchitectureCatalogEntry = z.infer<typeof ArchitectureCatalogEntry>;
 export type ArchitectureDecision = z.infer<typeof ArchitectureDecision>;
+export type ArchitectureZone = z.infer<typeof ArchitectureZone>;
+export type ArchitectureConnection = z.infer<typeof ArchitectureConnection>;
 
 /**
  * Catálogo semilla con las cinco arquitecturas base (versión 1).
@@ -217,4 +253,3 @@ export const DEFAULT_ARCHITECTURE_CATALOG: readonly ArchitectureCatalogEntry[] =
     ],
   },
 ];
-

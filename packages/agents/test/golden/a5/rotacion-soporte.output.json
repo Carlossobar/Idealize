@@ -26,23 +26,50 @@
   ],
   "components": [
     {
+      "id": "usuario",
+      "name": "Líderes y agentes de soporte",
+      "responsibility": "Consultan el calendario de turnos y piden cambios desde el navegador",
+      "technology": "Navegador web",
+      "zone": "externo"
+    },
+    {
       "id": "web-spa",
       "name": "Frontend Web SPA",
       "responsibility": "Interfaz interactiva de calendario de turnos y gestión de rotaciones",
-      "technology": "React + TypeScript"
+      "technology": "React + TypeScript",
+      "zone": "nube"
     },
     {
       "id": "api-backend",
       "name": "API Backend REST",
       "responsibility": "Reglas de negocio, validación de solapamiento de turnos y autorización",
-      "technology": "Node.js + Express"
+      "technology": "Node.js + Express",
+      "zone": "computo"
     },
     {
       "id": "base-datos",
       "name": "Base de Datos Relacional",
       "responsibility": "Persistencia de agentes, turnos y rotaciones con integridad referencial",
-      "technology": "PostgreSQL 15"
+      "technology": "PostgreSQL 15",
+      "zone": "datos"
     }
   ],
-  "confidence": 0.9
+  "confidence": 0.9,
+  "connections": [
+    {
+      "from": "usuario",
+      "to": "web-spa",
+      "label": "HTTPS"
+    },
+    {
+      "from": "web-spa",
+      "to": "api-backend",
+      "label": "/api JSON"
+    },
+    {
+      "from": "api-backend",
+      "to": "base-datos",
+      "label": "SQL"
+    }
+  ]
 }

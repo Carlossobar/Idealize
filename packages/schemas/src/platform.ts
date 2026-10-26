@@ -55,6 +55,12 @@ export const Membership = z.object({
   createdAt: Timestamp,
 });
 
+/** Membresía con lo que la interfaz necesita para mostrar a la persona. */
+export const MemberWithUser = Membership.extend({
+  email: z.email(),
+  displayName: NonEmptyText,
+});
+
 /** Decisión humana sobre una etapa, tal como queda registrada. */
 export const StageDecision = z.object({
   id: z.uuid(),
@@ -76,6 +82,29 @@ export const AuditEntityType = z.enum([
   'run',
   'artifact',
 ]);
+
+/** Formatos de documento que se pueden adjuntar a un proyecto (ID-196). */
+export const DOCUMENT_MEDIA_TYPES = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/markdown',
+  'text/plain',
+] as const;
+
+export const DocumentMediaType = z.enum(DOCUMENT_MEDIA_TYPES);
+
+/** Documento adjunto, tal como se lista: sin el archivo ni el texto completo. */
+export const ProjectDocument = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  name: NonEmptyText,
+  mediaType: DocumentMediaType,
+  sizeBytes: z.number().int().min(1),
+  /** Caracteres de texto extraído: lo que A1 va a leer. */
+  textLength: z.number().int().min(1),
+  uploadedBy: UserId,
+  uploadedAt: Timestamp,
+});
 
 /**
  * Sección del estado que se guarda como artefacto aprobado (ID-95). Los
@@ -129,8 +158,11 @@ export const AuditEntry = z.object({
 export type PlatformUser = z.infer<typeof PlatformUser>;
 export type ProjectSummary = z.infer<typeof ProjectSummary>;
 export type Membership = z.infer<typeof Membership>;
+export type MemberWithUser = z.infer<typeof MemberWithUser>;
 export type StageDecision = z.infer<typeof StageDecision>;
 export type AuditEntry = z.infer<typeof AuditEntry>;
 export type AuditEntityType = z.infer<typeof AuditEntityType>;
 export type ArtifactSection = z.infer<typeof ArtifactSection>;
+export type DocumentMediaType = z.infer<typeof DocumentMediaType>;
+export type ProjectDocument = z.infer<typeof ProjectDocument>;
 export type ProjectArtifact = z.infer<typeof ProjectArtifact>;

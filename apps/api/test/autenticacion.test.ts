@@ -365,6 +365,32 @@ describe.skipIf(!DATABASE_URL)('autenticación', () => {
       expect(vuelta.status).toBe(400);
     });
 
+    it('con la web configurada, vuelve a ella con el token en el fragmento', async () => {
+      const flujo = await iniciarFlujo(appConIdp(idpCaido));
+      const conWeb = createApp({
+        pool,
+        sessionSecret: SECRET,
+        oidc: OIDC,
+        fetchImpl: idpQueDevuelve(await idToken(flujo.nonce)),
+        keyStore: createLocalJWKSet({ keys: [jwks] }),
+        secureCookies: false,
+        postLoginRedirect: 'http://localhost:5173/auth/vuelta',
+      });
+
+      const vuelta = await request(conWeb)
+        .get(`/auth/entra-id/callback?code=codigo&state=${flujo.state}`)
+        .set('Cookie', flujo.cookie);
+
+      expect(vuelta.status).toBe(302);
+      const destino = new URL(vuelta.headers['location']!);
+      expect(destino.origin + destino.pathname).toBe('http://localhost:5173/auth/vuelta');
+      // En el fragmento y no en la query: el navegador no lo manda a ningún servidor.
+      expect(destino.search).toBe('');
+      const token = new URLSearchParams(destino.hash.slice(1)).get('token')!;
+      const yo = await request(app).get('/auth/yo').set('Authorization', `Bearer ${token}`);
+      expect(yo.status).toBe(200);
+    });
+
     it('no filtra qué parte de la validación falló', async () => {
       const flujo = await iniciarFlujo(appConIdp(idpCaido));
       const conToken = appConIdp(

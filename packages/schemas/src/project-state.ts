@@ -13,12 +13,23 @@ import { GeneratedDocuments } from './documents.js';
 /** Versión del contrato de estado. Un checkpoint viejo con otra versión no se reanuda a ciegas. */
 export const SCHEMA_VERSION = '1.0.0';
 
+/**
+ * Documento que el usuario adjuntó para describir el proyecto (ID-196), ya
+ * convertido a texto. Es insumo de A1, igual que `rawIdea`.
+ */
+export const ContextDocument = z.object({
+  name: NonEmptyText,
+  text: NonEmptyText,
+});
+
 export const ProjectMeta = z.object({
   projectId: z.uuid(),
   runId: z.uuid(),
   title: NonEmptyText.max(200),
   /** Idea informal tal como la escribió el usuario. Es el insumo de A1. */
   rawIdea: NonEmptyText,
+  /** Documentos adjuntos al iniciar la corrida. Los que se suban después aplican a la siguiente. */
+  documents: z.array(ContextDocument).default([]),
   createdBy: UserId,
   createdAt: Timestamp,
   /** Miembros con acceso. Los proyectos son privados por defecto. */
@@ -84,6 +95,7 @@ export const ProjectState = z.object({
 
 export type ProjectState = z.infer<typeof ProjectState>;
 export type ProjectMeta = z.infer<typeof ProjectMeta>;
+export type ContextDocument = z.infer<typeof ContextDocument>;
 export type StateEvent = z.infer<typeof StateEvent>;
 
 /** Preguntas bloqueantes todavía sin responder. Si hay alguna, el grafo no avanza. */
@@ -97,6 +109,7 @@ export function createInitialProjectState(input: {
   runId: string;
   title: string;
   rawIdea: string;
+  documents?: { name: string; text: string }[];
   createdBy: string;
   memberIds?: string[];
   tokenBudget?: number;
@@ -117,6 +130,7 @@ export function createInitialProjectState(input: {
       runId: input.runId,
       title: input.title,
       rawIdea: input.rawIdea,
+      documents: input.documents ?? [],
       createdBy: input.createdBy,
       createdAt: now,
       memberIds: input.memberIds ?? [input.createdBy],

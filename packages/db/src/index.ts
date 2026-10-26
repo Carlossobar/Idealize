@@ -8,3 +8,5 @@ export * from './approvals.js';
 export * from './audit.js';
 export * from './runs.js';
 export * from './artifacts.js';
+export * from './documents.js';
+export * from './copilot.js';

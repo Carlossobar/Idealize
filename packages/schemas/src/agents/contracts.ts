@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { z as zod } from 'zod';
-import type { ModelId } from '../cost.js';
+import type { EffortLevel, ModelId } from '../cost.js';
 import type { StageId } from '../stages.js';
 import { NonEmptyText } from '../common.js';
 import { ConsistencyFinding, OpenQuestion } from '../quality.js';
@@ -10,7 +10,8 @@ import { ConsistencyFinding, OpenQuestion } from '../quality.js';
  * antes de que llegue al gate humano: esos ocho son los que corren dentro del
  * grafo. T1, T2 y T4 quedan fuera del grafo —operan sobre el código de
  * Idealize y sobre las salidas de los demás—, pero se rutean y se contabilizan
- * igual, que es la razón de que vivan en la misma lista.
+ * igual, que es la razón de que vivan en la misma lista. C1, el copiloto, también
+ * corre fuera del grafo: conversa con las personas y nunca escribe en el estado.
  */
 export const AgentId = zod.enum([
   'A1_DISCOVERY',
@@ -24,6 +25,7 @@ export const AgentId = zod.enum([
   'T1_UNITTEST',
   'T2_APITEST',
   'T4_AGENTEVAL',
+  'C1_COPILOT',
 ]);
 
 export type AgentId = z.infer<typeof AgentId>;
@@ -53,9 +55,21 @@ export type AgentFeedback = z.infer<typeof AgentFeedback>;
  */
 export interface AgentContract<TInput extends z.ZodType, TOutput extends z.ZodType> {
   readonly id: AgentId;
-  readonly kind: 'specialist' | 'validator' | 'tester';
+  readonly kind: 'specialist' | 'validator' | 'tester' | 'assistant';
   readonly stages: readonly StageId[];
   readonly defaultModel: ModelId;
+  /**
+   * Esfuerzo por defecto (`output_config.effort`). Sin declarar es `high`.
+   * Baja a `low` en los agentes que clasifican o transcriben lo ya aprobado:
+   * la mayor parte de su salida cobrada era razonamiento, no JSON (ID-203).
+   */
+  readonly defaultEffort?: EffortLevel;
+  /**
+   * Tope de tokens de salida por defecto. Sin declarar es 16.000. Los
+   * agentes que razonan mucho antes de escribir lo necesitan más alto: una
+   * salida cortada no trae JSON que corregir y hace fallar la corrida (ID-203).
+   */
+  readonly defaultMaxTokens?: number;
   readonly description: string;
   readonly input: TInput;
   readonly output: TOutput;

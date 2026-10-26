@@ -23,6 +23,8 @@ export const V1Input = z.object({
 export const V1_Consistency = defineAgent({
   id: 'V1_CONSISTENCY',
   kind: 'validator',
+  // Sin `final-review`: los documentos vuelcan secciones que ya pasaron por
+  // aquí, y lo que A6 redacta se revisa con sus referencias en el postcheck.
   stages: [
     'problem-definition',
     'target-users',
@@ -31,9 +33,9 @@ export const V1_Consistency = defineAgent({
     'api-design',
     'frontend-design',
     'architecture',
-    'final-review',
   ],
-  defaultModel: 'claude-haiku-4-5',
+  defaultModel: 'claude-haiku-5-5',
+  defaultEffort: 'low',
   description:
     'Detecta contradicciones entre etapas. Corre después de las reglas deterministas y solo resuelve el residuo semántico.',
   input: V1Input,
@@ -53,6 +55,8 @@ export const V2Input = z.object({
 export const V2_BlockingGate = defineAgent({
   id: 'V2_BLOCKING',
   kind: 'validator',
+  // Sin `final-review`: los documentos vuelcan secciones que ya pasaron por
+  // aquí, y lo que A6 redacta se revisa con sus referencias en el postcheck.
   stages: [
     'problem-definition',
     'target-users',
@@ -61,9 +65,9 @@ export const V2_BlockingGate = defineAgent({
     'api-design',
     'frontend-design',
     'architecture',
-    'final-review',
   ],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'low',
   description:
     'Clasifica huecos de información en bloqueantes o diferibles y detiene el avance si quedan bloqueantes sin responder.',
   input: V2Input,

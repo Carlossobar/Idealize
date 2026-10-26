@@ -2,7 +2,7 @@ import { AnthropicFoundry } from '@anthropic-ai/foundry-sdk';
 import { DefaultAzureCredential, getBearerTokenProvider } from '@azure/identity';
 import { z } from 'zod';
 import { ModelId } from '@idealize/schemas';
-import { AnthropicTransport, type MessagesParseClient } from './transport.js';
+import { AnthropicTransport, type MessagesStreamClient } from './transport.js';
 
 /** Scope de Entra ID que acepta el endpoint de Claude en Foundry. */
 export const FOUNDRY_TOKEN_SCOPE = 'https://ai.azure.com/.default';
@@ -78,7 +78,7 @@ function createFoundryClient(config: FoundryConfig): AnthropicFoundry {
  * `AnthropicBatchTransport` (ver docs/adr/0002).
  */
 export class FoundryTransport extends AnthropicTransport {
-  constructor(config: FoundryConfig, client?: MessagesParseClient) {
+  constructor(config: FoundryConfig, client?: MessagesStreamClient) {
     super(client ?? createFoundryClient(config), (model) => deploymentFor(config, model));
   }
 }

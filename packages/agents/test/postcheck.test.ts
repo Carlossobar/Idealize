@@ -248,16 +248,33 @@ describe('A5 — postchecks', () => {
   it('detecta componentes de despliegue duplicados', () => {
     const output = base();
     output.components = [
-      { id: 'api', name: 'API 1', responsibility: 'Resp 1', technology: 'Node' },
-      { id: 'api', name: 'API 2', responsibility: 'Resp 2', technology: 'Node' },
+      { id: 'api', name: 'API 1', responsibility: 'Resp 1', technology: 'Node', zone: 'computo' },
+      { id: 'api', name: 'API 2', responsibility: 'Resp 2', technology: 'Node', zone: 'computo' },
     ];
     expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/declarado más de una vez/);
+  });
+
+  it('el golden no tiene flujos colgantes', () => {
+    expect(a5Architect.postcheck(base(), input)).toEqual([]);
+  });
+
+  it('detecta un flujo hacia un componente que no existe', () => {
+    const output = base();
+    output.connections.push({ from: 'api-backend', to: 'cola-inventada', label: 'encola' });
+    expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/"cola-inventada", que no está declarado/);
+  });
+
+  it('detecta un flujo de un componente consigo mismo', () => {
+    const output = base();
+    output.connections.push({ from: 'api-backend', to: 'api-backend', label: 'bucle' });
+    expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/consigo mismo/);
   });
 });
 
 describe('A6 — postchecks', () => {
   const input = a6DocWriter.buildInput(fullState(), feedback);
-  const base = () => a6DocWriter.contract.output.parse(clone(GOLDEN.a6));
+  const narrativa = () => a6DocWriter.contract.output.parse(clone(GOLDEN.a6));
+  const base = () => a6DocWriter.assemble!(narrativa(), input);
 
   it('detecta si falta la estrategia de testing en especificacion-producto.md', () => {
     const output = base();
@@ -276,6 +293,15 @@ describe('A6 — postchecks', () => {
     const output = base();
     output.documents[0]!.danglingReferences = ['seccion-inexistente'];
     expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/referencias colgantes/);
+  });
+
+  it('detecta un id inexistente citado por la narrativa', () => {
+    const conIdInventado = narrativa();
+    conIdInventado.testingStrategy.unit[0]!.refs = ['tabla-inexistente'];
+    const output = a6DocWriter.assemble!(conIdInventado, input);
+    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(
+      /referencias colgantes: tabla-inexistente/,
+    );
   });
 
   it('detecta un nombre de archivo incorrecto para arquitectura', () => {

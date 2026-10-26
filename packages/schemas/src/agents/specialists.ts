@@ -5,7 +5,7 @@ import { DataModel } from '../data-model.js';
 import { ApiSpec } from '../api-spec.js';
 import { UxSpec } from '../ux-spec.js';
 import { ArchitectureCatalogEntry, ArchitectureDecision } from '../architecture.js';
-import { GeneratedDocuments } from '../documents.js';
+import { DocumentNarrative } from '../documents.js';
 import { ProjectState } from '../project-state.js';
 import { AgentFeedback, defineAgent } from './contracts.js';
 
@@ -14,9 +14,24 @@ import { AgentFeedback, defineAgent } from './contracts.js';
  * pregunta o lo infiere, y lo que no puede inferir lo deja como pregunta
  * abierta para que V2 la clasifique.
  */
+/** Partes del discovery que se aprueban antes del alcance, cada una en su gate. */
+export const DiscoveryPart = z.enum(['problem', 'targetUsers']);
+export type DiscoveryPart = z.infer<typeof DiscoveryPart>;
+
 export const A1Input = z.object({
   title: NonEmptyText,
   rawIdea: NonEmptyText,
+  /** Documentos que el usuario adjuntó, en texto (ID-196). */
+  documents: z.array(z.object({ name: NonEmptyText, text: NonEmptyText })).default([]),
+  /**
+   * El discovery vigente, cuando A1 vuelve a correr porque una persona
+   * rechazó la etapa 2 o la 3. `locked` son las partes que ya se aprobaron en
+   * sus gates: se conservan tal cual, devuelva lo que devuelva el modelo.
+   */
+  current: z
+    .object({ discovery: DiscoveryOutput, locked: z.array(DiscoveryPart) })
+    .nullable()
+    .default(null),
   feedback: AgentFeedback,
 });
 
@@ -24,7 +39,8 @@ export const A1_Discovery = defineAgent({
   id: 'A1_DISCOVERY',
   kind: 'specialist',
   stages: ['problem-definition', 'target-users', 'mvp-scope'],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultMaxTokens: 32_000,
   description:
     'Convierte una idea informal en problema, usuarios objetivo, alcance MVP, recorrido principal, requisitos, reglas de negocio y casos borde.',
   input: A1Input,
@@ -41,7 +57,8 @@ export const A2_DataModel = defineAgent({
   id: 'A2_DATAMODEL',
   kind: 'specialist',
   stages: ['data-model'],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultMaxTokens: 32_000,
   description:
     'Deriva el modelo físico de base de datos: entidades, atributos tipados, PK/FK, cardinalidades e índices justificados.',
   input: A2Input,
@@ -59,7 +76,8 @@ export const A3_ApiDesigner = defineAgent({
   id: 'A3_APIDESIGNER',
   kind: 'specialist',
   stages: ['api-design'],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'low',
   description:
     'Especifica endpoints con método, ruta, parámetros, cuerpo, respuestas 2xx/4xx/5xx y la regla de autorización que el backend debe verificar.',
   input: A3Input,
@@ -78,7 +96,8 @@ export const A4_UxDesigner = defineAgent({
   id: 'A4_UXDESIGNER',
   kind: 'specialist',
   stages: ['frontend-design'],
-  defaultModel: 'claude-sonnet-5',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'low',
   description:
     'Produce el inventario de pantallas, el mapa de navegación, wireframes de baja fidelidad y la visibilidad por rol.',
   input: A4Input,
@@ -104,7 +123,8 @@ export const A5_Architect = defineAgent({
   id: 'A5_ARCHITECT',
   kind: 'specialist',
   stages: ['architecture'],
-  defaultModel: 'claude-opus-5',
+  defaultModel: 'claude-opus-5-5',
+  defaultMaxTokens: 32_000,
   description:
     'Selecciona una de las cinco arquitecturas base contra el catálogo versionado y justifica el descarte de las alternativas.',
   input: A5Input,
@@ -121,9 +141,12 @@ export const A6_DocWriter = defineAgent({
   id: 'A6_DOCWRITER',
   kind: 'specialist',
   stages: ['final-review'],
-  defaultModel: 'claude-opus-5',
+  defaultModel: 'claude-opus-5-5',
+  defaultEffort: 'low',
   description:
-    'Compila especificacion-producto.md y arquitectura.md, autocontenidos y sin referencias colgantes.',
+    'Redacta el resumen, el plan de implementación, la estrategia de testing y las notas de arquitectura de especificacion-producto.md y arquitectura.md; el resto se vuelca desde las secciones aprobadas.',
   input: A6Input,
-  output: GeneratedDocuments,
+  // La salida del modelo. La de la etapa, `GeneratedDocuments`, la arma
+  // `a6DocWriter.assemble` con esto y las secciones aprobadas.
+  output: DocumentNarrative,
 });

@@ -2,6 +2,10 @@ import { createPool } from '@idealize/db';
 import { createApp } from './app.js';
 import { entraIdConfig } from './auth/oidc.js';
 import { clerkConfig } from './auth/clerk.js';
+import { stageExecutionFromEnv } from '@idealize/agents';
+import { createCheckpointer, readPendingGate, readRunProgress } from '@idealize/graph';
+import { InProcessRunQueue } from '@idealize/runner';
+import type { RunDeps } from './runs/ports.js';
 
 /**
  * Arranque del proceso. Todo lo que se prueba vive en `createApp`; acá solo
@@ -58,20 +62,68 @@ if (clerk !== undefined && clerkWebhookSecret === undefined) {
   console.warn('Webhooks de Clerk deshabilitados: falta CLERK_WEBHOOK_SECRET.');
 }
 
-/**
- * La ejecución de etapas necesita la cola que consume el worker. Hasta que
- * ID-155 traiga el adaptador de Azure Storage Queue, las rutas de corridas
- * responden 503 y el resto de la API funciona igual.
- */
-console.warn('Ejecución de etapas deshabilitada: falta la cola de corridas (ID-155).');
-
 const pool = createPool();
+
+/**
+ * Ejecución de etapas. Con `RUN_QUEUE=external` la API solo encola y las
+ * corridas las procesa el worker (ID-155) desde Azure Storage Queue, que
+ * todavía no existe; mientras tanto, y siempre en local, las procesa una cola
+ * dentro de este mismo proceso con la misma `processRunCommand`.
+ *
+ * Los agentes responden con Claude si hay `ANTHROPIC_API_KEY` (o Foundry con
+ * `LLM_PROVIDER=foundry`) y con el golden set si no: el MVP corre recién
+ * clonado, sin credenciales ni gasto.
+ */
+const ejecucion = stageExecutionFromEnv();
+const checkpointer = await createCheckpointer();
+const runs: RunDeps | undefined =
+  process.env['RUN_QUEUE'] === 'external'
+    ? undefined
+    : {
+        queue: new InProcessRunQueue({
+          pool,
+          checkpointer,
+          executionFor: ejecucion.forRun,
+          onOutcome: (command, outcome) => {
+            const detalle = outcome.status === 'failed' ? `: ${outcome.error}` : '';
+            console.log(`Corrida ${command.runId} (${command.type}) → ${outcome.status}${detalle}`);
+          },
+        }),
+        readPendingGate: (runId) => readPendingGate(checkpointer, runId),
+        readProgress: (runId) => readRunProgress(checkpointer, runId),
+      };
+
+if (runs === undefined) {
+  console.warn('Ejecución de etapas deshabilitada: RUN_QUEUE=external y el worker todavía no existe (ID-155).');
+} else {
+  console.log(
+    `Corridas en este proceso; agentes en modo ${ejecucion.mode}${ejecucion.mode === 'demo' ? ' (golden set, sin llave de API)' : ''}.`,
+  );
+}
+
+const clerkPublishableKey = process.env['CLERK_PUBLISHABLE_KEY'] || undefined;
+const postLoginRedirect = process.env['WEB_POST_LOGIN_URL'] || undefined;
+
 const app = createApp({
   pool,
   sessionSecret,
   ...(oidc ? { oidc } : {}),
   ...(clerk ? { clerk } : {}),
   ...(clerkWebhookSecret ? { clerkWebhookSecret } : {}),
+  ...(runs ? { runs } : {}),
+  // El copiloto usa el mismo modo que los agentes: Claude, Foundry o el demo.
+  copilot: ejecucion.copilot,
+  ...(postLoginRedirect ? { postLoginRedirect } : {}),
+  publicConfig: {
+    llm: { mode: ejecucion.mode },
+    demoIdeas: ejecucion.demoCases.map(({ id, title, rawIdea }) => ({ id, title, rawIdea })),
+    auth: {
+      local: true,
+      entraId: oidc !== undefined,
+      // La web solo muestra Clerk si la API además lo puede validar.
+      clerk: clerk && clerkPublishableKey ? { publishableKey: clerkPublishableKey } : null,
+    },
+  },
 });
 const port = Number(process.env['PORT'] ?? 3000);
 

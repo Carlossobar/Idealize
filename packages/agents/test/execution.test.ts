@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { CostLedger, LlmRouter, loadRouterConfig } from '@idealize/llm';
+import { AgentOutputParseError, CostLedger, LlmRouter, loadRouterConfig } from '@idealize/llm';
 import type { LlmRequest, LlmResponse, LlmTransport } from '@idealize/llm';
-import type { ValidationVerdict } from '@idealize/schemas';
+import { GeneratedDocuments, type ValidationVerdict } from '@idealize/schemas';
 import {
   LlmStageExecution,
   MissingApprovedStageError,
@@ -23,7 +23,11 @@ class FakeTransport implements LlmTransport {
   readonly requests: LlmRequest<z.ZodType>[] = [];
 
   constructor(
-    private readonly outputs: { specialist: unknown; v1?: ValidationVerdict; v2?: ValidationVerdict },
+    private readonly outputs: {
+      specialist: unknown;
+      v1?: ValidationVerdict;
+      v2?: ValidationVerdict;
+    },
   ) {}
 
   async send<TSchema extends z.ZodType>(
@@ -89,6 +93,28 @@ describe('runSpecialist', () => {
     expect(result.producedBy).toBe('A2_DATAMODEL');
   });
 
+  it('una salida fuera de contrato pasa como candidato si queda un reintento', async () => {
+    const { execution } = buildDeterminista({ entities: [] });
+    const result = await execution.runSpecialist({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      feedback,
+    });
+    // `validate` la convierte en hallazgos SCHEMA y el grafo reintenta.
+    expect(result).toEqual({ value: { entities: [] }, producedBy: 'A2_DATAMODEL' });
+  });
+
+  it('en el último intento una salida fuera de contrato lanza: no puede llegar al gate', async () => {
+    const { execution } = buildDeterminista({ entities: [] });
+    await expect(
+      execution.runSpecialist({
+        stage: 'data-model',
+        state: estadoConDiscovery(),
+        feedback: { ...feedback, attempt: 2 },
+      }),
+    ).rejects.toThrow(AgentOutputParseError);
+  });
+
   it('usa el modelo configurado para ese agente y su prefijo estable', async () => {
     const { transport, execution } = buildDeterminista(GOLDEN.a2);
     await execution.runSpecialist({
@@ -98,7 +124,7 @@ describe('runSpecialist', () => {
     });
 
     const request = transport.requests[0]!;
-    expect(request.model).toBe('claude-sonnet-5');
+    expect(request.model).toBe('claude-sonnet-5-5');
     expect(request.system[0]!.text).toBe(a2DataModel.stablePrefix);
     expect(request.system[0]!.cacheable).toBe(true);
   });
@@ -193,6 +219,8 @@ describe('validate — capas deterministas', () => {
     });
     expect(verdict.passed).toBe(false);
     expect(verdict.findings[0]!.code).toBe('SCHEMA');
+    // El hallazgo dice qué puso el modelo, para que el reintento lo corrija.
+    expect(verdict.findings[0]!.message).toContain('(recibido: [])');
   });
 
   it('aplica también las reglas entre etapas, no solo el postcheck de la etapa', async () => {
@@ -210,6 +238,24 @@ describe('validate — capas deterministas', () => {
 
     expect(verdict.passed).toBe(false);
     expect(verdict.findings.map((f) => f.code)).toContain('PANTALLA_SIN_ENDPOINT');
+  });
+
+  it('un error que ya estaba en las secciones aprobadas no hace reintentar a otra etapa', async () => {
+    // Las pantallas aprobadas ya consumen un endpoint inexistente: A5 no puede
+    // arreglarlo, así que en arquitectura queda como aviso.
+    const estado = fullState();
+    estado.uxSpec!.value.screens[0]!.consumesEndpointIds = ['endpoint-que-no-existe'];
+
+    const { execution } = buildDeterminista(GOLDEN.a5);
+    const verdict = await execution.validate({
+      stage: 'architecture',
+      state: estado,
+      candidate: GOLDEN.a5,
+    });
+
+    expect(verdict.passed).toBe(true);
+    const heredado = verdict.findings.find((f) => f.code === 'PANTALLA_SIN_ENDPOINT');
+    expect(heredado?.severity).toBe('warning');
   });
 
   it('no gasta tokens cuando las reglas deterministas ya encontraron un error', async () => {
@@ -247,7 +293,7 @@ describe('validate — V1 semántico y V2', () => {
       state: estadoConDiscovery(),
       candidate: GOLDEN.a2,
     });
-    expect(transport.requests[0]!.model).toBe('claude-haiku-4-5');
+    expect(transport.requests[0]!.model).toBe('claude-haiku-5-5');
   });
 
   it('un hallazgo semántico detiene la etapa y no se llega a V2', async () => {
@@ -413,5 +459,243 @@ describe('validate — V1 semántico y V2', () => {
     });
     expect(transport.requests).toEqual([]);
     expect(verdict.passed).toBe(true);
+  });
+});
+
+describe('validate — reintento de un veredicto fuera de formato', () => {
+  /** V2 responde con las salidas encoladas, en orden; el resto aprueba. */
+  class TransporteConV2EnCola implements LlmTransport {
+    readonly requests: LlmRequest<z.ZodType>[] = [];
+    constructor(private readonly v2: unknown[]) {}
+
+    async send<TSchema extends z.ZodType>(
+      request: LlmRequest<TSchema>,
+    ): Promise<LlmResponse<z.infer<TSchema>>> {
+      this.requests.push(request as LlmRequest<z.ZodType>);
+      const salida = request.system[0]!.text === V2_PREFIX ? this.v2.shift() : APRUEBA;
+      return {
+        parsedOutput: salida as z.infer<TSchema>,
+        usage: {
+          inputTokens: 1_000,
+          outputTokens: 100,
+          cacheCreationInputTokens: 0,
+          cacheReadInputTokens: 0,
+        },
+        stopReason: 'end_turn',
+        refusalCategory: null,
+        model: request.model,
+      };
+    }
+  }
+
+  const pregunta = (id: string) => ({
+    id,
+    stage: 'data-model',
+    question: '¿Los vecinos ven los daños de otros?',
+    severity: 'deferrable',
+    rationale: 'Se puede asumir privado y revisarlo después.',
+    suggestedAnswers: [],
+    fallbackAssumption: 'Se asume que solo el dueño y el administrador los ven.',
+    answer: null,
+    answeredBy: null,
+    answeredAt: null,
+  });
+  const conTilde = {
+    passed: true,
+    findings: [],
+    openQuestions: [pregunta('visibilidad-de-daños')],
+  };
+  const corregido = {
+    passed: true,
+    findings: [],
+    openQuestions: [pregunta('visibilidad-de-danos')],
+  };
+
+  function construir(v2: unknown[]) {
+    const transport = new TransporteConV2EnCola(v2);
+    const router = new LlmRouter(transport, loadRouterConfig({}), new CostLedger(RUN_ID, 500_000));
+    return { transport, execution: new LlmStageExecution(router) };
+  }
+
+  it('reintenta una vez con los errores y el valor recibido a la vista', async () => {
+    const { transport, execution } = construir([conTilde, corregido]);
+    const verdict = await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+
+    expect(verdict.openQuestions.map((q) => q.id)).toEqual(['visibilidad-de-danos']);
+    const llamadasV2 = transport.requests.filter((r) => r.system[0]!.text === V2_PREFIX);
+    expect(llamadasV2).toHaveLength(2);
+    expect(llamadasV2[1]!.userContent).toContain('## Corrección de tu respuesta anterior');
+    expect(llamadasV2[1]!.userContent).toContain('(recibido: "visibilidad-de-daños")');
+  });
+
+  it('si el reintento también falla, el error sigue de largo', async () => {
+    const { execution } = construir([conTilde, conTilde]);
+    await expect(
+      execution.validate({
+        stage: 'data-model',
+        state: estadoConDiscovery(),
+        candidate: GOLDEN.a2,
+      }),
+    ).rejects.toThrow(AgentOutputParseError);
+  });
+});
+
+describe('validate — lo que reciben V1 y V2', () => {
+  it('el candidato va una sola vez: el resumen lleva solo lo aprobado', async () => {
+    const { transport, execution } = build({ specialist: GOLDEN.a2 });
+    await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+
+    for (const request of transport.requests) {
+      expect(request.userContent).toContain('## Requisitos');
+      expect(request.userContent).not.toContain('## Modelo de datos');
+      expect(request.userContent).toContain('## Candidato');
+    }
+  });
+});
+
+describe('A6 — documentos armados con plantilla', () => {
+  /** El especialista responde con las salidas encoladas, en orden; V1 y V2 aprueban. */
+  class TransporteConSalidasEnCola implements LlmTransport {
+    readonly requests: LlmRequest<z.ZodType>[] = [];
+    constructor(private readonly salidas: unknown[]) {}
+
+    async send<TSchema extends z.ZodType>(
+      request: LlmRequest<TSchema>,
+    ): Promise<LlmResponse<z.infer<TSchema>>> {
+      this.requests.push(request as LlmRequest<z.ZodType>);
+      const prefijo = request.system[0]!.text;
+      const salida =
+        prefijo === V1_PREFIX || prefijo === V2_PREFIX ? APRUEBA : this.salidas.shift();
+      return {
+        parsedOutput: salida as z.infer<TSchema>,
+        usage: {
+          inputTokens: 1_000,
+          outputTokens: 100,
+          cacheCreationInputTokens: 0,
+          cacheReadInputTokens: 0,
+        },
+        stopReason: 'end_turn',
+        refusalCategory: null,
+        model: request.model,
+      };
+    }
+  }
+
+  function construir(salidas: unknown[]) {
+    const transport = new TransporteConSalidasEnCola(salidas);
+    const router = new LlmRouter(transport, loadRouterConfig({}), new CostLedger(RUN_ID, 500_000));
+    return { transport, execution: new LlmStageExecution(router) };
+  }
+
+  it('el modelo redacta la narrativa y la etapa recibe los dos documentos', async () => {
+    const { execution } = construir([GOLDEN.a6]);
+    const result = await execution.runSpecialist({
+      stage: 'final-review',
+      state: fullState(),
+      feedback,
+    });
+
+    const documentos = GeneratedDocuments.parse(result.value);
+    expect(documentos.documents.map((d) => d.fileName).sort()).toEqual([
+      'arquitectura.md',
+      'especificacion-producto.md',
+    ]);
+    expect(result.producedBy).toBe('A6_DOCWRITER');
+  });
+
+  it('una narrativa fuera de formato se corrige con un reintento propio', async () => {
+    const sinPlan = { ...clone(GOLDEN.a6), implementationPlan: [] };
+    const { transport, execution } = construir([sinPlan, GOLDEN.a6]);
+    const result = await execution.runSpecialist({
+      stage: 'final-review',
+      state: fullState(),
+      feedback,
+    });
+
+    expect(GeneratedDocuments.safeParse(result.value).success).toBe(true);
+    expect(transport.requests).toHaveLength(2);
+    expect(transport.requests[1]!.userContent).toContain('## Corrección de tu respuesta anterior');
+  });
+
+  it('en la etapa final no se llama a V1 ni a V2', async () => {
+    const { transport, execution } = construir([GOLDEN.a6]);
+    const { value } = await execution.runSpecialist({
+      stage: 'final-review',
+      state: fullState(),
+      feedback,
+    });
+    const verdict = await execution.validate({
+      stage: 'final-review',
+      state: fullState(),
+      candidate: value,
+    });
+
+    expect(verdict.passed).toBe(true);
+    expect(transport.requests).toHaveLength(1);
+  });
+});
+
+describe('A1 — vuelve a correr tras un rechazo en las etapas 2 o 3', () => {
+  const rechazo = {
+    ...feedback,
+    attempt: 1,
+    rejectionNotes: ['Falta la persona del supervisor'],
+  };
+  const enEtapa = (stage: 'target-users' | 'mvp-scope') => {
+    const state = estadoConDiscovery();
+    return { ...state, meta: { ...state.meta, currentStage: stage } };
+  };
+
+  it('recibe el discovery vigente y las notas', async () => {
+    const { transport, execution } = buildDeterminista(GOLDEN.a1[0].output);
+    await execution.runSpecialist({
+      stage: 'target-users',
+      state: enEtapa('target-users'),
+      feedback: rechazo,
+    });
+
+    const contenido = transport.requests[0]!.userContent;
+    expect(contenido).toContain('## Discovery vigente');
+    expect(contenido).toContain('Ya se aprobaron el problema (`problem`)');
+    expect(contenido).toContain('Falta la persona del supervisor');
+  });
+
+  it('repone lo aprobado aunque el modelo lo cambie', async () => {
+    const cambiado = clone(GOLDEN.a1[0].output);
+    cambiado.problem.statement = 'Un problema distinto que nadie aprobó.';
+    cambiado.targetUsers.primaryPersonaId = cambiado.targetUsers.personas.at(-1)!.id;
+    const { execution } = buildDeterminista(cambiado);
+
+    const enUsuarios = await execution.runSpecialist({
+      stage: 'target-users',
+      state: enEtapa('target-users'),
+      feedback: rechazo,
+    });
+    const valor = enUsuarios.value as typeof cambiado;
+    expect(valor.problem).toEqual(GOLDEN.a1[0].output.problem);
+    expect(valor.targetUsers).toEqual(cambiado.targetUsers);
+
+    const enAlcance = await execution.runSpecialist({
+      stage: 'mvp-scope',
+      state: enEtapa('mvp-scope'),
+      feedback: rechazo,
+    });
+    expect((enAlcance.value as typeof cambiado).targetUsers).toEqual(
+      GOLDEN.a1[0].output.targetUsers,
+    );
+  });
+
+  it('en la primera etapa no hay discovery vigente que respetar', async () => {
+    const { transport, execution } = buildDeterminista(GOLDEN.a1[0].output);
+    await execution.runSpecialist({ stage: 'problem-definition', state: stateWith(), feedback });
+    expect(transport.requests[0]!.userContent).not.toContain('## Discovery vigente');
   });
 });

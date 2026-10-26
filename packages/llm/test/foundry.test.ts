@@ -7,11 +7,11 @@ import {
   deploymentEnvVar,
   loadFoundryConfig,
   type LlmRequest,
-  type MessagesParseClient,
+  type MessagesStreamClient,
 } from '../src/index.js';
 
 /**
- * Cliente falso que guarda el cuerpo de cada `messages.parse` y devuelve una
+ * Cliente falso que guarda el cuerpo de cada `messages.stream` y devuelve una
  * respuesta fija. Sirve de contrato: lo que reciba acá es lo que viajaría al
  * proveedor.
  */
@@ -19,27 +19,30 @@ function stubClient() {
   const bodies: Record<string, unknown>[] = [];
   const client = {
     messages: {
-      parse: async (body: Record<string, unknown>) => {
+      stream: (body: Record<string, unknown>) => {
         bodies.push(body);
         return {
-          parsed_output: { ok: true },
-          usage: {
-            input_tokens: 10,
-            output_tokens: 5,
-            cache_creation_input_tokens: 0,
-            cache_read_input_tokens: 1_200,
-          },
-          stop_reason: 'end_turn',
-          stop_details: null,
-          model: String(body['model']),
+          finalMessage: async () => ({
+            parsed_output: { ok: true },
+            usage: {
+              input_tokens: 10,
+              output_tokens: 5,
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 1_200,
+            },
+            stop_reason: 'end_turn',
+            stop_details: null,
+            model: String(body['model']),
+          }),
         };
       },
     },
-  } as unknown as MessagesParseClient;
+  } as unknown as MessagesStreamClient;
   return { client, bodies };
 }
 
 const request: LlmRequest<z.ZodType> = {
+  agentId: 'V1_CONSISTENCY',
   model: 'claude-haiku-4-5',
   maxTokens: 1_000,
   effort: 'low',
