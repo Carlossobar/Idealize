@@ -1,0 +1,11 @@
+# Lo que `vercel deploy` no sube desde un equipo local. Vercel instala y
+# construye todo de nuevo, y los secretos van en las variables del proyecto.
+.env
+.env.*
+!.env.example
+.agents
+.claude
+skills-lock.json
+**/node_modules
+**/dist
+docs/diseno
