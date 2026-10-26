@@ -18,6 +18,7 @@
     "@idealize/llm": "workspace:*",
     "@idealize/runner": "workspace:*",
     "@idealize/schemas": "workspace:*",
+    "@vercel/functions": "^3.10.3",
     "express": "^5.2.1",
     "jose": "^6.2.12",
     "mammoth": "^1.13.0",
@@ -35,6 +36,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./vercel": {
+      "types": "./dist/vercel.d.ts",
+      "default": "./dist/vercel.js"
     }
   }
 }
