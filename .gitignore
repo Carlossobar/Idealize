@@ -7,3 +7,5 @@ build/
 .DS_Store
 # Configuración local de Claude Code de cada persona.
 .claude/settings.local.json
+# Vínculo local con el proyecto de Vercel.
+.vercel
