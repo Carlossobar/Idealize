@@ -6,6 +6,12 @@ export interface InProcessQueueDeps extends Omit<RunProcessorDeps, 'execution'> 
   executionFor(runId: string): RunProcessorDeps['execution'];
   /** Para registrar qué pasó con cada comando. */
   onOutcome?(command: RunCommand, outcome: RunOutcome): void;
+  /**
+   * Avisa que hay trabajo en curso después de responder. En Vercel es
+   * `waitUntil`: sin él, la función se congela al mandar el 202 y la corrida
+   * queda a medias.
+   */
+  keepAlive?(trabajo: Promise<unknown>): void;
   /** Reintentos del reclamo mientras la API todavía no confirma la transacción. */
   claimRetries?: number;
   claimRetryDelayMs?: number;
@@ -30,6 +36,7 @@ export class InProcessRunQueue {
 
   async send(command: RunCommand): Promise<void> {
     this.cadena = this.cadena.then(() => this.procesar(command)).catch(() => undefined);
+    this.deps.keepAlive?.(this.cadena);
   }
 
   /** Espera a que se procesen los comandos encolados hasta ahora. Útil en tests. */
