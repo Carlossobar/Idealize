@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { AgentWorking } from './AgentWorking';
 
 const hace90s = () => new Date(Date.now() - 90_000).toISOString();
@@ -45,5 +46,31 @@ describe('espera de una etapa', () => {
     );
     expect(screen.getByRole('status')).toHaveTextContent('Corrida en cola.');
     expect(container.querySelector('.paso-activo')).toBeNull();
+  });
+
+  it('detenida, avisa y deja reanudar desde el último paso', async () => {
+    const onRestart = vi.fn().mockResolvedValue(undefined);
+    render(
+      <AgentWorking
+        stage="data-model"
+        progress={{ stage: 'data-model', step: 'specialist', attempt: 2 }}
+        queued={false}
+        since={hace90s()}
+        stalled
+        onRestart={onRestart}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('no avanza hace más de 6 minutos');
+    await userEvent.click(screen.getByRole('button', { name: /Reanudar desde el último paso/ }));
+    expect(onRestart).toHaveBeenCalledOnce();
+  });
+
+  it('un lector ve el aviso, pero no puede reanudar', () => {
+    render(
+      <AgentWorking stage="data-model" progress={null} queued={false} since={hace90s()} stalled />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Un editor del proyecto puede reanudarla');
+    expect(screen.queryByRole('button', { name: /Reanudar/ })).not.toBeInTheDocument();
   });
 });

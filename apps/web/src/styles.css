@@ -2319,6 +2319,38 @@ textarea:focus {
   opacity: 0.7;
 }
 
+/* Detenida: la chispa deja de moverse y el aviso ocupa el lugar del esqueleto. */
+.espera.detenida .espera-chispa .chispa,
+.espera.detenida .texto-brillo {
+  animation: none;
+}
+
+.espera.detenida .texto-brillo {
+  background: none;
+  color: var(--muted);
+}
+
+.espera.detenida .espera-esqueleto {
+  display: none;
+}
+
+.espera-aviso {
+  margin-top: 1.5rem;
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  border: 1px solid #f5e3c4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.espera-aviso p {
+  margin: 0;
+  color: var(--ink-2);
+}
+
 /* La propuesta entra con un movimiento corto cuando el agente termina. */
 .aparecer {
   animation: subir 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);

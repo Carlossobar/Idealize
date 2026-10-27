@@ -14,6 +14,7 @@ import {
   loadMigrations,
   migrateUp,
   resumeRun,
+  setRunStatus,
   startRun,
   type Pool,
 } from '@idealize/db';
@@ -154,6 +155,46 @@ describe.skipIf(!DATABASE_URL)('A1 Discovery de punta a punta: API → cola → 
     });
     expect(reanudada).not.toBeNull();
   };
+
+  it('por pasos: cada comando corre un solo paso con modelo y la corrida sigue con continue', async () => {
+    const { transporte, execution } = ejecucionLlm();
+    const ids = await iniciar();
+    const porPasos = (command: RunCommand | undefined) =>
+      processRunCommand({ pool, checkpointer, execution, stepped: true }, command);
+    const continuar = { type: 'continue', ...ids } as const;
+
+    // start: solo A1. La corrida vuelve a la cola, todavía sin validar.
+    expect(await porPasos(cola.shift())).toEqual({ status: 'continuing', savedSections: [] });
+    expect((await findRun(pool, ids.projectId, ids.runId))!.status).toBe('queued');
+    expect(transporte.llamadas.get('A1')).toBe(1);
+    expect(transporte.llamadas.get('V1')).toBeUndefined();
+
+    // continue: V1 y V2. Queda entre el validador y el gate.
+    expect(await porPasos(continuar)).toEqual({ status: 'continuing', savedSections: [] });
+    expect(transporte.llamadas.get('V1')).toBe(1);
+    expect(await readPendingGate(checkpointer, ids.runId)).toBeNull();
+
+    // continue: llega al gate, sin otra llamada al modelo.
+    expect(await porPasos(continuar)).toEqual({ status: 'waiting', savedSections: [] });
+    expect(await readPendingGate(checkpointer, ids.runId)).toMatchObject({
+      type: 'approve-stage',
+      stage: 'problem-definition',
+    });
+    expect(transporte.llamadas.get('A1')).toBe(1);
+  });
+
+  it('un continue de una corrida que no está en cola se descarta', async () => {
+    const { execution } = ejecucionLlm();
+    const ids = await iniciar();
+    cola.shift();
+    await setRunStatus(pool, ids.runId, 'waiting');
+    expect(
+      await processRunCommand(
+        { pool, checkpointer, execution, stepped: true },
+        { type: 'continue', ...ids },
+      ),
+    ).toEqual({ status: 'ignored', reason: 'la corrida no estaba en cola' });
+  });
 
   it('corre A1 y V2, aprueba las tres etapas y guarda el Discovery aprobado', async () => {
     const { transporte, execution } = ejecucionLlm();

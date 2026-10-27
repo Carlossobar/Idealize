@@ -5,6 +5,7 @@ import {
   findProjectById,
   listMembers,
   recordAudit,
+  requeueRun,
   setRunStatus,
 } from '@idealize/db';
 import { Command, buildIdealizeGraph, type BuildGraphOptions } from '@idealize/graph';
@@ -23,11 +24,23 @@ export interface RunProcessorDeps {
   /** `LlmStageExecution` con A1 a A6, V1 y V2; un doble en los tests. */
   execution: BuildGraphOptions['execution'];
   now?: () => string;
+  /**
+   * Procesa un solo paso con modelo por comando —el especialista o los
+   * validadores— y deja el resto para un `continue`. Es para plataformas con
+   * tope de duración por ejecución, como Vercel: una etapa con reintentos
+   * entera no cabe en 300 s, pero cada paso sí.
+   */
+  stepped?: boolean;
 }
+
+/** Nodos tras los que pausa el modo por pasos: los únicos que llaman a un modelo. */
+const PASOS_CON_MODELO = ['specialist', 'validate'] as const;
 
 export type RunOutcome =
   | { status: 'ignored'; reason: string }
   | { status: 'waiting' | 'completed'; savedSections: ArtifactSection[] }
+  /** Pausó entre dos pasos y volvió a la cola: falta mandar un `continue`. */
+  | { status: 'continuing'; savedSections: ArtifactSection[] }
   | { status: 'failed'; error: string };
 
 /**
@@ -38,9 +51,14 @@ export type RunOutcome =
  * worker solo se ocupa de la cola —leer, borrar, reintentar— y no sabe nada
  * del grafo.
  *
- *   start  → arma el estado inicial con la idea del proyecto y corre el grafo
- *            hasta el primer gate.
- *   resume → reanuda el gate con la decisión humana y corre hasta el próximo.
+ *   start    → arma el estado inicial con la idea del proyecto y corre el
+ *              grafo hasta el primer gate.
+ *   resume   → reanuda el gate con la decisión humana y corre hasta el próximo.
+ *   continue → sigue desde el último paso guardado.
+ *
+ * En modo por pasos (`stepped`), cada comando corre un solo paso con modelo;
+ * si la corrida queda entre dos pasos, vuelve a la cola y el resultado es
+ * `continuing`: quien procesa la cola manda el `continue` siguiente.
  *
  * Al detenerse, guarda como artefacto cada sección que quedó aprobada y deja
  * la corrida en `waiting` (hay un gate esperando) o `completed`.
@@ -76,11 +94,15 @@ export async function processRunCommand(
       ...(deps.now ? { now: deps.now } : {}),
     });
     const config = { configurable: { thread_id: command.runId } };
+    const opciones = deps.stepped ? { ...config, interruptAfter: [...PASOS_CON_MODELO] } : config;
 
     if (command.type === 'start') {
-      await graph.invoke(await initialState(deps, corrida.startedBy, command), config);
+      await graph.invoke(await initialState(deps, corrida.startedBy, command), opciones);
+    } else if (command.type === 'resume') {
+      await graph.invoke(new Command({ resume: command.decision }), opciones);
     } else {
-      await graph.invoke(new Command({ resume: command.decision }), config);
+      // Sin entrada: sigue desde el último paso guardado en el checkpointer.
+      await graph.invoke(null, opciones);
     }
 
     const snapshot = await graph.getState(config);
@@ -89,9 +111,17 @@ export async function processRunCommand(
       snapshot.values as unknown as ProjectState,
     );
 
-    const status = snapshot.next.length > 0 ? 'waiting' : 'completed';
-    await setRunStatus(deps.pool, command.runId, status);
-    return { status, savedSections };
+    if (snapshot.next.length === 0) {
+      await setRunStatus(deps.pool, command.runId, 'completed');
+      return { status: 'completed', savedSections };
+    }
+    // Un gate deja una interrupción con lo que espera; una pausa entre pasos, no.
+    if (snapshot.tasks.some((tarea) => tarea.interrupts.length > 0)) {
+      await setRunStatus(deps.pool, command.runId, 'waiting');
+      return { status: 'waiting', savedSections };
+    }
+    await requeueRun(deps.pool, command.runId);
+    return { status: 'continuing', savedSections };
   } catch (error) {
     const motivo = error instanceof Error ? error.message : String(error);
     await setRunStatus(deps.pool, command.runId, 'failed');

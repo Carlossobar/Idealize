@@ -13,6 +13,8 @@ import {
   listArtifacts,
   loadMigrations,
   migrateUp,
+  requeueRun,
+  restartStalledRun,
   saveApprovedArtifact,
   startRun,
   type SaveApprovedArtifactInput,
@@ -137,5 +139,55 @@ describe.skipIf(!DATABASE_URL)('artefactos aprobados (ID-95)', () => {
     const [uno, otro] = await Promise.all([claimRun(pool, corrida.id), claimRun(pool, corrida.id)]);
     expect([uno, otro].filter((r) => r !== null)).toHaveLength(1);
     expect((uno ?? otro)!.status).toBe('running');
+  });
+
+  it('requeueRun devuelve a la cola una corrida que pausó entre pasos, una sola vez', async () => {
+    const projectId = await nuevoProyecto();
+    const corrida = await startRun(pool, {
+      projectId,
+      startedBy: usuario,
+      enqueue: async () => undefined,
+    });
+    await claimRun(pool, corrida.id);
+
+    expect((await requeueRun(pool, corrida.id))?.status).toBe('queued');
+    // Ya no está en `running`: un segundo intento no hace nada.
+    expect(await requeueRun(pool, corrida.id)).toBeNull();
+  });
+
+  it('restartStalledRun solo reanuda una corrida sin avance, y la deja en la bitácora', async () => {
+    const projectId = await nuevoProyecto();
+    const corrida = await startRun(pool, {
+      projectId,
+      startedBy: usuario,
+      enqueue: async () => undefined,
+    });
+    await claimRun(pool, corrida.id);
+    const encolados: string[] = [];
+    const reanudar = (stalledAfterMs: number) =>
+      restartStalledRun(pool, {
+        projectId,
+        runId: corrida.id,
+        actorId: usuario,
+        stalledAfterMs,
+        enqueue: async (runId) => {
+          encolados.push(runId);
+        },
+      });
+
+    // Recién avanzó: no está detenida.
+    expect(await reanudar(60_000)).toBeNull();
+
+    // El trigger pisa updated_at en cada UPDATE: se fuerza el pasado sin él.
+    await pool.query('ALTER TABLE runs DISABLE TRIGGER runs_updated_at');
+    await pool.query(`UPDATE runs SET updated_at = now() - interval '10 minutes' WHERE id = $1`, [
+      corrida.id,
+    ]);
+    await pool.query('ALTER TABLE runs ENABLE TRIGGER runs_updated_at');
+
+    expect((await reanudar(60_000))?.status).toBe('queued');
+    expect(encolados).toEqual([corrida.id]);
+    const acciones = (await auditForProject(pool, projectId)).map((e) => e.action);
+    expect(acciones).toContain('run.restarted');
   });
 });

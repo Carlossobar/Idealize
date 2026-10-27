@@ -1,5 +1,6 @@
 import express, { type Express } from 'express';
 import type { Pool } from '@idealize/db';
+import { internalRoutes } from './routes/internal.js';
 import { errorHandler, notFound } from './errors.js';
 import { authenticate } from './middleware/authenticate.js';
 import { authRoutes, type AuthDeps } from './routes/auth.js';
@@ -117,6 +118,9 @@ export function createApp(deps: AppDeps): Express {
       ...(deps.clerkKeyStore ? { clerkKeyStore: deps.clerkKeyStore } : {}),
     }),
   );
+
+  // Lo que la API se manda a sí misma: sin sesión, autenticado con una firma.
+  app.use('/internos', internalRoutes(deps.sessionSecret, deps.runs));
 
   // De acá para abajo, todo pide sesión. Es una decisión de orden: una ruta
   // nueva queda protegida por omisión, y abrirla requiere un acto deliberado.

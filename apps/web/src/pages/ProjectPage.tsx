@@ -227,8 +227,19 @@ export function ProjectPage() {
         <AgentWorking
           stage={enCurso}
           progress={corrida!.progress ?? null}
-          queued={corrida!.status === 'queued'}
+          // Entre dos pasos la corrida vuelve a la cola un instante: con
+          // progreso, sigue siendo trabajo en curso y no una espera de turno.
+          queued={corrida!.status === 'queued' && !corrida!.progress}
           since={corrida!.updatedAt}
+          stalled={corrida!.stalled ?? false}
+          {...(puedeEditar
+            ? {
+                onRestart: async () => {
+                  await api.restartRun(proyectoId, corrida!.id);
+                  await recargarCorrida();
+                },
+              }
+            : {})}
         />
       )}
       {trabajando && !mostrarTrabajo && (

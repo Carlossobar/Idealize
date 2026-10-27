@@ -55,11 +55,21 @@ export const GateDecision = z.discriminatedUnion('type', [
 
 /**
  * Mensaje de la cola de corridas. La API lo produce y el worker (ID-155) lo
- * consume: `start` arranca el grafo desde el estado inicial del proyecto y
- * `resume` lo reanuda con `new Command({ resume: decision })`.
+ * consume: `start` arranca el grafo desde el estado inicial del proyecto,
+ * `resume` lo reanuda con `new Command({ resume: decision })` y `continue`
+ * sigue desde el último paso guardado, sin decisión humana de por medio: es
+ * el paso siguiente de una corrida que se procesa de a un paso por ejecución,
+ * o una corrida detenida que alguien reanudó.
  */
+export const ContinueRunCommand = z.object({
+  type: z.literal('continue'),
+  runId: z.uuid(),
+  projectId: z.uuid(),
+});
+
 export const RunCommand = z.discriminatedUnion('type', [
   z.object({ type: z.literal('start'), runId: z.uuid(), projectId: z.uuid() }),
+  ContinueRunCommand,
   z.object({
     type: z.literal('resume'),
     runId: z.uuid(),
@@ -72,3 +82,4 @@ export type RunStatus = z.infer<typeof RunStatus>;
 export type RunSummary = z.infer<typeof RunSummary>;
 export type GateDecision = z.infer<typeof GateDecision>;
 export type RunCommand = z.infer<typeof RunCommand>;
+export type ContinueRunCommand = z.infer<typeof ContinueRunCommand>;
