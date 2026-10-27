@@ -114,9 +114,9 @@ function BarraDecision({
 const SOLO_LECTURA = <span className="barra-solo-lectura">Tu rol es de lectura: no puedes decidir en esta etapa.</span>;
 
 /**
- * Observaciones del validador y supuestos por confirmar, una card cada uno y
- * al final de la etapa: primero se lee la propuesta, después lo que conviene
- * mirar antes de decidir.
+ * Observaciones del validador y supuestos por confirmar, como lista y al final
+ * de la etapa: primero se lee la propuesta, después lo que conviene mirar
+ * antes de decidir.
  */
 export function Pendientes({ warnings, assumptions }: { warnings: ConsistencyFinding[]; assumptions: string[] }) {
   if (warnings.length === 0 && assumptions.length === 0) return null;
@@ -130,32 +130,27 @@ export function Pendientes({ warnings, assumptions }: { warnings: ConsistencyFin
           <h3 className="pendientes-grupo">
             Observaciones del validador <span className="etiqueta">{warnings.length}</span>
           </h3>
-          <ul className="grilla-pendientes">
-            {warnings.map((w, i) => (
-              <li key={w.id} className={`tarjeta-pendiente pendiente-${w.severity}`} style={{ '--i': i } as CSSProperties}>
-                <p className="pendiente-cabeza">
-                  {w.severity === 'error' ? <CircleAlert size={14} aria-hidden="true" /> : <TriangleAlert size={14} aria-hidden="true" />}
-                  {w.severity === 'error' ? 'Sin resolver' : 'Aviso'}
-                  <span className="pendiente-origen">{w.detectedBy === 'deterministic' ? 'Regla' : 'V1'}</span>
-                </p>
-                <p className="pendiente-texto">{w.message}</p>
-                {w.suggestedFix && (
-                  <p className="pendiente-sugerencia">
-                    <strong>Sugerencia:</strong> {w.suggestedFix}
-                  </p>
-                )}
-                <p className="pendiente-pie">
-                  <code>{w.code}</code>
-                  {w.refs
-                    .filter((r) => r.id !== 'postcheck')
-                    .map((r) => (
-                      <span key={`${r.kind}-${r.id}`} className="etiqueta">
-                        {r.id}
-                      </span>
-                    ))}
-                </p>
-              </li>
-            ))}
+          <ul className="lista-pendientes">
+            {warnings.map((w) => {
+              const refs = w.refs.filter((r) => r.id !== 'postcheck');
+              return (
+                <li key={w.id} className={`pendiente-fila pendiente-${w.severity}`}>
+                  <span className="pendiente-icono" aria-hidden="true">
+                    {w.severity === 'error' ? <CircleAlert size={16} /> : <TriangleAlert size={16} />}
+                  </span>
+                  <div className="pendiente-cuerpo">
+                    <p className="pendiente-texto">{w.message}</p>
+                    {w.suggestedFix && <p className="pendiente-sugerencia">{w.suggestedFix}</p>}
+                    <p className="pendiente-meta">
+                      <span className="pendiente-nivel">{w.severity === 'error' ? 'Sin resolver' : 'Aviso'}</span>
+                      <span>{w.detectedBy === 'deterministic' ? 'Regla' : 'V1'}</span>
+                      <code>{w.code}</code>
+                      {refs.length > 0 && <span>{refs.map((r) => r.id).join(', ')}</span>}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
@@ -165,13 +160,15 @@ export function Pendientes({ warnings, assumptions }: { warnings: ConsistencyFin
           <h3 className="pendientes-grupo">
             Supuestos por confirmar <span className="etiqueta">{assumptions.length}</span>
           </h3>
-          <ul className="grilla-pendientes">
-            {assumptions.map((a, i) => (
-              <li key={a} className="tarjeta-pendiente pendiente-supuesto" style={{ '--i': warnings.length + i } as CSSProperties}>
-                <p className="pendiente-cabeza">
-                  <Lightbulb size={14} aria-hidden="true" /> Supuesto
-                </p>
-                <p className="pendiente-texto">{a}</p>
+          <ul className="lista-pendientes">
+            {assumptions.map((a) => (
+              <li key={a} className="pendiente-fila pendiente-supuesto">
+                <span className="pendiente-icono" aria-hidden="true">
+                  <Lightbulb size={16} />
+                </span>
+                <div className="pendiente-cuerpo">
+                  <p className="pendiente-texto">{a}</p>
+                </div>
               </li>
             ))}
           </ul>
