@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { StageId } from '@idealize/schemas';
-import { Check } from 'lucide-react';
+import { Check, RotateCw } from 'lucide-react';
 import type { RunProgress } from '../api/client';
 import { STAGE_LABEL } from '../stages';
 import { AGENT_OF_STAGE } from './CandidateView';
@@ -95,6 +95,8 @@ export function AgentWorking({
   progress,
   queued,
   since,
+  stalled = false,
+  onRestart,
 }: {
   /** Etapa en la que se trabaja; `null` si todavía no se sabe. */
   stage: StageId | null;
@@ -102,8 +104,27 @@ export function AgentWorking({
   queued: boolean;
   /** Desde cuándo trabaja el worker en este tramo de la corrida. */
   since: string;
+  /** No avanza hace rato: la ejecución que la procesaba se cortó. */
+  stalled?: boolean;
+  /** Reanuda desde el último paso guardado. Sin él, la persona no puede (lector). */
+  onRestart?: () => Promise<void>;
 }) {
   const ahora = useAhora(1000);
+  const [reanudando, setReanudando] = useState(false);
+  const [errorReanudar, setErrorReanudar] = useState<string | null>(null);
+
+  const reanudar = async () => {
+    if (!onRestart) return;
+    setReanudando(true);
+    setErrorReanudar(null);
+    try {
+      await onRestart();
+    } catch (cause) {
+      setErrorReanudar(cause instanceof Error ? cause.message : 'No se pudo reanudar.');
+    } finally {
+      setReanudando(false);
+    }
+  };
   const validando = !queued && progress?.step === 'validating';
   // Listas fijas: el intervalo de las frases se reinicia solo al cambiar de lista.
   const frases = validando ? VALIDANDO : stage ? TAREAS[stage] : PREPARANDO;
@@ -139,7 +160,10 @@ export function AgentWorking({
   ];
 
   return (
-    <section className="tarjeta tarjeta-principal espera" aria-busy="true">
+    <section
+      className={`tarjeta tarjeta-principal espera${stalled ? ' detenida' : ''}`}
+      aria-busy={!stalled}
+    >
       <p className="solo-lector" role="status" aria-live="polite">
         {resumen}
       </p>
@@ -181,6 +205,30 @@ export function AgentWorking({
           </li>
         ))}
       </ol>
+
+      {stalled && (
+        <div className="espera-aviso" role="alert">
+          <p>
+            <strong>La corrida no avanza hace más de 6 minutos.</strong> La ejecución que la
+            procesaba se cortó. Al reanudarla sigue desde su último paso guardado, sin repetir lo
+            que ya se hizo.
+          </p>
+          {onRestart ? (
+            <button
+              type="button"
+              className="boton boton-negro"
+              onClick={() => void reanudar()}
+              disabled={reanudando}
+            >
+              <RotateCw size={16} aria-hidden="true" />{' '}
+              {reanudando ? 'Reanudando…' : 'Reanudar desde el último paso'}
+            </button>
+          ) : (
+            <p className="ayuda">Un editor del proyecto puede reanudarla.</p>
+          )}
+          {errorReanudar && <p className="aviso aviso-error">{errorReanudar}</p>}
+        </div>
+      )}
 
       <div className="espera-esqueleto" aria-hidden="true">
         <div className="esqueleto linea ancha" />

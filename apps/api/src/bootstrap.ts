@@ -7,6 +7,8 @@ import { createCheckpointer, readPendingGate, readRunProgress } from '@idealize/
 import { InProcessRunQueue } from '@idealize/runner';
 import type { Express } from 'express';
 import type { Pool } from '@idealize/db';
+import type { ContinueRunCommand } from '@idealize/schemas';
+import { CONTINUATION_HEADER, signContinuation } from './runs/continuation.js';
 import type { RunDeps } from './runs/ports.js';
 
 export interface BootstrapOptions {
@@ -15,6 +17,33 @@ export interface BootstrapOptions {
    * `waitUntil`; en un proceso que vive siempre no hace falta.
    */
   keepAlive?(trabajo: Promise<unknown>): void;
+  /**
+   * URL pública de esta misma API (sin `/api`). Con ella, las corridas se
+   * procesan de a un paso por ejecución y cada paso siguiente se pide a
+   * `POST /api/internos/corridas/continuar`, que llega a una ejecución nueva.
+   * Es para plataformas con tope de duración, como Vercel.
+   */
+  selfUrl?: string;
+}
+
+/** Pide el paso siguiente de una corrida a otra ejecución de esta API. */
+function continuarEnOtraEjecucion(selfUrl: string, sessionSecret: string) {
+  return async (command: ContinueRunCommand): Promise<void> => {
+    const respuesta = await fetch(`${selfUrl}/api/internos/corridas/continuar`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        [CONTINUATION_HEADER]: signContinuation(sessionSecret, command.runId),
+      },
+      body: JSON.stringify(command),
+    });
+    // Si no llega, la corrida queda en cola y se puede reanudar desde la web.
+    if (!respuesta.ok) {
+      console.error(
+        `Corrida ${command.runId}: el paso siguiente no se pudo pedir (${respuesta.status}).`,
+      );
+    }
+  };
 }
 
 /**
@@ -102,6 +131,12 @@ export async function bootstrap(
             checkpointer,
             executionFor: ejecucion.forRun,
             ...(options.keepAlive ? { keepAlive: options.keepAlive } : {}),
+            ...(options.selfUrl
+              ? {
+                  stepped: true,
+                  continueRun: continuarEnOtraEjecucion(options.selfUrl, sessionSecret),
+                }
+              : {}),
             onOutcome: (command, outcome) => {
               const detalle = outcome.status === 'failed' ? `: ${outcome.error}` : '';
               console.log(

@@ -118,7 +118,12 @@ export interface RunProgress {
   attempt: number;
 }
 
-export type RunDetail = RunSummary & { pending: PendingGate | null; progress?: RunProgress | null };
+export type RunDetail = RunSummary & {
+  pending: PendingGate | null;
+  progress?: RunProgress | null;
+  /** En proceso pero sin avance hace rato: se puede reanudar. */
+  stalled?: boolean;
+};
 
 /** Sugerencia estructurada del Copiloto. `changeRequest` es lo que se le pediría al agente. */
 export interface CopilotSuggestion {
@@ -180,6 +185,8 @@ export const api = {
 
   runs: (id: string) => llamar<{ runs: RunSummary[] }>('GET', `/proyectos/${id}/corridas`),
   startRun: (id: string) => llamar<RunSummary>('POST', `/proyectos/${id}/corridas`),
+  restartRun: (id: string, runId: string) =>
+    llamar<RunSummary>('POST', `/proyectos/${id}/corridas/${runId}/reanudacion`),
   run: (id: string, runId: string) =>
     llamar<RunDetail>('GET', `/proyectos/${id}/corridas/${runId}`),
   answer: (id: string, runId: string, answers: Record<string, string>) =>

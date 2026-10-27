@@ -1,4 +1,4 @@
-import type { RunCommand } from '@idealize/schemas';
+import type { ContinueRunCommand, RunCommand } from '@idealize/schemas';
 import { processRunCommand, type RunOutcome, type RunProcessorDeps } from './process-run.js';
 
 export interface InProcessQueueDeps extends Omit<RunProcessorDeps, 'execution'> {
@@ -12,6 +12,14 @@ export interface InProcessQueueDeps extends Omit<RunProcessorDeps, 'execution'> 
    * queda a medias.
    */
   keepAlive?(trabajo: Promise<unknown>): void;
+  /** Ver `RunProcessorDeps.stepped`. */
+  stepped?: boolean;
+  /**
+   * Cómo sigue una corrida que pausó entre dos pasos. Por omisión, en esta
+   * misma cola. En Vercel, en otra ejecución de la función: si siguiera en
+   * esta, compartiría su tope de duración y el modo por pasos no serviría.
+   */
+  continueRun?(command: ContinueRunCommand): Promise<void>;
   /** Reintentos del reclamo mientras la API todavía no confirma la transacción. */
   claimRetries?: number;
   claimRetryDelayMs?: number;
@@ -58,11 +66,21 @@ export class InProcessRunQueue {
           checkpointer: this.deps.checkpointer,
           execution,
           ...(this.deps.now ? { now: this.deps.now } : {}),
+          ...(this.deps.stepped ? { stepped: true } : {}),
         },
         command,
       );
       if (outcome.status !== 'ignored' || outcome.reason !== 'la corrida no estaba en cola') break;
     }
     this.deps.onOutcome?.(command, outcome);
+
+    if (outcome.status === 'continuing') {
+      const siguiente = {
+        type: 'continue',
+        runId: command.runId,
+        projectId: command.projectId,
+      } as const;
+      await (this.deps.continueRun ? this.deps.continueRun(siguiente) : this.send(siguiente));
+    }
   }
 }

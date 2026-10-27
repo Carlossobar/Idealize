@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { Pool } from '@idealize/db';
-import { findRun, listRuns, resumeRun, startRun } from '@idealize/db';
+import { findRun, listRuns, restartStalledRun, resumeRun, startRun } from '@idealize/db';
 import type { GateRequest, RunProgress } from '@idealize/graph';
 import type { GateDecision, RunSummary } from '@idealize/schemas';
 import { parseBody } from '../body.js';
@@ -31,6 +31,21 @@ const Decision = z.discriminatedUnion('decision', [
     notes: z.array(z.string().trim().min(1)).min(1),
   }),
 ]);
+
+/**
+ * Sin avance por más de esto, una corrida en proceso se da por detenida. Es
+ * más que el tope de una ejecución en Vercel (300 s): una que todavía corre
+ * nunca llega a parecer detenida.
+ */
+export const RUN_STALLED_AFTER_MS = 6 * 60_000;
+
+/** Una corrida en proceso que no avanza hace rato: la ejecución que la tenía se cortó. */
+function detenida(corrida: RunSummary, ahora = Date.now()): boolean {
+  return (
+    (corrida.status === 'running' || corrida.status === 'queued') &&
+    ahora - new Date(corrida.updatedAt).getTime() > RUN_STALLED_AFTER_MS
+  );
+}
 
 /**
  * Ejecución de etapas (ID-174): lanzar una corrida, ver qué espera y
@@ -71,9 +86,14 @@ export function runRoutes(pool: Pool, deps: RunDeps | undefined): Router {
   const pendiente = async (corrida: RunSummary): Promise<GateRequest | null> =>
     corrida.status === 'waiting' ? ejecucion().readPendingGate(corrida.id) : null;
 
-  /** En qué paso van los agentes. Solo una corrida en proceso avanza. */
+  /**
+   * En qué paso van los agentes. También en cola: procesada de a un paso,
+   * una corrida vuelve a la cola entre paso y paso, y su progreso sigue ahí.
+   */
   const progreso = async (corrida: RunSummary): Promise<RunProgress | null> =>
-    corrida.status === 'running' ? ((await deps?.readProgress?.(corrida.id)) ?? null) : null;
+    corrida.status === 'running' || corrida.status === 'queued'
+      ? ((await deps?.readProgress?.(corrida.id)) ?? null)
+      : null;
 
   /**
    * Devuelve la corrida a la cola con la decisión. Si entremedio otra persona
@@ -119,8 +139,36 @@ export function runRoutes(pool: Pool, deps: RunDeps | undefined): Router {
   router.get('/:proyectoId/corridas/:corridaId', requireRole(pool, 'viewer'), async (req, res) => {
     const corrida = await corridaDe(req);
     const [pending, progress] = await Promise.all([pendiente(corrida), progreso(corrida)]);
-    res.json({ ...corrida, pending, progress });
+    res.json({ ...corrida, pending, progress, stalled: detenida(corrida) });
   });
+
+  /**
+   * Reanuda una corrida detenida desde su último paso guardado. La ejecución
+   * que la procesaba se cortó —en Vercel, por el tope de duración— y nadie
+   * más la va a tomar.
+   */
+  router.post(
+    '/:proyectoId/corridas/:corridaId/reanudacion',
+    requireRole(pool, 'editor'),
+    async (req, res) => {
+      const { queue } = ejecucion();
+      const corrida = await corridaDe(req);
+      const reanudada = await restartStalledRun(pool, {
+        projectId: corrida.projectId,
+        runId: corrida.id,
+        actorId: currentUser(req).sub,
+        stalledAfterMs: RUN_STALLED_AFTER_MS,
+        enqueue: (runId) => queue.send({ type: 'continue', runId, projectId: corrida.projectId }),
+      });
+      if (reanudada === null) {
+        throw conflict(
+          'La corrida no está detenida: sigue avanzando o ya terminó.',
+          'CORRIDA_NO_DETENIDA',
+        );
+      }
+      res.status(202).json(reanudada);
+    },
+  );
 
   router.post(
     '/:proyectoId/corridas/:corridaId/respuestas',

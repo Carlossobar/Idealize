@@ -291,3 +291,41 @@ describe('recorrido completo', () => {
     expect(approvals[0]!.actor).toBe(USER_ID);
   });
 });
+
+describe('ejecución por pasos', () => {
+  const PASOS = { interruptAfter: ['specialist', 'validate'] as ('specialist' | 'validate')[] };
+
+  it('pausa tras cada paso con modelo sin confundirse con un gate, y sigue desde ahí', async () => {
+    const ctx = setup();
+    await ctx.graph.invoke(initialState(), { ...ctx.config, ...PASOS });
+
+    let snapshot = await ctx.graph.getState(ctx.config);
+    expect(snapshot.next).toEqual(['validate']);
+    expect(snapshot.tasks.every((tarea) => tarea.interrupts.length === 0)).toBe(true);
+    expect(ctx.execution.validateCalls).toEqual([]);
+
+    await ctx.graph.invoke(null, { ...ctx.config, ...PASOS });
+    snapshot = await ctx.graph.getState(ctx.config);
+    expect(snapshot.next).toEqual(['gate']);
+    expect(ctx.execution.validateCalls).toEqual(['problem-definition']);
+
+    // Del validador al gate no hay modelo: el siguiente paso llega al gate de verdad.
+    const values = await ctx.graph.invoke(null, { ...ctx.config, ...PASOS });
+    expect(interruptOf(values)).toMatchObject({
+      type: 'approve-stage',
+      stage: 'problem-definition',
+    });
+    snapshot = await ctx.graph.getState(ctx.config);
+    expect(snapshot.tasks.some((tarea) => tarea.interrupts.length > 0)).toBe(true);
+  });
+
+  it('tras aprobar, el paso siguiente se detiene después del especialista de la etapa nueva', async () => {
+    const ctx = setup();
+    await ctx.graph.invoke(initialState(), ctx.config);
+    await ctx.graph.invoke(new Command({ resume: approve }), { ...ctx.config, ...PASOS });
+
+    const snapshot = await ctx.graph.getState(ctx.config);
+    expect(snapshot.values.meta.currentStage).toBe('target-users');
+    expect(snapshot.next).toEqual(['validate']);
+  });
+});

@@ -113,6 +113,64 @@ export async function claimRun(pool: Pool, runId: string): Promise<RunSummary | 
   return rows[0] ? aCorrida(rows[0]) : null;
 }
 
+/**
+ * Para el worker: devuelve a la cola una corrida que pausó entre dos pasos,
+ * para que el paso siguiente lo tome otra ejecución. Solo desde `running`:
+ * si entretanto alguien la dio por detenida y la reanudó, no se duplica.
+ */
+export async function requeueRun(pool: Pool, runId: string): Promise<RunSummary | null> {
+  const { rows } = await pool.query<RunRow>(
+    `UPDATE runs SET status = 'queued' WHERE id = $1 AND status = 'running' RETURNING ${CAMPOS}`,
+    [runId],
+  );
+  return rows[0] ? aCorrida(rows[0]) : null;
+}
+
+export interface RestartStalledRunInput {
+  projectId: string;
+  runId: string;
+  actorId: string;
+  /** Sin avance por más de esto, la corrida se da por detenida. */
+  stalledAfterMs: number;
+  enqueue: Enqueue;
+}
+
+/**
+ * Devuelve a la cola una corrida detenida: en `running` o `queued` sin avance
+ * por más de `stalledAfterMs`, porque la ejecución que la procesaba se cortó.
+ * Sigue desde el último paso que quedó en el checkpointer.
+ *
+ * La condición sobre `updated_at` hace de cerrojo: una corrida que avanza no
+ * se puede reanudar, y dos personas que reanudan a la vez no la duplican.
+ */
+export async function restartStalledRun(
+  pool: Pool,
+  input: RestartStalledRunInput,
+): Promise<RunSummary | null> {
+  return inTransaction(pool, async (cliente) => {
+    const { rows } = await cliente.query<RunRow>(
+      `UPDATE runs SET status = 'queued'
+        WHERE id = $1 AND project_id = $2 AND status IN ('running', 'queued')
+          AND updated_at < now() - make_interval(secs => $3::double precision / 1000)
+        RETURNING ${CAMPOS}`,
+      [input.runId, input.projectId, input.stalledAfterMs],
+    );
+    if (rows[0] === undefined) return null;
+
+    await recordAudit(cliente, {
+      actorId: input.actorId,
+      action: 'run.restarted',
+      entityType: 'run',
+      entityId: input.runId,
+      projectId: input.projectId,
+      detail: {},
+    });
+
+    await input.enqueue(input.runId);
+    return aCorrida(rows[0]);
+  });
+}
+
 /** Para el worker: deja constancia de en qué anda la corrida. */
 export async function setRunStatus(
   pool: Pool,

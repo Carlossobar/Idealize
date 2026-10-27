@@ -273,6 +273,53 @@ describe.skipIf(!DATABASE_URL)('ejecución de etapas', () => {
     });
   });
 
+  describe('reanudar una corrida detenida', () => {
+    const lanzarYDetener = async (minutos: number) => {
+      const proyecto = await proyectoConEquipo();
+      const lanzada = await request(app)
+        .post(`/proyectos/${proyecto.id}/corridas`)
+        .set(como(editor));
+      await setRunStatus(pool, lanzada.body.id, 'running');
+      // El trigger pisa updated_at: se fuerza el pasado sin él.
+      await pool.query('ALTER TABLE runs DISABLE TRIGGER runs_updated_at');
+      await pool.query(
+        `UPDATE runs SET updated_at = now() - make_interval(mins => $2) WHERE id = $1`,
+        [lanzada.body.id, minutos],
+      );
+      await pool.query('ALTER TABLE runs ENABLE TRIGGER runs_updated_at');
+      return { proyecto, runId: lanzada.body.id as string };
+    };
+    const ruta = (proyectoId: string, runId: string) =>
+      `/proyectos/${proyectoId}/corridas/${runId}/reanudacion`;
+
+    it('la marca como detenida y la reanuda desde su último paso', async () => {
+      const { proyecto, runId } = await lanzarYDetener(10);
+      const detalle = await request(app)
+        .get(`/proyectos/${proyecto.id}/corridas/${runId}`)
+        .set(como(viewer));
+      expect(detalle.body.stalled).toBe(true);
+
+      cola.sent.length = 0;
+      const respuesta = await request(app).post(ruta(proyecto.id, runId)).set(como(editor));
+      expect(respuesta.status).toBe(202);
+      expect(respuesta.body.status).toBe('queued');
+      expect(cola.sent).toEqual([{ type: 'continue', runId, projectId: proyecto.id }]);
+    });
+
+    it('no reanuda una corrida que todavía avanza', async () => {
+      const { proyecto, runId } = await lanzarYDetener(1);
+      const respuesta = await request(app).post(ruta(proyecto.id, runId)).set(como(editor));
+      expect(respuesta.status).toBe(409);
+      expect(respuesta.body.error).toBe('CORRIDA_NO_DETENIDA');
+    });
+
+    it('un lector no puede reanudarla', async () => {
+      const { proyecto, runId } = await lanzarYDetener(10);
+      const respuesta = await request(app).post(ruta(proyecto.id, runId)).set(como(viewer));
+      expect(respuesta.status).toBe(403);
+    });
+  });
+
   describe('ver qué espera el gate', () => {
     it('una corrida en cola no espera nada todavía', async () => {
       const proyecto = await proyectoConEquipo();
