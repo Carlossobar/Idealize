@@ -84,7 +84,7 @@ describe('disposición del gate', () => {
     suggestedFix: 'Agrega una pantalla de inicio para vecinos',
   };
 
-  it('las observaciones van al final, cada una en su card', () => {
+  it('las observaciones van al final, como una lista', () => {
     const { container } = render(
       <ApprovalGate gate={{ type: 'approve-stage', stage: 'data-model', candidate: { entities: [] }, warnings: [aviso, { ...aviso, id: 'otro', message: 'Otra observación', suggestedFix: null }] }} canEdit onDecide={vi.fn()} />,
     );
@@ -92,7 +92,7 @@ describe('disposición del gate', () => {
     const propuesta = container.querySelector('.tarjeta-principal')!;
     const pendientes = screen.getByRole('region', { name: 'Observaciones y pendientes' });
     expect(propuesta.compareDocumentPosition(pendientes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pendientes.querySelectorAll('.tarjeta-pendiente')).toHaveLength(2);
+    expect(pendientes.querySelectorAll('.lista-pendientes > li')).toHaveLength(2);
     expect(screen.getByText('Agrega una pantalla de inicio para vecinos')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '2 pendientes' })).toHaveAttribute('href', '#pendientes');
   });
