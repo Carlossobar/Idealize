@@ -255,6 +255,12 @@ agente:
   tokens de salida en 41 s, contra 30.600) y V2 de 8 llamadas por US$ 0,47 a 5
   por US$ 0,22. A1 y A4 reintentaron una vez por hallazgos de V1, como en
   corridas anteriores.
+- **V2 solo en las etapas con decisiones del usuario** (2026-10-27): problema,
+  usuarios, alcance, modelo de datos y API. En el frontend y la arquitectura
+  ya no corre: se derivan de lo decidido, y V1 sigue revisando que no lo
+  contradigan. Ahorra unas dos llamadas de V2 por corrida (unos US$ 0,08). El
+  riesgo aceptado: en la corrida 6, V2 levantó 2 bloqueantes en el frontend,
+  y ahora esas preguntas no se harían.
 - Cada error de salida queda en el registro de errores de los agentes
   (`IDEALIZE_AGENT_ERROR_LOG`), que se resume con `errores`. El primer ajuste
   que salió de ahí: el prompt compartido pedía ids "en kebab-case en español"
