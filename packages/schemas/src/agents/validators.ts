@@ -55,17 +55,12 @@ export const V2Input = z.object({
 export const V2_BlockingGate = defineAgent({
   id: 'V2_BLOCKING',
   kind: 'validator',
-  // Sin `final-review`: los documentos vuelcan secciones que ya pasaron por
-  // aquí, y lo que A6 redacta se revisa con sus referencias en el postcheck.
-  stages: [
-    'problem-definition',
-    'target-users',
-    'mvp-scope',
-    'data-model',
-    'api-design',
-    'frontend-design',
-    'architecture',
-  ],
+  // Solo las etapas donde aparecen decisiones que son del usuario: qué
+  // problema, para quién y con qué alcance, qué datos se guardan y quién puede
+  // pedir qué. El frontend y la arquitectura se derivan de lo ya decidido, y
+  // V1 sigue revisando que no lo contradigan. Usuarios y alcance quedan porque
+  // A1 vuelve a correr si se rechazan.
+  stages: ['problem-definition', 'target-users', 'mvp-scope', 'data-model', 'api-design'],
   defaultModel: 'claude-sonnet-5-5',
   defaultEffort: 'low',
   description:

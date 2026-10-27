@@ -89,6 +89,9 @@ export function stateWith(
   } = {},
   overrides: { title?: string; rawIdea?: string } = {},
 ): ProjectState {
+  // Copias, no los objetos del golden: un test que modifica el estado no
+  // puede alterar el golden para los tests que corren después.
+  sections = structuredClone(sections);
   const base = createInitialProjectState({
     projectId: PROJECT_ID,
     runId: RUN_ID,

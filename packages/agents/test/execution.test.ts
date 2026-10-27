@@ -544,6 +544,35 @@ describe('validate — reintento de un veredicto fuera de formato', () => {
   });
 });
 
+describe('validate — en qué etapas corre V2', () => {
+  it('no corre en el frontend: V1 sí, y la etapa no se detiene', async () => {
+    const estado = stateWith({
+      discovery: GOLDEN.a1[0].output,
+      dataModel: GOLDEN.a2,
+      apiSpec: GOLDEN.a3,
+    });
+    const { transport, execution } = build({ specialist: GOLDEN.a4 });
+    const verdict = await execution.validate({
+      stage: 'frontend-design',
+      state: estado,
+      candidate: GOLDEN.a4,
+    });
+
+    expect(transport.calledPrefixes).toEqual([V1_PREFIX]);
+    expect(verdict.openQuestions).toEqual([]);
+  });
+
+  it('sí corre en el modelo de datos', async () => {
+    const { transport, execution } = build({ specialist: GOLDEN.a2 });
+    await execution.validate({
+      stage: 'data-model',
+      state: estadoConDiscovery(),
+      candidate: GOLDEN.a2,
+    });
+    expect(transport.calledPrefixes).toEqual([V1_PREFIX, V2_PREFIX]);
+  });
+});
+
 describe('validate — lo que reciben V1 y V2', () => {
   it('el candidato va una sola vez: el resumen lleva solo lo aprobado', async () => {
     const { transport, execution } = build({ specialist: GOLDEN.a2 });
