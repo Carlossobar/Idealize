@@ -21,6 +21,8 @@ const base = (cambios: Partial<CopilotInput> = {}): CopilotInput => ({
   stage: null,
   candidate: null,
   history: [],
+  sources: [],
+  sourceBrief: null,
   question: '¿Está bien el modelo?',
   ...cambios,
 });

@@ -5,7 +5,10 @@ import type {
   PlatformUser,
   ProjectArtifact,
   ProjectDocument,
+  ProjectLink,
   ProjectRole,
+  ProjectSource,
+  SourceBrief,
   ProjectSummary,
   RunSummary,
   StageId,
@@ -151,6 +154,15 @@ export type ApprovalDecision =
   | { decision: 'approve'; comment?: string; edited?: unknown }
   | { decision: 'reject'; notes: string[] };
 
+/** Fuentes del proyecto, numeradas como se citan, y su brief. */
+export interface SourcesState {
+  sources: ProjectSource[];
+  links: ProjectLink[];
+  brief: SourceBrief | null;
+  /** Se agregaron o quitaron fuentes desde que se escribió el brief. */
+  briefStale: boolean;
+}
+
 // --- Endpoints ---------------------------------------------------------------
 
 export const api = {
@@ -167,8 +179,11 @@ export const api = {
   entraIdUrl: () => `${BASE}/auth/entra-id`,
 
   projects: () => llamar<{ projects: ProjectSummary[] }>('GET', '/proyectos'),
-  createProject: (datos: { title: string; rawIdea: string }) =>
+  /** Sin título, la API lo propone a partir de la idea. */
+  createProject: (datos: { title?: string; rawIdea: string }) =>
     llamar<ProjectSummary>('POST', '/proyectos', datos),
+  renameProject: (id: string, title: string, version: number) =>
+    llamar<ProjectSummary>('PATCH', `/proyectos/${id}`, { title, version }),
   project: (id: string) => llamar<ProjectWithRole>('GET', `/proyectos/${id}`),
 
   members: (id: string) => llamar<{ members: MemberWithUser[] }>('GET', `/proyectos/${id}/miembros`),
@@ -181,6 +196,11 @@ export const api = {
     llamar<ProjectDocument>('POST', `/proyectos/${id}/documentos`, undefined, { archivo }),
   deleteDocument: (id: string, documentId: string) =>
     llamar<void>('DELETE', `/proyectos/${id}/documentos/${documentId}`),
+
+  sources: (id: string) => llamar<SourcesState>('GET', `/proyectos/${id}/fuentes`),
+  addLink: (id: string, url: string) => llamar<ProjectLink>('POST', `/proyectos/${id}/enlaces`, { url }),
+  deleteLink: (id: string, linkId: string) => llamar<void>('DELETE', `/proyectos/${id}/enlaces/${linkId}`),
+  writeBrief: (id: string) => llamar<SourceBrief>('POST', `/proyectos/${id}/fuentes/brief`),
 
   artifacts: (id: string) =>
     llamar<{ artifacts: ProjectArtifact[] }>('GET', `/proyectos/${id}/artefactos`),

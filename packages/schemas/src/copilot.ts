@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { NonEmptyText, Timestamp } from './common.js';
 import { StageId } from './stages.js';
+import { SourceBriefContent } from './sources.js';
 
 /**
  * Sugerencia del copiloto. Nunca se aplica sola: `changeRequest` es la nota
@@ -63,6 +64,14 @@ export const CopilotInput = z.object({
   /** Propuesta del agente que espera revisión en el gate, si la hay. */
   candidate: z.unknown().nullable().default(null),
   history: z.array(CopilotTurn).default([]),
+  /**
+   * Fuentes numeradas del proyecto y su brief. El copiloto cita `[n]` cuando
+   * una respuesta se apoya en ellas, igual que el brief.
+   */
+  sources: z
+    .array(z.object({ n: z.number().int().min(1), name: NonEmptyText, url: z.string().nullable() }))
+    .default([]),
+  sourceBrief: SourceBriefContent.nullable().default(null),
   question: NonEmptyText,
 });
 

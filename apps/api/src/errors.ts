@@ -3,6 +3,7 @@ import { OptimisticLockError, DuplicateError, NotFoundError } from '@idealize/db
 import { InvalidSessionError } from './auth/session.js';
 import { OidcError } from './auth/oidc.js';
 import { DocumentError } from './documents/extract.js';
+import { LinkError } from './links/read-link.js';
 
 /** Error con estado HTTP explícito. */
 export class HttpError extends Error {
@@ -76,6 +77,11 @@ export function errorHandler(
 
   if (error instanceof DocumentError) {
     res.status(400).json({ error: 'DOCUMENTO_INVALIDO', message: error.message });
+    return;
+  }
+
+  if (error instanceof LinkError) {
+    res.status(422).json({ error: 'ENLACE_ILEGIBLE', message: error.message });
     return;
   }
 

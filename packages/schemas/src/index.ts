@@ -13,4 +13,5 @@ export * from './project-state.js';
 export * from './platform.js';
 export * from './runs.js';
 export * from './copilot.js';
+export * from './sources.js';
 export * from './agents/index.js';

@@ -2,11 +2,13 @@ import { Router } from 'express';
 import type { Pool } from '@idealize/db';
 import {
   findProjectById,
+  findSourceBrief,
   insertCopilotMessage,
   listArtifacts,
   listCopilotMessages,
   listDocuments,
   listRuns,
+  listSources,
 } from '@idealize/db';
 import type { Copilot } from '@idealize/agents';
 import { MAX_HISTORY_TURNS } from '@idealize/agents';
@@ -52,11 +54,13 @@ export function copilotRoutes(pool: Pool, deps: CopilotDeps | undefined): Router
 
     // El historial se lee antes de guardar la pregunta: la pregunta va aparte,
     // como lo que hay que responder, y no como un turno más.
-    const [historial, artefactos, documentos, propuesta] = await Promise.all([
+    const [historial, artefactos, documentos, propuesta, fuentes, brief] = await Promise.all([
       listCopilotMessages(pool, projectId, MAX_HISTORY_TURNS),
       listArtifacts(pool, projectId),
       listDocuments(pool, projectId),
       propuestaEnRevision(pool, projectId, deps.readPendingGate),
+      listSources(pool, projectId),
+      findSourceBrief(pool, projectId),
     ]);
 
     const pregunta = await insertCopilotMessage(pool, {
@@ -78,6 +82,10 @@ export function copilotRoutes(pool: Pool, deps: CopilotDeps | undefined): Router
       stage: etapa,
       candidate: propuesta !== null && propuesta.stage === etapa ? propuesta.candidate : null,
       history: historial.map((m) => ({ role: m.role, content: m.content })),
+      // Con brief, se citan las fuentes tal como las numeró el brief: si
+      // después se agregó una, sus números siguen siendo los del brief.
+      sources: (brief?.sources ?? fuentes).map(({ n, name, url }) => ({ n, name, url })),
+      sourceBrief: brief?.content ?? null,
       question: message,
     };
 

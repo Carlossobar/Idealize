@@ -81,6 +81,8 @@ describe('nueva idea (desktop-02)', () => {
     expect(orden).toEqual([
       'POST /api/proyectos',
       `POST /api/proyectos/${proyecto.id}/documentos`,
+      // Con fuentes, el brief se escribe en segundo plano: A4 y A5 lo leen al llegar su etapa.
+      `POST /api/proyectos/${proyecto.id}/fuentes/brief`,
       `POST /api/proyectos/${proyecto.id}/corridas`,
     ]);
   });

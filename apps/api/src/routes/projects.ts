@@ -15,7 +15,8 @@ import {
   removeMember,
   updateProject,
 } from '@idealize/db';
-import { ProjectRole, StageId } from '@idealize/schemas';
+import type { SourceAssistants } from '@idealize/agents';
+import { ProjectRole, StageId, cleanTitle, titleFromIdea } from '@idealize/schemas';
 import { badRequest, notFound } from '../errors.js';
 import { parseBody as parse } from '../body.js';
 import { pathParam } from '../params.js';
@@ -23,9 +24,35 @@ import { currentUser } from '../middleware/authenticate.js';
 import { currentMembership, requireRole } from '../middleware/authorize.js';
 
 const CrearProyecto = z.object({
-  title: z.string().trim().min(1).max(200),
+  /** Sin título, la API lo propone a partir de la idea (C2). */
+  title: z.string().trim().min(1).max(200).optional(),
   rawIdea: z.string().trim().min(1),
 });
+
+/** Lo que se espera a C2 antes de usar la primera frase: crear un proyecto no puede colgarse. */
+export const TITLE_TIMEOUT_MS = 8_000;
+
+/**
+ * Título corto que resume la idea. Si C2 no está, tarda o falla, sale de la
+ * primera frase de la idea: el proyecto se crea igual y el título se edita.
+ */
+async function tituloPara(rawIdea: string, titulador?: SourceAssistants): Promise<string> {
+  if (titulador !== undefined) {
+    try {
+      const titulo = await Promise.race([
+        titulador.suggestTitle(rawIdea),
+        new Promise<never>((_, rechazar) =>
+          setTimeout(() => rechazar(new Error('C2 tardó demasiado')), TITLE_TIMEOUT_MS).unref?.(),
+        ),
+      ]);
+      const limpio = cleanTitle(titulo);
+      if (limpio) return limpio.slice(0, 200);
+    } catch (error) {
+      console.warn('C2 no propuso título:', error instanceof Error ? error.message : error);
+    }
+  }
+  return titleFromIdea(rawIdea).slice(0, 200) || 'Proyecto sin título';
+}
 
 const ActualizarProyecto = z
   .object({
@@ -52,7 +79,7 @@ const InvitarMiembro = z
 
 const CambiarRol = z.object({ role: ProjectRole.exclude(['owner']) });
 
-export function projectRoutes(pool: Pool): Router {
+export function projectRoutes(pool: Pool, titulador?: SourceAssistants): Router {
   const router = Router();
 
   /** Solo los proyectos donde el usuario participa. Nunca "todos". */
@@ -62,7 +89,12 @@ export function projectRoutes(pool: Pool): Router {
 
   router.post('/', async (req, res) => {
     const datos = parse(CrearProyecto, req.body);
-    const proyecto = await createProject(pool, { ...datos, ownerId: currentUser(req).sub });
+    const title = datos.title ?? (await tituloPara(datos.rawIdea, titulador));
+    const proyecto = await createProject(pool, {
+      title,
+      rawIdea: datos.rawIdea,
+      ownerId: currentUser(req).sub,
+    });
     res.status(201).json(proyecto);
   });
 

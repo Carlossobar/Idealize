@@ -1,56 +1,79 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { StageId } from '@idealize/schemas';
-import { ArrowUp, Check, Copy, CornerDownRight, FileText, Layers, Table2, Wand2, X } from 'lucide-react';
+import { ArrowUp, Check, Copy, CornerDownRight, Paperclip, Wand2 } from 'lucide-react';
 import { ApiError, api, type CopilotMessage, type CopilotSuggestion, type PendingGate } from '../api/client';
 import { STAGE_LABEL } from '../stages';
+import { RichText } from './Citations';
 import { Chispa } from './Logo';
 
-/** Tres preguntas de partida por etapa. Las respuestas del Copiloto suman las suyas. */
+/** Tres preguntas de partida por etapa. Las respuestas suman las suyas. */
 export const STARTER_QUESTIONS: Record<StageId, string[]> = {
   'problem-definition': ['¿El problema está bien acotado para un MVP?', '¿Qué métrica de éxito falta?', '¿Qué supuesto es el más riesgoso?'],
   'target-users': ['¿Falta algún tipo de usuario?', '¿Qué persona debería ser la principal?', '¿Qué rol necesita permisos especiales?'],
   'mvp-scope': ['¿Qué puedo sacar del MVP sin perder valor?', '¿El recorrido cubre el caso feliz completo?', '¿Qué requisito es el más riesgoso?'],
   'data-model': ['¿Qué pasa si borro un registro con dependencias?', '¿Me falta alguna tabla para el recorrido?', '¿Qué índices conviene agregar?'],
   'api-design': ['¿Falta algún endpoint para el recorrido?', '¿Están bien declarados los errores?', '¿Quién puede llamar a cada endpoint?'],
-  'frontend-design': ['¿Falta alguna pantalla del recorrido?', '¿Cómo se ve esto en móvil?', '¿Qué pantalla es la más compleja de construir?'],
-  architecture: ['¿Por qué esta arquitectura y no un monolito?', '¿Cuánto costaría al mes?', '¿Qué cambia si crecemos diez veces?'],
+  'frontend-design': ['¿Falta alguna pantalla del recorrido?', '¿Respeta el estilo visual de mis fuentes?', '¿Qué pantalla es la más compleja de construir?'],
+  architecture: ['¿Por qué esta arquitectura y no un monolito?', '¿Calza con lo que dicen mis fuentes?', '¿Qué cambia si crecemos diez veces?'],
   'final-review': ['¿Los documentos están autocontenidos?', '¿Qué le falta a la especificación?', '¿Cómo se la paso a otra IA?'],
 };
 
-const GENERALES = ['¿En qué etapa estamos y qué sigue?', '¿Qué decisiones me tocan a mí?', '¿Qué riesgos ves en el proyecto?'];
+const GENERALES = ['¿En qué etapa estamos y qué sigue?', '¿Qué decisiones me tocan a mí?', '¿Qué dicen mis fuentes de la idea?'];
 
 const KIND_LABEL: Record<CopilotSuggestion['kind'], string> = { cambio: 'Sugerencia', riesgo: 'Riesgo', pregunta: 'Pregunta abierta' };
 
-export interface CopilotDrawerProps {
+export interface StageChatProps {
   projectId: string;
-  open: boolean;
-  onClose(): void;
-  /** Etapa que la persona está mirando: el Copiloto responde sobre ella. */
+  /** Etapa que la persona está mirando: la conversación es la de esa etapa. */
   stage: StageId | null;
+  /** Agente responsable de la etapa, p. ej. "A1 Discovery". */
+  agent: string | null;
   gate: PendingGate | null;
   canEdit: boolean;
-  /** Devuelve la etapa al agente con el cambio que sugirió el Copiloto. */
+  /** Devuelve la etapa al agente con el cambio sugerido. */
   onRequestChange(note: string): Promise<void>;
-  tables: number | null;
-  documents: number | null;
+  /** Una cita `[n]` de una respuesta: abre la fuente en el lienzo. */
+  onCite(n: number): void;
+  /** El clip del compositor: lleva a agregar fuentes. */
+  onAttach(): void;
+  sourceCount: number;
+  /** Estado de la corrida en esta etapa —trabajando, propuesta lista, bloqueantes—, al final del hilo. */
+  status?: ReactNode;
+  /** Dónde se monta la decisión del gate, justo arriba del compositor. */
+  decisionRef?: (el: HTMLDivElement | null) => void;
 }
 
 /**
- * Copiloto (desktop-08): un chat sobre el proyecto y la etapa actual. Sugiere,
- * pero no decide: un cambio solo llega al agente si la persona lo pide.
+ * El chat de cada etapa: lo principal de la página. Acá se conversa con el
+ * Copiloto sobre la etapa, se ve qué hace el agente y se decide el gate; la
+ * propuesta, los documentos y las fuentes se abren en el lienzo de al lado.
+ *
+ * El Copiloto sugiere, pero no decide: un cambio solo llega al agente si la
+ * persona lo pide.
  */
-export function CopilotDrawer({ projectId, open, onClose, stage, gate, canEdit, onRequestChange, tables, documents }: CopilotDrawerProps) {
+export function StageChat({
+  projectId,
+  stage,
+  agent,
+  gate,
+  canEdit,
+  onRequestChange,
+  onCite,
+  onAttach,
+  sourceCount,
+  status,
+  decisionRef,
+}: StageChatProps) {
   const [mensajes, setMensajes] = useState<CopilotMessage[] | null>(null);
   const [texto, setTexto] = useState('');
   const [pendiente, setPendiente] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [descartadas, setDescartadas] = useState<Set<string>>(() => new Set());
   const [pedidas, setPedidas] = useState<Set<string>>(() => new Set());
-  const entradaRef = useRef<HTMLTextAreaElement>(null);
   const finRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open || mensajes !== null) return;
+    setMensajes(null);
     api
       .copilot(projectId)
       .then((r) => setMensajes(r.messages))
@@ -58,17 +81,13 @@ export function CopilotDrawer({ projectId, open, onClose, stage, gate, canEdit, 
         setMensajes([]);
         setError('No se pudo cargar la conversación.');
       });
-  }, [open, mensajes, projectId]);
+  }, [projectId]);
 
-  useEffect(() => {
-    if (open) entradaRef.current?.focus();
-  }, [open]);
+  const delaEtapa = (mensajes ?? []).filter((m) => m.stage === stage);
 
   useEffect(() => {
     finRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [mensajes, pendiente]);
-
-  if (!open) return null;
+  }, [delaEtapa.length, pendiente, status, stage]);
 
   const enviar = async (pregunta: string) => {
     const limpia = pregunta.trim();
@@ -95,57 +114,30 @@ export function CopilotDrawer({ projectId, open, onClose, stage, gate, canEdit, 
     }
   };
 
-  const ultima = [...(mensajes ?? [])].reverse().find((m) => m.role === 'assistant');
-  const sugeridas = [...new Set([...(ultima?.followUps ?? []), ...(stage ? STARTER_QUESTIONS[stage] : GENERALES)])].slice(0, 4);
+  const ultima = [...delaEtapa].reverse().find((m) => m.role === 'assistant');
+  const sugeridas = [...new Set([...(ultima?.followUps ?? []), ...(stage ? STARTER_QUESTIONS[stage] : GENERALES)])].slice(0, 3);
   const gateAbierto = gate?.type === 'approve-stage' ? gate.stage : null;
+  const nombreEtapa = stage ? STAGE_LABEL[stage] : 'el proyecto';
 
   return (
-    <aside
-      className="copiloto"
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby="copiloto-titulo"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
-    >
-      <header className="copiloto-cabecera">
-        <span className="copiloto-icono" aria-hidden="true">
-          <Chispa size={16} color="#fff" />
-        </span>
-        <div className="copiloto-titulos">
-          <h2 id="copiloto-titulo">Copiloto</h2>
-          <p className="ayuda">Conoce tu proyecto y la etapa actual</p>
-        </div>
-        <button type="button" className="boton-icono" onClick={onClose} aria-label="Cerrar el Copiloto">
-          <X size={18} />
-        </button>
-        <ul className="copiloto-contexto" aria-label="Contexto del Copiloto">
-          <li>
-            <Layers size={12} aria-hidden="true" /> Etapa: {stage ? STAGE_LABEL[stage] : 'general'}
-          </li>
-          {tables !== null && (
-            <li>
-              <Table2 size={12} aria-hidden="true" /> {tables} tabla{tables === 1 ? '' : 's'}
-            </li>
-          )}
-          {documents !== null && (
-            <li>
-              <FileText size={12} aria-hidden="true" /> {documents} documento{documents === 1 ? '' : 's'}
-            </li>
-          )}
-        </ul>
-      </header>
-
-      <div className="copiloto-mensajes" aria-live="polite">
-        {mensajes === null && <p className="cargando">Cargando la conversación…</p>}
-        {mensajes?.length === 0 && pendiente === null && (
-          <div className="copiloto-vacio">
-            <Chispa size={28} color="var(--accent)" />
-            <p>Pregúntame por el proyecto, por esta etapa o pídeme una sugerencia. Leo lo que ya aprobaste y lo que está en revisión.</p>
+    <section className="chat" aria-label={`Conversación sobre ${nombreEtapa}`}>
+      <div className="chat-hilo" aria-live="polite">
+        <div className="respuesta chat-intro">
+          <span className="respuesta-avatar" aria-hidden="true">
+            <Chispa size={12} color="#fff" />
+          </span>
+          <div className="respuesta-cuerpo">
+            <p className="rotulo">{agent ? `${agent} · ${nombreEtapa}` : 'Copiloto'}</p>
+            <p>
+              {stage
+                ? `Esta es la conversación de ${nombreEtapa}. Pregunta lo que quieras sobre la propuesta, pide cambios o revisa tus fuentes: todo lo de la etapa se ordena en el lienzo de al lado.`
+                : 'Pregúntame por el proyecto. Leo lo aprobado, lo que está en revisión y tus fuentes.'}
+            </p>
           </div>
-        )}
-        {mensajes?.map((m) =>
+        </div>
+
+        {mensajes === null && <p className="cargando">Cargando la conversación…</p>}
+        {delaEtapa.map((m) =>
           m.role === 'user' ? (
             <div key={m.id} className="burbuja burbuja-usuario">
               {m.content}
@@ -156,7 +148,7 @@ export function CopilotDrawer({ projectId, open, onClose, stage, gate, canEdit, 
                 <Chispa size={12} color="#fff" />
               </span>
               <div className="respuesta-cuerpo">
-                <Texto contenido={m.content} />
+                <RichText content={m.content} onCite={onCite} />
                 {m.suggestion && !descartadas.has(m.id) && (
                   <SuggestionCard
                     suggestion={m.suggestion}
@@ -176,6 +168,9 @@ export function CopilotDrawer({ projectId, open, onClose, stage, gate, canEdit, 
             </div>
           ),
         )}
+
+        {status}
+
         {pendiente !== null && (
           <>
             <div className="burbuja burbuja-usuario">{pendiente}</div>
@@ -192,23 +187,19 @@ export function CopilotDrawer({ projectId, open, onClose, stage, gate, canEdit, 
         <div ref={finRef} />
       </div>
 
-      <footer className="copiloto-pie">
+      <footer className="chat-pie">
+        <div ref={decisionRef} className="chat-decision" />
         {sugeridas.length > 0 && (
-          <section aria-labelledby="preguntas-etapa">
-            <h3 id="preguntas-etapa" className="rotulo">
-              Preguntas para esta etapa
-            </h3>
-            <ul className="preguntas-sugeridas">
-              {sugeridas.map((q) => (
-                <li key={q}>
-                  <button type="button" onClick={() => void enviar(q)} disabled={pendiente !== null}>
-                    <CornerDownRight size={14} aria-hidden="true" />
-                    {q}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <ul className="preguntas-sugeridas en-fila" aria-label="Preguntas sugeridas">
+            {sugeridas.map((q) => (
+              <li key={q}>
+                <button type="button" onClick={() => void enviar(q)} disabled={pendiente !== null}>
+                  <CornerDownRight size={14} aria-hidden="true" />
+                  {q}
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
         {error && (
           <p role="alert" className="aviso aviso-error">
@@ -216,28 +207,46 @@ export function CopilotDrawer({ projectId, open, onClose, stage, gate, canEdit, 
           </p>
         )}
         <form
-          className="copiloto-entrada"
+          className="copiloto-entrada chat-entrada"
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
             void enviar(texto);
           }}
         >
           <textarea
-            ref={entradaRef}
-            aria-label="Pregunta para el Copiloto"
-            placeholder="Pregunta o pide una sugerencia…"
+            aria-label="Mensaje para el Copiloto"
+            placeholder={`Pregunta sobre ${nombreEtapa} o pide un cambio…`}
             rows={2}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={alTeclear}
           />
-          <button type="submit" className="boton-enviar" aria-label="Enviar" disabled={pendiente !== null || texto.trim() === ''}>
-            <ArrowUp size={16} />
-          </button>
+          <div className="chat-entrada-acciones">
+            <button type="button" className="boton-chip" onClick={onAttach} title="Documentos y enlaces de referencia">
+              <Paperclip size={14} aria-hidden="true" />
+              Fuentes{sourceCount > 0 ? ` (${sourceCount})` : ''}
+            </button>
+            <span className="espaciador" />
+            <button type="submit" className="boton-enviar" aria-label="Enviar" disabled={pendiente !== null || texto.trim() === ''}>
+              <ArrowUp size={16} />
+            </button>
+          </div>
         </form>
-        <p className="copiloto-aviso">El copiloto sugiere; los cambios solo se aplican si tú los apruebas.</p>
+        <p className="copiloto-aviso">El Copiloto sugiere; los cambios solo se aplican si tú los apruebas.</p>
       </footer>
-    </aside>
+    </section>
+  );
+}
+
+/** Mensaje del sistema dentro del hilo: lo que hace el agente o espera la etapa. */
+export function ChatNote({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'ok' | 'error' }) {
+  return (
+    <div className={`respuesta chat-nota chat-nota-${tone}`}>
+      <span className="respuesta-avatar" aria-hidden="true">
+        <Chispa size={12} color="#fff" />
+      </span>
+      <div className="respuesta-cuerpo">{children}</div>
+    </div>
   );
 }
 
@@ -322,28 +331,5 @@ function CopyButton({ text }: { text: string }) {
     >
       {copiado ? <Check size={14} /> : <Copy size={14} />}
     </button>
-  );
-}
-
-/** Párrafos y `código` en línea: lo justo para leer bien una respuesta sin un parser de Markdown. */
-function Texto({ contenido }: { contenido: string }) {
-  return (
-    <>
-      {contenido.split(/\n{2,}/).map((parrafo, i) => (
-        <p key={i}>{enLinea(parrafo)}</p>
-      ))}
-    </>
-  );
-}
-
-function enLinea(texto: string): ReactNode[] {
-  return texto.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((parte, i) =>
-    parte.startsWith('`') && parte.endsWith('`') && parte.length > 2 ? (
-      <code key={i}>{parte.slice(1, -1)}</code>
-    ) : parte.startsWith('**') && parte.endsWith('**') && parte.length > 4 ? (
-      <strong key={i}>{parte.slice(2, -2)}</strong>
-    ) : (
-      parte
-    ),
   );
 }

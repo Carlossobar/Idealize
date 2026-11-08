@@ -9,6 +9,7 @@ import { projectRoutes } from './routes/projects.js';
 import { documentRoutes } from './routes/documents.js';
 import { runRoutes } from './routes/runs.js';
 import { copilotRoutes } from './routes/copilot.js';
+import { sourceRoutes, type SourceDeps } from './routes/sources.js';
 import type { Copilot } from '@idealize/agents';
 import type { RunDeps } from './runs/ports.js';
 
@@ -59,6 +60,11 @@ export interface AppDeps {
    * preguntar responde 503.
    */
   copilot?: Copilot;
+  /**
+   * Título con IA (C2), brief de fuentes (S1) y lector de enlaces. Sin los
+   * asistentes, el título sale de la primera frase y el brief responde 503.
+   */
+  sources?: SourceDeps;
 }
 
 /**
@@ -127,8 +133,9 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/proyectos',
     authenticate(deps.sessionSecret),
-    projectRoutes(deps.pool),
+    projectRoutes(deps.pool, deps.sources?.assistants),
     documentRoutes(deps.pool),
+    sourceRoutes(deps.pool, deps.sources),
     runRoutes(deps.pool, deps.runs),
     copilotRoutes(
       deps.pool,

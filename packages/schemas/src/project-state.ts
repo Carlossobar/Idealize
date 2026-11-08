@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { NonEmptyText, Provenance, Timestamp, UserId } from './common.js';
 import { STAGE_ORDER, StageId, StageRecord } from './stages.js';
+import { SourceBriefContent } from './sources.js';
 import { DiscoveryOutput } from './discovery.js';
 import { DataModel } from './data-model.js';
 import { ApiSpec } from './api-spec.js';
@@ -35,6 +36,11 @@ export const ProjectMeta = z.object({
   /** Miembros con acceso. Los proyectos son privados por defecto. */
   memberIds: z.array(UserId).min(1),
   currentStage: StageId,
+  /**
+   * Brief de las fuentes de referencia al iniciar la corrida, si había uno.
+   * A4 lee su estilo visual y A5 su arquitectura; A1 lo recibe como documento.
+   */
+  sourceBrief: SourceBriefContent.nullable().default(null),
 });
 
 /** Evento del historial: quién cambió qué y cuándo. */

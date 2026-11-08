@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import {
   ApiSpec,
@@ -85,16 +86,19 @@ function BarraDecision({
   pendientes = 0,
   panel,
   error,
+  enChat = false,
   children,
 }: {
   etiqueta: string;
   pendientes?: number;
   panel?: ReactNode;
   error?: ReactNode;
+  /** Dentro del chat, arriba del compositor, en vez de flotar sobre la página. */
+  enChat?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="decision-flotante" role="region" aria-label="Decisión de la etapa">
+    <div className={enChat ? 'decision-en-chat aparecer' : 'decision-flotante'} role="region" aria-label="Decisión de la etapa">
       {panel && <div className="tarjeta panel-decision">{panel}</div>}
       {error}
       <div className="barra-decision">
@@ -297,11 +301,18 @@ export function ApprovalGate({
   canEdit,
   onDecide,
   context,
+  decisionContainer,
 }: {
   gate: Extract<PendingGate, { type: 'approve-stage' }>;
   canEdit: boolean;
   onDecide(decision: ApprovalDecision): Promise<void>;
   context?: ApprovedContext;
+  /**
+   * Dónde va la decisión. Sin la prop, flota al pie de la página; con un
+   * elemento, se monta ahí —en el chat de la etapa— y la propuesta queda en
+   * el lienzo. `null` mientras ese elemento todavía no existe.
+   */
+  decisionContainer?: HTMLElement | null;
 }) {
   const [modo, setModo] = useState<Modo>('revisar');
   const [comentario, setComentario] = useState('');
@@ -445,10 +456,19 @@ export function ApprovalGate({
 
       <Pendientes warnings={gate.warnings} assumptions={supuestos} />
 
+      {decisionContainer === undefined
+        ? barra(false)
+        : decisionContainer !== null && createPortal(barra(true), decisionContainer)}
+    </div>
+  );
+
+  function barra(enChat: boolean) {
+    return (
       <BarraDecision
         etiqueta={APPROVAL_QUESTION[gate.stage]}
         pendientes={pendientes}
         panel={canEdit ? panel : null}
+        enChat={enChat}
         error={
           error && (
             <p role="alert" className="aviso aviso-error">
@@ -459,6 +479,6 @@ export function ApprovalGate({
       >
         {acciones}
       </BarraDecision>
-    </div>
-  );
+    );
+  }
 }

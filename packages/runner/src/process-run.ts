@@ -1,13 +1,14 @@
 import type { Pool } from '@idealize/db';
 import {
   claimRun,
-  documentTextsFor,
   findProjectById,
+  findSourceBrief,
   listArtifacts,
   listMembers,
   recordAudit,
   requeueRun,
   setRunStatus,
+  sourceTextsFor,
 } from '@idealize/db';
 import { Command, buildIdealizeGraph, type BuildGraphOptions } from '@idealize/graph';
 import {
@@ -15,6 +16,7 @@ import {
   createInitialProjectState,
   type ArtifactSection,
   type ProjectState,
+  type SourceBrief,
 } from '@idealize/schemas';
 import { persistApprovedSections, seedApprovedSections } from './approved-artifacts.js';
 
@@ -85,7 +87,7 @@ export async function processRunCommand(
   }
 
   const graph = buildIdealizeGraph({
-    execution: deps.execution,
+    execution: conBriefVigente(deps.execution, () => findSourceBrief(deps.pool, command.projectId)),
     checkpointer: deps.checkpointer,
     ...(deps.now ? { now: deps.now } : {}),
   });
@@ -143,6 +145,28 @@ export async function processRunCommand(
   }
 }
 
+/**
+ * Los especialistas leen el brief de fuentes vigente al momento de correr, no
+ * el que había al empezar la corrida: el brief se puede escribir o actualizar
+ * mientras A1 todavía trabaja, y A4 y A5 llegan mucho después.
+ */
+function conBriefVigente(
+  execution: RunProcessorDeps['execution'],
+  leerBrief: () => Promise<SourceBrief | null>,
+): RunProcessorDeps['execution'] {
+  return {
+    async runSpecialist(input) {
+      const brief = await leerBrief();
+      if (brief === null) return execution.runSpecialist(input);
+      return execution.runSpecialist({
+        ...input,
+        state: { ...input.state, meta: { ...input.state.meta, sourceBrief: brief.content } },
+      });
+    },
+    validate: (input) => execution.validate(input),
+  };
+}
+
 type Grafo = ReturnType<typeof buildIdealizeGraph>;
 type Config = { configurable: { thread_id: string } };
 
@@ -171,15 +195,23 @@ async function initialState(
   const proyecto = await findProjectById(deps.pool, command.projectId);
   if (proyecto === null) throw new Error('el proyecto de la corrida ya no existe');
 
-  const miembros = await listMembers(deps.pool, proyecto.id);
+  const [miembros, fuentes, brief] = await Promise.all([
+    listMembers(deps.pool, proyecto.id),
+    sourceTextsFor(deps.pool, proyecto.id),
+    findSourceBrief(deps.pool, proyecto.id),
+  ]);
   const inicial = createInitialProjectState({
     projectId: proyecto.id,
     runId: command.runId,
     title: proyecto.title,
     rawIdea: proyecto.rawIdea,
-    // Los documentos se toman al empezar: los que se suban durante la corrida
+    // Las fuentes se toman al empezar: las que se suban durante la corrida
     // aplican a la siguiente, para que A1 no cambie de insumo a mitad de camino.
-    documents: await documentTextsFor(deps.pool, proyecto.id),
+    // Los enlaces van como un documento más, y el brief al final, con sus citas.
+    documents: [
+      ...fuentes.map((f) => ({ name: f.kind === 'link' ? `${f.name} (${f.url})` : f.name, text: f.text })),
+      ...(brief ? [{ name: 'Brief de fuentes', text: renderBriefAsText(brief) }] : []),
+    ],
     createdBy: startedBy,
     memberIds: miembros.map((m) => m.userId),
     ...(deps.now ? { now: deps.now() } : {}),
@@ -187,5 +219,25 @@ async function initialState(
 
   // Una corrida nueva parte desde lo que ya está aprobado: las etapas con su
   // artefacto guardado no se vuelven a pagar ni a revisar.
-  return seedApprovedSections(inicial, await listArtifacts(deps.pool, proyecto.id));
+  const sembrado = seedApprovedSections(inicial, await listArtifacts(deps.pool, proyecto.id));
+  return { ...sembrado, meta: { ...sembrado.meta, sourceBrief: brief?.content ?? null } };
+}
+
+/** El brief como texto con citas, para que A1 lo lea junto a los documentos. */
+function renderBriefAsText(brief: SourceBrief): string {
+  const { content, sources } = brief;
+  const seccion = (titulo: string, ideas: SourceBrief['content']['definition']) =>
+    ideas.length === 0
+      ? []
+      : [`## ${titulo}`, ...ideas.map((i) => `- ${i.text} ${i.sources.map((n) => `[${n}]`).join('')}`), ''];
+  return [
+    content.summary,
+    '',
+    ...seccion('Definición', content.definition),
+    ...seccion('Arquitectura', content.architecture),
+    ...seccion('Estilo visual', content.visualStyle),
+    ...seccion('Tensiones', content.tensions),
+    '## Fuentes',
+    ...sources.map((s) => `[${s.n}] ${s.name}${s.url ? ` — ${s.url}` : ''}`),
+  ].join('\n');
 }

@@ -14,7 +14,7 @@ import {
 } from './specialists.js';
 import { V1_Consistency, V2_BlockingGate } from './validators.js';
 import { T1_UnitTest, T2_ApiTest, T4_AgentEval } from './testers.js';
-import { C1_Copilot } from './assistants.js';
+import { C1_Copilot, C2_Titler, S1_Sources } from './assistants.js';
 
 /** Registro de todos los contratos, indexado por id de agente. */
 export const AGENT_CONTRACTS = {
@@ -30,4 +30,6 @@ export const AGENT_CONTRACTS = {
   T2_APITEST: T2_ApiTest,
   T4_AGENTEVAL: T4_AgentEval,
   C1_COPILOT: C1_Copilot,
+  C2_TITLER: C2_Titler,
+  S1_SOURCES: S1_Sources,
 } as const;

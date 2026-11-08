@@ -48,6 +48,7 @@ describe('registro de contratos', () => {
       'A4_UXDESIGNER',
       'A6_DOCWRITER',
       'C1_COPILOT',
+      'C2_TITLER',
       'V1_CONSISTENCY',
       'V2_BLOCKING',
     ]);

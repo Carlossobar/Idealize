@@ -117,3 +117,23 @@ export function block(title: string, payload: unknown): string {
 export function danglingRefs(citados: readonly string[], existentes: Set<string>): string[] {
   return citados.filter((id) => !existentes.has(id));
 }
+
+/**
+ * Ideas del brief de fuentes para un especialista, con sus citas. Son
+ * referencia del equipo, no contexto aprobado: el agente las considera pero
+ * lo aprobado manda. Sin ideas, no agrega nada al mensaje.
+ */
+export function renderSourceNotes(
+  titulo: string,
+  notas: readonly { text: string; sources: readonly number[] }[],
+): string {
+  if (notas.length === 0) return '';
+  return [
+    `## ${titulo}`,
+    '',
+    'Las rescató el brief de fuentes a partir de documentos y enlaces que cargó el equipo. Son referencia, no requisitos aprobados: tómalas en cuenta cuando no contradigan el contexto aprobado.',
+    '',
+    ...notas.map((n) => `- ${n.text} ${n.sources.map((s) => `[${s}]`).join('')}`),
+    '',
+  ].join('\n');
+}
