@@ -309,8 +309,8 @@ export function ApprovalGate({
   context?: ApprovedContext;
   /**
    * Dónde va la decisión. Sin la prop, flota al pie de la página; con un
-   * elemento, se monta ahí —en el chat de la etapa— y la propuesta queda en
-   * el lienzo. `null` mientras ese elemento todavía no existe.
+   * elemento, se monta ahí, justo arriba del compositor del chat, y la propuesta queda
+   * en el hilo. `null` mientras ese elemento todavía no existe.
    */
   decisionContainer?: HTMLElement | null;
 }) {

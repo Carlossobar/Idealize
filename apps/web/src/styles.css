@@ -3098,7 +3098,8 @@ textarea:focus {
 }
 
 .etapa-split.con-lienzo {
-  grid-template-columns: minmax(380px, 1fr) minmax(0, 1.05fr);
+  /* El chat manda: ~70 % para la conversación, ~30 % para documentos y fuentes. */
+  grid-template-columns: minmax(0, 7fr) minmax(280px, 3fr);
   justify-content: stretch;
 }
 
@@ -3123,6 +3124,22 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
+}
+
+/* El trabajo del agente en el hilo: la propuesta o el documento, a todo el ancho. */
+.chat-trabajo {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1.5rem 1.6rem;
+  background: var(--surface);
+  scroll-margin-top: 0.75rem;
+}
+
+.chat-trabajo .tarjeta-principal {
+  box-shadow: none;
+  border: none;
+  padding: 0;
+  background: transparent;
 }
 
 .chat-intro .respuesta-cuerpo > p:last-child {
@@ -3224,7 +3241,18 @@ textarea:focus {
 }
 
 .chat-entrada {
-  padding: 0.7rem 0.8rem 0.5rem;
+  padding: 0.6rem 0.7rem 0.45rem 0.85rem;
+}
+
+/* Crece con lo que se escribe, hasta un tope; vacío ocupa una línea. */
+.chat-entrada textarea {
+  field-sizing: content;
+  min-height: 1.6rem;
+  max-height: 10rem;
+}
+
+.chat-pie .copiloto-aviso {
+  margin-top: 0.4rem;
 }
 
 .chat-entrada-acciones {
@@ -3426,6 +3454,15 @@ button.cita:hover {
 
 .documentos-generados button:hover {
   border-color: var(--accent);
+}
+
+.documentos-generados button[aria-current='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.documento-en-revision {
+  background: var(--accent-soft) !important;
 }
 
 .documentos-generados svg {
@@ -3732,6 +3769,10 @@ button.cita:hover {
 
   .chat-hilo,
   .lienzo-cuerpo {
+    padding: 1rem;
+  }
+
+  .chat-trabajo {
     padding: 1rem;
   }
 

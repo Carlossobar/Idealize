@@ -32,21 +32,29 @@ export interface StageChatProps {
   canEdit: boolean;
   /** Devuelve la etapa al agente con el cambio sugerido. */
   onRequestChange(note: string): Promise<void>;
-  /** Una cita `[n]` de una respuesta: abre la fuente en el lienzo. */
+  /** Una cita `[n]` de una respuesta: abre la fuente en la columna de fuentes. */
   onCite(n: number): void;
   /** El clip del compositor: lleva a agregar fuentes. */
   onAttach(): void;
   sourceCount: number;
-  /** Estado de la corrida en esta etapa —trabajando, propuesta lista, bloqueantes—, al final del hilo. */
+  /**
+   * El trabajo del agente en esta etapa, dentro del hilo: la propuesta a
+   * revisar, el documento aprobado o el avance mientras trabaja.
+   */
+  work?: ReactNode;
+  /** Cambia cuando llega trabajo nuevo (otra propuesta, otra etapa): el hilo vuelve a él. */
+  workKey?: string;
+  /** Estado de la corrida en esta etapa —sin corrida, bloqueantes—, al final del hilo. */
   status?: ReactNode;
   /** Dónde se monta la decisión del gate, justo arriba del compositor. */
   decisionRef?: (el: HTMLDivElement | null) => void;
 }
 
 /**
- * El chat de cada etapa: lo principal de la página. Acá se conversa con el
- * Copiloto sobre la etapa, se ve qué hace el agente y se decide el gate; la
- * propuesta, los documentos y las fuentes se abren en el lienzo de al lado.
+ * El chat de cada etapa: lo principal de la página. Todo el trabajo de la
+ * etapa pasa acá: el agente presenta su propuesta en el hilo, se conversa con
+ * el Copiloto sobre ella y se decide el gate justo arriba del compositor. Al
+ * lado quedan solo los documentos y las fuentes del proyecto.
  *
  * El Copiloto sugiere, pero no decide: un cambio solo llega al agente si la
  * persona lo pide.
@@ -61,6 +69,8 @@ export function StageChat({
   onCite,
   onAttach,
   sourceCount,
+  work,
+  workKey,
   status,
   decisionRef,
 }: StageChatProps) {
@@ -71,6 +81,7 @@ export function StageChat({
   const [descartadas, setDescartadas] = useState<Set<string>>(() => new Set());
   const [pedidas, setPedidas] = useState<Set<string>>(() => new Set());
   const finRef = useRef<HTMLDivElement>(null);
+  const trabajoRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMensajes(null);
@@ -85,9 +96,14 @@ export function StageChat({
 
   const delaEtapa = (mensajes ?? []).filter((m) => m.stage === stage);
 
+  // Lo nuevo de la conversación se sigue desde abajo; trabajo nuevo del
+  // agente se muestra desde su inicio, para leerlo entero.
   useEffect(() => {
     finRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [delaEtapa.length, pendiente, status, stage]);
+  }, [delaEtapa.length, pendiente]);
+  useEffect(() => {
+    (trabajoRef.current ?? finRef.current)?.scrollIntoView?.({ block: trabajoRef.current ? 'start' : 'end' });
+  }, [workKey, stage]);
 
   const enviar = async (pregunta: string) => {
     const limpia = pregunta.trim();
@@ -130,12 +146,17 @@ export function StageChat({
             <p className="rotulo">{agent ? `${agent} · ${nombreEtapa}` : 'Copiloto'}</p>
             <p>
               {stage
-                ? `Esta es la conversación de ${nombreEtapa}. Pregunta lo que quieras sobre la propuesta, pide cambios o revisa tus fuentes: todo lo de la etapa se ordena en el lienzo de al lado.`
+                ? `Esta es la conversación de ${nombreEtapa}. Aquí te presento la propuesta: pregúntame lo que quieras sobre ella, pide cambios y decide abajo.`
                 : 'Pregúntame por el proyecto. Leo lo aprobado, lo que está en revisión y tus fuentes.'}
             </p>
           </div>
         </div>
 
+        {work && (
+          <div ref={trabajoRef} className="chat-trabajo">
+            {work}
+          </div>
+        )}
         {mensajes === null && <p className="cargando">Cargando la conversación…</p>}
         {delaEtapa.map((m) =>
           m.role === 'user' ? (
@@ -216,7 +237,7 @@ export function StageChat({
           <textarea
             aria-label="Mensaje para el Copiloto"
             placeholder={`Pregunta sobre ${nombreEtapa} o pide un cambio…`}
-            rows={2}
+            rows={1}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={alTeclear}

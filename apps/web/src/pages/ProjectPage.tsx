@@ -44,10 +44,10 @@ export const POLL_MS = 1500;
 
 const ACTIVA = new Set(['queued', 'running', 'waiting']);
 
-/** Lo que muestra el lienzo junto al chat. */
-type Pestana = 'propuesta' | 'documentos' | 'fuentes';
-/** En pantallas angostas, chat y lienzo no caben juntos: se ve uno a la vez. */
-type VistaMovil = 'chat' | 'lienzo';
+/** Lo que muestra la columna de documentos junto al chat. */
+type Pestana = 'documentos' | 'fuentes';
+/** En pantallas angostas, chat y documentos no caben juntos: se ve uno a la vez. */
+type VistaMovil = 'chat' | 'documentos';
 
 export function ProjectPage() {
   const { proyectoId = '' } = useParams();
@@ -62,7 +62,7 @@ export function ProjectPage() {
   const [miembrosAbierto, setMiembrosAbierto] = useState(false);
   const [elegida, setElegida] = useState<StageId | null>(null);
   const [esperada, setEsperada] = useState<StageId | null>(null);
-  const [pestana, setPestana] = useState<Pestana>('propuesta');
+  const [pestana, setPestana] = useState<Pestana>('documentos');
   const [lienzo, setLienzo] = useState(true);
   const [vistaMovil, setVistaMovil] = useState<VistaMovil>('chat');
   const [resaltada, setResaltada] = useState<number | null>(null);
@@ -135,15 +135,6 @@ export function ProjectPage() {
   );
   const contexto = useMemo(() => approvedContext(artefactos), [artefactos]);
 
-  // Una propuesta nueva se abre sola en el lienzo: es lo que hay que revisar.
-  const etapaDelGate = gate?.stage ?? null;
-  useEffect(() => {
-    if (etapaDelGate !== null) {
-      setPestana('propuesta');
-      setLienzo(true);
-    }
-  }, [etapaDelGate]);
-
   if (error) {
     // 404 es tanto "no existe" como "no participas": la API no distingue a
     // propósito, y la interfaz tampoco.
@@ -174,14 +165,19 @@ export function ProjectPage() {
     await recargarCorrida();
   };
 
-  const abrirLienzo = (cual: Pestana) => {
+  const abrirColumna = (cual: Pestana) => {
     setPestana(cual);
     setLienzo(true);
-    setVistaMovil('lienzo');
+    setVistaMovil('documentos');
+  };
+  /** Un documento de la columna se abre en el chat de su etapa. */
+  const abrirEtapa = (stage: StageId) => {
+    setElegida(stage);
+    setVistaMovil('chat');
   };
   const citar = (n: number) => {
     setResaltada(n);
-    abrirLienzo('fuentes');
+    abrirColumna('fuentes');
   };
 
   // --- Lo que dice el chat sobre la corrida, al final del hilo -----------------
@@ -203,54 +199,18 @@ export function ProjectPage() {
         }}
       />
     );
-  } else if (trabajando && (visible === enCurso || visible === null)) {
-    estadoEnChat = (
-      <ChatNote>
-        <p className="estado-linea">
-          <span className="espera-chispa mini" aria-hidden="true">
-            <Chispa size={14} color="var(--accent)" />
-          </span>
-          {enCurso ? `${AGENT_OF_STAGE[enCurso]} está trabajando en ${STAGE_LABEL[enCurso]}…` : 'Los agentes están trabajando…'}
-        </p>
-        <p className="ayuda">Puedes seguir conversando mientras tanto. La propuesta aparecerá en el lienzo.</p>
-      </ChatNote>
-    );
   } else if (gateVisible?.type === 'answer-blockers') {
     estadoEnChat = (
       <ChatNote tone="error">
         <BlockersPanel gate={gateVisible} canEdit={puedeEditar} onAnswer={(answers) => decidir(api.answer(proyectoId, activa.id, answers), gateVisible.stage)} />
       </ChatNote>
     );
-  } else if (gateVisible?.type === 'approve-stage') {
-    estadoEnChat = (
-      <ChatNote>
-        <p>
-          <strong>Propuesta lista para {STAGE_LABEL[gateVisible.stage]}.</strong> Revísala en el lienzo
-          {gateVisible.warnings.length > 0 ? ` (el validador dejó ${gateVisible.warnings.length} observación${gateVisible.warnings.length === 1 ? '' : 'es'})` : ''}, pregúntame lo que quieras y decide abajo.
-        </p>
-        <button type="button" className="boton boton-secundario boton-chico" onClick={() => abrirLienzo('propuesta')}>
-          <BookOpen size={14} aria-hidden="true" /> Ver la propuesta
-        </button>
-      </ChatNote>
-    );
-  } else if (visible && estados[visible] === 'aprobada') {
-    estadoEnChat = (
-      <ChatNote tone="ok">
-        <p className="estado-linea texto-ok">
-          <CircleCheck size={14} aria-hidden="true" /> {STAGE_LABEL[visible]} está aprobada
-          {artefactoVisible ? ` · versión ${artefactoVisible.version}` : ''}.
-        </p>
-        <button type="button" className="boton boton-secundario boton-chico" onClick={() => abrirLienzo('propuesta')}>
-          <BookOpen size={14} aria-hidden="true" /> Ver lo aprobado
-        </button>
-      </ChatNote>
-    );
   }
 
-  // --- La pestaña Propuesta del lienzo -----------------------------------------
-  let propuesta: ReactNode;
+  // --- El trabajo del agente, dentro del hilo ---------------------------------
+  let trabajo: ReactNode = null;
   if (gateVisible?.type === 'approve-stage') {
-    propuesta = (
+    trabajo = (
       <ApprovalGate
         key={gateVisible.stage}
         gate={gateVisible}
@@ -261,7 +221,7 @@ export function ProjectPage() {
       />
     );
   } else if (trabajando && corrida && (visible === enCurso || visible === null)) {
-    propuesta = (
+    trabajo = (
       <AgentWorking
         stage={enCurso}
         progress={corrida.progress ?? null}
@@ -281,7 +241,7 @@ export function ProjectPage() {
       />
     );
   } else if (visible && estados[visible] === 'aprobada') {
-    propuesta = artefactoVisible ? (
+    trabajo = artefactoVisible ? (
       <article className="tarjeta tarjeta-principal tarjeta-ancha">
         <p className="estado-linea texto-ok">
           <CircleCheck size={14} aria-hidden="true" /> Aprobada · versión {artefactoVisible.version}
@@ -290,27 +250,20 @@ export function ProjectPage() {
         <CandidateView stage={visible} candidate={artefactoVisible.content} context={contexto} />
       </article>
     ) : (
-      <p className="ayuda lienzo-vacio">Esta etapa ya pasó por su gate en la corrida en curso; su contenido queda guardado al aprobar la sección completa.</p>
-    );
-  } else if (gateVisible?.type === 'answer-blockers') {
-    propuesta = <p className="ayuda lienzo-vacio">El agente necesita que respondas sus preguntas en el chat antes de proponer.</p>;
-  } else {
-    propuesta = (
-      <div className="lienzo-vacio">
-        <Chispa size={28} color="var(--accent)" />
-        <p>{visible ? `La propuesta de ${STAGE_LABEL[visible]} aparecerá aquí cuando el agente termine.` : 'Las propuestas de cada etapa aparecen aquí.'}</p>
-      </div>
+      <p className="ayuda">Esta etapa ya pasó por su gate en la corrida en curso; su contenido queda guardado al aprobar la sección completa.</p>
     );
   }
 
   const conPropuesta = gateVisible?.type === 'approve-stage';
+  // Al llegar una propuesta nueva, el hilo vuelve a ella.
+  const claveTrabajo = `${visible ?? ''}:${gateVisible?.type ?? ''}:${trabajando ? 'trabajando' : ''}:${artefactoVisible?.version ?? ''}`;
 
   return (
     <div className="pagina pagina-proyecto pagina-chat">
       <div className="cabecera-proyecto">
         <Breadcrumb items={[{ label: 'Proyectos', to: '/' }, { label: proyecto.title }]} />
         <div className="cabecera-acciones">
-          <button type="button" className="boton boton-secundario" onClick={() => abrirLienzo('fuentes')}>
+          <button type="button" className="boton boton-secundario" onClick={() => abrirColumna('fuentes')}>
             <Sparkles size={16} aria-hidden="true" />
             <span className="etiqueta-boton">Fuentes{nFuentes > 0 ? ` (${nFuentes})` : ''}</span>
           </button>
@@ -344,10 +297,10 @@ export function ProjectPage() {
 
       <div className="vista-movil" role="tablist" aria-label="Qué ver">
         <button type="button" role="tab" aria-selected={vistaMovil === 'chat'} onClick={() => setVistaMovil('chat')}>
-          <MessagesSquare size={14} aria-hidden="true" /> Chat
+          <MessagesSquare size={14} aria-hidden="true" /> Chat{conPropuesta ? ' ·' : ''}
         </button>
-        <button type="button" role="tab" aria-selected={vistaMovil === 'lienzo'} onClick={() => { setVistaMovil('lienzo'); setLienzo(true); }}>
-          <BookOpen size={14} aria-hidden="true" /> Lienzo{conPropuesta ? ' ·' : ''}
+        <button type="button" role="tab" aria-selected={vistaMovil === 'documentos'} onClick={() => abrirColumna(pestana)}>
+          <FileStack size={14} aria-hidden="true" /> Documentos y fuentes
         </button>
       </div>
 
@@ -360,40 +313,36 @@ export function ProjectPage() {
           canEdit={puedeEditar}
           sourceCount={nFuentes}
           onCite={citar}
-          onAttach={() => abrirLienzo('fuentes')}
+          onAttach={() => abrirColumna('fuentes')}
           onRequestChange={(note) => decidir(api.decide(proyectoId, activa!.id, { decision: 'reject', notes: [note] }), gate?.stage ?? null)}
+          work={trabajo}
+          workKey={claveTrabajo}
           status={estadoEnChat}
           decisionRef={setRanuraDecision}
         />
 
         {lienzo ? (
-          <aside className="lienzo" aria-label="Lienzo de la etapa">
+          <aside className="lienzo" aria-label="Documentos y fuentes del proyecto">
             <div className="lienzo-cabecera">
-              <div className="lienzo-pestanas" role="tablist" aria-label="Contenido del lienzo">
-                <button type="button" role="tab" aria-selected={pestana === 'propuesta'} onClick={() => setPestana('propuesta')}>
-                  <BookOpen size={14} aria-hidden="true" /> {visible ? STAGE_LABEL[visible] : 'Propuesta'}
-                  {conPropuesta && <span className="punto" aria-label="espera tu revisión" />}
-                </button>
+              <div className="lienzo-pestanas" role="tablist" aria-label="Documentos y fuentes">
                 <button type="button" role="tab" aria-selected={pestana === 'documentos'} onClick={() => setPestana('documentos')}>
-                  <FileStack size={14} aria-hidden="true" /> Documentos <span className="etiqueta">{artefactos.length}</span>
+                  <FileStack size={14} aria-hidden="true" /> Documentos
                 </button>
                 <button type="button" role="tab" aria-selected={pestana === 'fuentes'} onClick={() => setPestana('fuentes')}>
                   <Sparkles size={14} aria-hidden="true" /> Fuentes <span className="etiqueta">{nFuentes}</span>
                 </button>
               </div>
-              <button type="button" className="boton-icono lienzo-cerrar" onClick={() => { setLienzo(false); setVistaMovil('chat'); }} aria-label="Cerrar el lienzo">
+              <button type="button" className="boton-icono lienzo-cerrar" onClick={() => { setLienzo(false); setVistaMovil('chat'); }} aria-label="Cerrar la columna de documentos">
                 <PanelRightClose size={18} />
               </button>
             </div>
             <div className="lienzo-cuerpo" role="tabpanel">
-              {pestana === 'propuesta' && propuesta}
               {pestana === 'documentos' && (
                 <GeneratedDocuments
                   artefactos={artefactos}
-                  onOpen={(stage) => {
-                    setElegida(stage);
-                    setPestana('propuesta');
-                  }}
+                  enRevision={gate?.type === 'approve-stage' ? gate.stage : null}
+                  actual={visible}
+                  onOpen={abrirEtapa}
                 />
               )}
               {pestana === 'fuentes' && (
@@ -402,17 +351,11 @@ export function ProjectPage() {
             </div>
           </aside>
         ) : (
-          <button type="button" className="lienzo-abrir" onClick={() => setLienzo(true)} aria-label="Abrir el lienzo">
+          <button type="button" className="lienzo-abrir" onClick={() => setLienzo(true)} aria-label="Abrir los documentos y fuentes">
             <PanelRightOpen size={18} />
-            {conPropuesta && <span className="punto" aria-hidden="true" />}
           </button>
         )}
       </div>
-
-      {/* La propuesta vive en el lienzo; si está cerrado, la decisión igual tiene que estar en el chat. */}
-      {gateVisible?.type === 'approve-stage' && (!lienzo || pestana !== 'propuesta') && (
-        <div hidden>{propuesta}</div>
-      )}
 
       {miembrosAbierto && (
         <SidePanel titulo="Miembros" onClose={() => { setMiembrosAbierto(false); recargarMiembros(); }}>
@@ -491,14 +434,27 @@ function EditableTitle({
   );
 }
 
-/** Lo que los agentes ya produjeron y una persona aprobó, por etapa. */
-function GeneratedDocuments({ artefactos, onOpen }: { artefactos: ProjectArtifact[]; onOpen(stage: StageId): void }) {
+/**
+ * Los documentos del proyecto: la propuesta que espera revisión y lo que los
+ * agentes produjeron y una persona aprobó. Cada uno se abre en el chat de su etapa.
+ */
+function GeneratedDocuments({
+  artefactos,
+  enRevision,
+  actual,
+  onOpen,
+}: {
+  artefactos: ProjectArtifact[];
+  enRevision: StageId | null;
+  actual: StageId | null;
+  onOpen(stage: StageId): void;
+}) {
   // Una sección cubre una o varias etapas: se abre en la última de ellas.
   const filas = STAGE_ORDER.filter((s, i) => SECTION_OF_STAGE[s] !== SECTION_OF_STAGE[STAGE_ORDER[i + 1] ?? s] || i === STAGE_ORDER.length - 1)
     .map((stage) => ({ stage, artefacto: artefactos.find((a) => a.section === SECTION_OF_STAGE[stage]) }))
     .filter((f) => f.artefacto !== undefined);
 
-  if (filas.length === 0) {
+  if (filas.length === 0 && enRevision === null) {
     return (
       <div className="lienzo-vacio">
         <FileStack size={28} aria-hidden="true" />
@@ -508,9 +464,20 @@ function GeneratedDocuments({ artefactos, onOpen }: { artefactos: ProjectArtifac
   }
   return (
     <ul className="documentos-generados">
+      {enRevision && (
+        <li>
+          <button type="button" className="documento-en-revision" onClick={() => onOpen(enRevision)} aria-current={actual === enRevision ? 'true' : undefined}>
+            <BookOpen size={16} aria-hidden="true" />
+            <span>
+              <strong>Propuesta de {STAGE_LABEL[enRevision]}</strong>
+              <small className="ayuda">{AGENT_OF_STAGE[enRevision]} · espera tu revisión</small>
+            </span>
+          </button>
+        </li>
+      )}
       {filas.map(({ stage, artefacto }) => (
         <li key={stage}>
-          <button type="button" onClick={() => onOpen(stage)}>
+          <button type="button" onClick={() => onOpen(stage)} aria-current={actual !== null && SECTION_OF_STAGE[actual] === SECTION_OF_STAGE[stage] ? 'true' : undefined}>
             <FileStack size={16} aria-hidden="true" />
             <span>
               <strong>{DOCUMENTO_DE[SECTION_OF_STAGE[stage]] ?? STAGE_LABEL[stage]}</strong>
