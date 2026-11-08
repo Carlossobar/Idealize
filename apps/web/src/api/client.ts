@@ -123,6 +123,8 @@ export type RunDetail = RunSummary & {
   progress?: RunProgress | null;
   /** En proceso pero sin avance hace rato: se puede reanudar. */
   stalled?: boolean;
+  /** Si falló: el motivo y la etapa en la que estaba. Se puede reintentar desde ahí. */
+  failure?: { error: string; stage: StageId | null; at: string } | null;
 };
 
 /** Sugerencia estructurada del Copiloto. `changeRequest` es lo que se le pediría al agente. */

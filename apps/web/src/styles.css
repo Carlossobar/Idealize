@@ -1668,6 +1668,17 @@ textarea:focus {
   margin: 0;
 }
 
+.estado-corrida-motivo {
+  margin-top: 0.35rem !important;
+  overflow-wrap: anywhere;
+}
+
+.estado-corrida-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .estado-corrida-icono {
   display: grid;
   place-items: center;

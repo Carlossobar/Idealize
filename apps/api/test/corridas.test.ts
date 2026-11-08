@@ -13,6 +13,7 @@ import {
   listDecisions,
   loadMigrations,
   migrateUp,
+  recordAudit,
   setRunStatus,
 } from '@idealize/db';
 import type { GateRequest } from '@idealize/graph';
@@ -317,6 +318,56 @@ describe.skipIf(!DATABASE_URL)('ejecución de etapas', () => {
       const { proyecto, runId } = await lanzarYDetener(10);
       const respuesta = await request(app).post(ruta(proyecto.id, runId)).set(como(viewer));
       expect(respuesta.status).toBe(403);
+    });
+  });
+
+  describe('reintentar una corrida fallida', () => {
+    const lanzarYFallar = async () => {
+      const proyecto = await proyectoConEquipo();
+      const lanzada = await request(app)
+        .post(`/proyectos/${proyecto.id}/corridas`)
+        .set(como(editor));
+      const runId = lanzada.body.id as string;
+      await setRunStatus(pool, runId, 'failed');
+      await recordAudit(pool, {
+        actorId: null,
+        action: 'run.failed',
+        entityType: 'run',
+        entityId: runId,
+        projectId: proyecto.id,
+        detail: { command: 'resume', error: 'el proveedor no responde', stage: 'api-design' },
+      });
+      return { proyecto, runId };
+    };
+    const ruta = (proyectoId: string, runId: string) =>
+      `/proyectos/${proyectoId}/corridas/${runId}/reanudacion`;
+
+    it('el detalle dice por qué falló y en qué etapa', async () => {
+      const { proyecto, runId } = await lanzarYFallar();
+      const detalle = await request(app)
+        .get(`/proyectos/${proyecto.id}/corridas/${runId}`)
+        .set(como(viewer));
+      expect(detalle.body.failure).toMatchObject({
+        error: 'el proveedor no responde',
+        stage: 'api-design',
+      });
+    });
+
+    it('la devuelve a la cola para seguir desde su último paso', async () => {
+      const { proyecto, runId } = await lanzarYFallar();
+      cola.sent.length = 0;
+      const respuesta = await request(app).post(ruta(proyecto.id, runId)).set(como(editor));
+      expect(respuesta.status).toBe(202);
+      expect(respuesta.body.status).toBe('queued');
+      expect(cola.sent).toEqual([{ type: 'continue', runId, projectId: proyecto.id }]);
+    });
+
+    it('no reintenta una corrida que ya tiene otra posterior', async () => {
+      const { proyecto, runId } = await lanzarYFallar();
+      await request(app).post(`/proyectos/${proyecto.id}/corridas`).set(como(editor));
+      const respuesta = await request(app).post(ruta(proyecto.id, runId)).set(como(editor));
+      expect(respuesta.status).toBe(409);
+      expect(respuesta.body.error).toBe('CORRIDA_NO_REINTENTABLE');
     });
   });
 

@@ -3,6 +3,7 @@ import {
   claimRun,
   documentTextsFor,
   findProjectById,
+  listArtifacts,
   listMembers,
   recordAudit,
   requeueRun,
@@ -15,7 +16,7 @@ import {
   type ArtifactSection,
   type ProjectState,
 } from '@idealize/schemas';
-import { persistApprovedSections } from './approved-artifacts.js';
+import { persistApprovedSections, seedApprovedSections } from './approved-artifacts.js';
 
 export interface RunProcessorDeps {
   pool: Pool;
@@ -64,9 +65,9 @@ export type RunOutcome =
  * la corrida en `waiting` (hay un gate esperando) o `completed`.
  *
  * Nunca lanza por un error del grafo o de un agente: la corrida queda en
- * `failed` con el motivo en la bitácora. Reintentar un comando de una corrida
- * fallida no sirve, porque ya no está en cola; el reintento que vale es que
- * alguien lance una corrida nueva.
+ * `failed` con el motivo y la etapa en la bitácora. El checkpointer conserva
+ * el estado hasta el último paso que terminó, así que reintentarla
+ * (`retryFailedRun` + `continue`) repite solo el paso que falló.
  */
 export async function processRunCommand(
   deps: RunProcessorDeps,
@@ -83,23 +84,27 @@ export async function processRunCommand(
     return { status: 'ignored', reason: 'la corrida no estaba en cola' };
   }
 
+  const graph = buildIdealizeGraph({
+    execution: deps.execution,
+    checkpointer: deps.checkpointer,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  const config = { configurable: { thread_id: command.runId } };
+
   try {
     if (corrida.projectId !== command.projectId) {
       throw new Error('el comando no corresponde al proyecto de la corrida');
     }
 
-    const graph = buildIdealizeGraph({
-      execution: deps.execution,
-      checkpointer: deps.checkpointer,
-      ...(deps.now ? { now: deps.now } : {}),
-    });
-    const config = { configurable: { thread_id: command.runId } };
     const opciones = deps.stepped ? { ...config, interruptAfter: [...PASOS_CON_MODELO] } : config;
 
-    if (command.type === 'start') {
-      await graph.invoke(await initialState(deps, corrida.startedBy, command), opciones);
-    } else if (command.type === 'resume') {
+    if (command.type === 'resume') {
       await graph.invoke(new Command({ resume: command.decision }), opciones);
+    } else if (command.type === 'start' || !(await tieneCheckpoint(graph, config))) {
+      // Un `continue` sin nada guardado es una corrida que falló antes de su
+      // primer paso: seguir con `null` la daría por terminada sin hacer nada.
+      const inicio = { type: 'start', runId: command.runId, projectId: command.projectId } as const;
+      await graph.invoke(await initialState(deps, corrida.startedBy, inicio), opciones);
     } else {
       // Sin entrada: sigue desde el último paso guardado en el checkpointer.
       await graph.invoke(null, opciones);
@@ -124,6 +129,7 @@ export async function processRunCommand(
     return { status: 'continuing', savedSections };
   } catch (error) {
     const motivo = error instanceof Error ? error.message : String(error);
+    const etapa = await etapaActual(graph, config);
     await setRunStatus(deps.pool, command.runId, 'failed');
     await recordAudit(deps.pool, {
       actorId: null,
@@ -131,9 +137,28 @@ export async function processRunCommand(
       entityType: 'run',
       entityId: command.runId,
       projectId: corrida.projectId,
-      detail: { command: command.type, error: motivo },
+      detail: { command: command.type, error: motivo, stage: etapa },
     });
     return { status: 'failed', error: motivo };
+  }
+}
+
+type Grafo = ReturnType<typeof buildIdealizeGraph>;
+type Config = { configurable: { thread_id: string } };
+
+/** El checkpointer ya tiene algún paso de esta corrida. */
+async function tieneCheckpoint(graph: Grafo, config: Config): Promise<boolean> {
+  const snapshot = await graph.getState(config);
+  return (snapshot.values as Partial<ProjectState> | undefined)?.meta !== undefined;
+}
+
+/** Etapa en la que quedó la corrida, para decir dónde falló. `null` si no llegó a empezar. */
+async function etapaActual(graph: Grafo, config: Config): Promise<string | null> {
+  try {
+    const snapshot = await graph.getState(config);
+    return (snapshot.values as Partial<ProjectState> | undefined)?.meta?.currentStage ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -147,7 +172,7 @@ async function initialState(
   if (proyecto === null) throw new Error('el proyecto de la corrida ya no existe');
 
   const miembros = await listMembers(deps.pool, proyecto.id);
-  return createInitialProjectState({
+  const inicial = createInitialProjectState({
     projectId: proyecto.id,
     runId: command.runId,
     title: proyecto.title,
@@ -159,4 +184,8 @@ async function initialState(
     memberIds: miembros.map((m) => m.userId),
     ...(deps.now ? { now: deps.now() } : {}),
   });
+
+  // Una corrida nueva parte desde lo que ya está aprobado: las etapas con su
+  // artefacto guardado no se vuelven a pagar ni a revisar.
+  return seedApprovedSections(inicial, await listArtifacts(deps.pool, proyecto.id));
 }
