@@ -11,9 +11,11 @@ import {
   createUser,
   findArtifact,
   findRun,
+  findRunFailure,
   loadMigrations,
   migrateUp,
   resumeRun,
+  retryFailedRun,
   setRunStatus,
   startRun,
   type Pool,
@@ -299,6 +301,113 @@ describe.skipIf(!DATABASE_URL)('A1 Discovery de punta a punta: API → cola → 
       (e) => e.action === 'run.failed',
     );
     expect(fallo?.detail).toMatchObject({ error: 'el proveedor no responde' });
+  });
+
+  /** Lo que hace `POST …/reanudacion` con una corrida fallida. */
+  const reintentar = (ids: { projectId: string; runId: string }) =>
+    retryFailedRun(pool, {
+      ...ids,
+      actorId: usuario,
+      enqueue: async (runId) => {
+        cola.push({ type: 'continue', runId, projectId: ids.projectId });
+      },
+    });
+
+  it('reintentar una corrida fallida repite solo el paso que falló', async () => {
+    const primera = ejecucionLlm();
+    // A1 responde bien, pero los validadores fallan: la corrida cae después de A1.
+    const validadorCaido: StageExecution = {
+      runSpecialist: (input) => primera.execution.runSpecialist(input),
+      validate: () => Promise.reject(new Error('V1 no responde')),
+    };
+    const ids = await iniciar();
+
+    expect(await procesar(validadorCaido)).toEqual({ status: 'failed', error: 'V1 no responde' });
+    expect(primera.transporte.llamadas.get('A1')).toBe(1);
+    expect(await findRunFailure(pool, ids.runId)).toMatchObject({
+      error: 'V1 no responde',
+      stage: 'problem-definition',
+    });
+
+    expect(await reintentar(ids)).toMatchObject({ status: 'queued' });
+    const segunda = ejecucionLlm();
+    expect(await procesar(segunda.execution)).toEqual({ status: 'waiting', savedSections: [] });
+
+    // A1 no se vuelve a pagar: el reintento parte en los validadores.
+    expect(segunda.transporte.llamadas.get('A1')).toBeUndefined();
+    expect(segunda.transporte.llamadas.get('V1')).toBe(1);
+    expect(await readPendingGate(checkpointer, ids.runId)).toMatchObject({
+      type: 'approve-stage',
+      stage: 'problem-definition',
+    });
+    const acciones = (await auditForProject(pool, ids.projectId)).map((e) => e.action);
+    expect(acciones).toContain('run.retried');
+  });
+
+  it('una corrida que falló antes de su primer paso se reintenta desde el principio', async () => {
+    const ids = await iniciar();
+    const comando = cola.shift()!;
+    // Simula un fallo antes de que el grafo guardara nada.
+    await setRunStatus(pool, ids.runId, 'failed');
+
+    expect(await reintentar(ids)).toMatchObject({ status: 'queued' });
+    expect(comando.type).toBe('start');
+    const { transporte, execution } = ejecucionLlm();
+    expect(await procesar(execution)).toEqual({ status: 'waiting', savedSections: [] });
+    expect(transporte.llamadas.get('A1')).toBe(1);
+  });
+
+  it('solo se reintenta la última corrida y solo si falló', async () => {
+    const { execution } = ejecucionLlm();
+    const ids = await iniciar();
+    await procesar(execution);
+
+    // En un gate no está fallida: no hay nada que reintentar.
+    expect(await reintentar(ids)).toBeNull();
+
+    await setRunStatus(pool, ids.runId, 'failed');
+    const nueva = await startRun(pool, {
+      projectId: ids.projectId,
+      startedBy: usuario,
+      enqueue: async () => undefined,
+    });
+    await setRunStatus(pool, nueva.id, 'failed');
+
+    // Ya hay una corrida posterior: la anterior quedó reemplazada.
+    expect(await reintentar(ids)).toBeNull();
+    expect(await reintentar({ projectId: ids.projectId, runId: nueva.id })).toMatchObject({
+      status: 'queued',
+    });
+    // El `continue` que dejó el reintento no se procesa en este test.
+    expect(cola.splice(0)).toEqual([{ type: 'continue', runId: nueva.id, projectId: ids.projectId }]);
+  });
+
+  it('una corrida nueva parte desde lo aprobado, no desde A1', async () => {
+    const { execution } = ejecucionLlm();
+    const ids = await iniciar();
+    await procesar(execution);
+    for (let i = 0; i < 3; i++) {
+      await aprobar(ids, { type: 'approve', by: usuario });
+      await procesar(execution);
+    }
+    expect(await findArtifact(pool, ids.projectId, 'discovery')).not.toBeNull();
+    await setRunStatus(pool, ids.runId, 'failed');
+
+    const nueva = await startRun(pool, {
+      projectId: ids.projectId,
+      startedBy: usuario,
+      enqueue: async (runId) => {
+        cola.push({ type: 'start', runId, projectId: ids.projectId });
+      },
+    });
+    const otra = ejecucionLlm();
+    expect(await procesar(otra.execution)).toEqual({ status: 'waiting', savedSections: [] });
+
+    expect(otra.transporte.llamadas.get('A1')).toBeUndefined();
+    expect(otra.transporte.llamadas.get('A2')).toBe(1);
+    expect(await readPendingGate(checkpointer, nueva.id)).toMatchObject({ stage: 'data-model' });
+    // Lo aprobado no cambia de versión por volver a pasar por el estado.
+    expect(await findArtifact(pool, ids.projectId, 'discovery')).toMatchObject({ version: 1 });
   });
 
   it('no ejecuta un comando de otro proyecto aunque la corrida exista', async () => {

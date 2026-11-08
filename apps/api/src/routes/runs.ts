@@ -1,7 +1,15 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { Pool } from '@idealize/db';
-import { findRun, listRuns, restartStalledRun, resumeRun, startRun } from '@idealize/db';
+import {
+  findRun,
+  findRunFailure,
+  listRuns,
+  restartStalledRun,
+  resumeRun,
+  retryFailedRun,
+  startRun,
+} from '@idealize/db';
 import type { GateRequest, RunProgress } from '@idealize/graph';
 import type { GateDecision, RunSummary } from '@idealize/schemas';
 import { parseBody } from '../body.js';
@@ -138,14 +146,22 @@ export function runRoutes(pool: Pool, deps: RunDeps | undefined): Router {
 
   router.get('/:proyectoId/corridas/:corridaId', requireRole(pool, 'viewer'), async (req, res) => {
     const corrida = await corridaDe(req);
-    const [pending, progress] = await Promise.all([pendiente(corrida), progreso(corrida)]);
-    res.json({ ...corrida, pending, progress, stalled: detenida(corrida) });
+    const [pending, progress, failure] = await Promise.all([
+      pendiente(corrida),
+      progreso(corrida),
+      corrida.status === 'failed' ? findRunFailure(pool, corrida.id) : Promise.resolve(null),
+    ]);
+    res.json({ ...corrida, pending, progress, stalled: detenida(corrida), failure });
   });
 
   /**
-   * Reanuda una corrida detenida desde su último paso guardado. La ejecución
-   * que la procesaba se cortó —en Vercel, por el tope de duración— y nadie
-   * más la va a tomar.
+   * Reanuda una corrida desde su último paso guardado, sin repetir las etapas
+   * que ya pasaron. Sirve para dos casos:
+   *
+   * - detenida: la ejecución que la procesaba se cortó —en Vercel, por el
+   *   tope de duración— y nadie más la va a tomar;
+   * - fallida: un agente o el proveedor falló a mitad de una etapa. Reintenta
+   *   solo el paso que falló, con todo lo aprobado intacto.
    */
   router.post(
     '/:proyectoId/corridas/:corridaId/reanudacion',
@@ -153,12 +169,29 @@ export function runRoutes(pool: Pool, deps: RunDeps | undefined): Router {
     async (req, res) => {
       const { queue } = ejecucion();
       const corrida = await corridaDe(req);
-      const reanudada = await restartStalledRun(pool, {
+      const base = {
         projectId: corrida.projectId,
         runId: corrida.id,
         actorId: currentUser(req).sub,
+        enqueue: (runId: string) =>
+          queue.send({ type: 'continue', runId, projectId: corrida.projectId }),
+      };
+
+      if (corrida.status === 'failed') {
+        const reintentada = await retryFailedRun(pool, base);
+        if (reintentada === null) {
+          throw conflict(
+            'Solo se puede reintentar la última corrida del proyecto, y solo si falló.',
+            'CORRIDA_NO_REINTENTABLE',
+          );
+        }
+        res.status(202).json(reintentada);
+        return;
+      }
+
+      const reanudada = await restartStalledRun(pool, {
+        ...base,
         stalledAfterMs: RUN_STALLED_AFTER_MS,
-        enqueue: (runId) => queue.send({ type: 'continue', runId, projectId: corrida.projectId }),
       });
       if (reanudada === null) {
         throw conflict(

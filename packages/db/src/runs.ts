@@ -171,6 +171,86 @@ export async function restartStalledRun(
   });
 }
 
+export interface RetryFailedRunInput {
+  projectId: string;
+  runId: string;
+  actorId: string;
+  enqueue: Enqueue;
+}
+
+/**
+ * Devuelve a la cola una corrida fallida para que siga desde su último paso
+ * guardado en el checkpointer, en vez de lanzar una nueva que parta de cero.
+ *
+ * Solo la última corrida del proyecto: reintentar una anterior reviviría una
+ * especificación que otra corrida ya reemplazó. Devuelve `null` si la corrida
+ * no está fallida o no es la última —incluido el caso de dos personas que
+ * reintentan a la vez—, y lanza `DuplicateError` si el proyecto ya tiene otra
+ * corrida viva.
+ */
+export async function retryFailedRun(
+  pool: Pool,
+  input: RetryFailedRunInput,
+): Promise<RunSummary | null> {
+  try {
+    return await inTransaction(pool, async (cliente) => {
+      const { rows } = await cliente.query<RunRow>(
+        `UPDATE runs SET status = 'queued'
+          WHERE id = $1 AND project_id = $2 AND status = 'failed'
+            AND NOT EXISTS (
+              SELECT 1 FROM runs posterior
+               WHERE posterior.project_id = runs.project_id
+                 AND posterior.created_at > runs.created_at
+            )
+          RETURNING ${CAMPOS}`,
+        [input.runId, input.projectId],
+      );
+      if (rows[0] === undefined) return null;
+
+      await recordAudit(cliente, {
+        actorId: input.actorId,
+        action: 'run.retried',
+        entityType: 'run',
+        entityId: input.runId,
+        projectId: input.projectId,
+        detail: {},
+      });
+
+      await input.enqueue(input.runId);
+      return aCorrida(rows[0]);
+    });
+  } catch (error) {
+    if (esViolacionDeUnicidad(error)) {
+      throw new DuplicateError('una corrida en curso para este proyecto', input.projectId);
+    }
+    throw error;
+  }
+}
+
+/** Por qué falló una corrida: el motivo y la etapa en la que estaba. */
+export interface RunFailure {
+  error: string;
+  stage: string | null;
+  at: string;
+}
+
+/** El último fallo que el worker anotó para la corrida, o `null` si no falló nunca. */
+export async function findRunFailure(pool: Pool, runId: string): Promise<RunFailure | null> {
+  const { rows } = await pool.query<{ at: Date; detail: Record<string, unknown> }>(
+    `SELECT at, detail FROM audit_log
+      WHERE entity_type = 'run' AND entity_id = $1 AND action = 'run.failed'
+      ORDER BY at DESC, id DESC LIMIT 1`,
+    [runId],
+  );
+  const fila = rows[0];
+  if (fila === undefined) return null;
+  return {
+    error: typeof fila.detail['error'] === 'string' ? fila.detail['error'] : 'Error desconocido',
+    stage: typeof fila.detail['stage'] === 'string' ? fila.detail['stage'] : null,
+    at: fila.at.toISOString(),
+  };
+}
+
 /** Para el worker: deja constancia de en qué anda la corrida. */
 export async function setRunStatus(
   pool: Pool,

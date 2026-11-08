@@ -259,9 +259,10 @@ export function ProjectPage() {
           hayArtefactos={artefactos.length > 0}
           puedeEditar={puedeEditar}
           projectId={proyectoId}
-          onStarted={async () => {
-            // Toda corrida nueva empieza por el problema.
-            setEsperada(STAGE_ORDER[0]);
+          onStarted={async (stage) => {
+            // Un reintento sigue en la etapa que falló. Una corrida nueva parte
+            // de la primera etapa sin aprobar, que es lo que se calcula sin `esperada`.
+            setEsperada(stage);
             await alCambiarCorrida();
           }}
         />
@@ -369,26 +370,61 @@ function RunStatusCard({
   hayArtefactos: boolean;
   puedeEditar: boolean;
   projectId: string;
-  onStarted(): Promise<void>;
+  /** `stage`: la etapa en la que se espera que retome, si se sabe. */
+  onStarted(stage: StageId | null): Promise<void>;
 }) {
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, setEnviando] = useState<'nueva' | 'reintento' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fallida = ultima?.status === 'failed';
+  const [fallo, setFallo] = useState<RunDetail['failure']>(null);
+
+  // El motivo del fallo vive en el detalle de la corrida, no en la lista.
+  useEffect(() => {
+    setFallo(null);
+    if (!fallida || !ultima) return;
+    let vigente = true;
+    api
+      .run(projectId, ultima.id)
+      .then((detalle) => vigente && setFallo(detalle.failure ?? null))
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [fallida, ultima, projectId]);
 
   const lanzar = async () => {
-    setEnviando(true);
+    setEnviando('nueva');
     setError(null);
     try {
       await api.startRun(projectId);
-      await onStarted();
+      await onStarted(null);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'No se pudo lanzar la corrida.');
-      setEnviando(false);
+      setEnviando(null);
     }
   };
 
+  /** Sigue la corrida fallida desde el paso que falló, sin repetir las etapas anteriores. */
+  const reintentar = async () => {
+    setEnviando('reintento');
+    setError(null);
+    try {
+      await api.restartRun(projectId, ultima!.id);
+      await onStarted(fallo?.stage ?? null);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'No se pudo reintentar la corrida.');
+      setEnviando(null);
+    }
+  };
+
+  const dondeFallo = fallo?.stage ? ` en ${STAGE_LABEL[fallo.stage]}` : '';
   const [icono, titulo, texto] =
-    ultima?.status === 'failed'
-      ? [<CircleAlert key="i" size={18} className="texto-error" />, 'La última corrida falló', 'Puedes lanzar una nueva: parte desde lo que ya está aprobado.']
+    fallida
+      ? [
+          <CircleAlert key="i" size={18} className="texto-error" />,
+          `La última corrida falló${dondeFallo}`,
+          'Reintentar sigue desde el paso que falló, sin repetir lo que ya pasó. Una corrida nueva parte desde lo aprobado.',
+        ]
       : ultima?.status === 'completed'
         ? [<CircleCheck key="i" size={18} className="texto-ok" />, 'Especificación lista', 'La última corrida terminó las ocho etapas. Revisa cada una en el stepper.']
         : [<Chispa key="i" size={18} color="var(--accent)" />, hayArtefactos ? 'Sin corrida en curso' : 'Todo listo para empezar', 'A1 Discovery lee la idea y los documentos, y te pregunta lo que falte.'];
@@ -401,6 +437,7 @@ function RunStatusCard({
       <div>
         <h2>{titulo}</h2>
         <p className="ayuda">{texto}</p>
+        {fallo && <p className="ayuda estado-corrida-motivo">Motivo: {fallo.error}</p>}
         {!puedeEditar && <p className="ayuda">Tu rol es de lectura: un editor tiene que lanzar la corrida.</p>}
         {error && (
           <p role="alert" className="aviso aviso-error">
@@ -409,10 +446,23 @@ function RunStatusCard({
         )}
       </div>
       {puedeEditar && (
-        <button type="button" className="boton boton-negro" onClick={() => void lanzar()} disabled={enviando}>
-          {hayArtefactos ? <RotateCw size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-          {enviando ? 'Lanzando…' : hayArtefactos ? 'Lanzar una corrida nueva' : 'Empezar el Discovery'}
-        </button>
+        <span className="estado-corrida-acciones">
+          {fallida && (
+            <button type="button" className="boton boton-negro" onClick={() => void reintentar()} disabled={enviando !== null}>
+              <RotateCw size={16} aria-hidden="true" />
+              {enviando === 'reintento' ? 'Reintentando…' : `Reintentar${dondeFallo ? ` desde ${STAGE_LABEL[fallo!.stage!]}` : ''}`}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`boton ${fallida ? 'boton-secundario' : 'boton-negro'}`}
+            onClick={() => void lanzar()}
+            disabled={enviando !== null}
+          >
+            {hayArtefactos ? <RotateCw size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+            {enviando === 'nueva' ? 'Lanzando…' : hayArtefactos ? 'Lanzar una corrida nueva' : 'Empezar el Discovery'}
+          </button>
+        </span>
       )}
     </section>
   );
