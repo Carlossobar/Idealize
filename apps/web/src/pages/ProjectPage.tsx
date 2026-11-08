@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Link, useLocation, useParams } from 'react-router';
 import {
   ApiSpec,
-  DataModel,
   DiscoveryOutput,
+  DataModel,
   STAGE_ORDER,
   nextStage,
   type MemberWithUser,
@@ -11,14 +11,28 @@ import {
   type RunSummary,
   type StageId,
 } from '@idealize/schemas';
-import { CircleAlert, CircleCheck, FileText, Play, RotateCw, UserPlus, X } from 'lucide-react';
-import { ApiError, api, type ProjectWithRole, type RunDetail } from '../api/client';
+import {
+  BookOpen,
+  CircleAlert,
+  CircleCheck,
+  FileStack,
+  MessagesSquare,
+  PanelRightClose,
+  PanelRightOpen,
+  Pencil,
+  Play,
+  RotateCw,
+  Sparkles,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { ApiError, api, type ProjectWithRole, type RunDetail, type SourcesState } from '../api/client';
 import { AGENT_OF_STAGE, CandidateView, type ApprovedContext } from '../components/CandidateView';
 import { AgentWorking } from '../components/AgentWorking';
-import { CopilotDrawer } from '../components/CopilotDrawer';
-import { DocumentsPanel } from '../components/DocumentsPanel';
 import { Chispa } from '../components/Logo';
 import { MembersPanel } from '../components/MembersPanel';
+import { SourcesPanel } from '../components/SourcesPanel';
+import { StageChat, ChatNote } from '../components/StageChat';
 import { StageProgress, stageStates } from '../components/StageProgress';
 import { ApprovalGate, BlockersPanel } from '../components/StageGate';
 import { AvatarStack, Breadcrumb } from '../components/ui';
@@ -30,7 +44,10 @@ export const POLL_MS = 1500;
 
 const ACTIVA = new Set(['queued', 'running', 'waiting']);
 
-type Panel = 'miembros' | 'documentos' | null;
+/** Lo que muestra el lienzo junto al chat. */
+type Pestana = 'propuesta' | 'documentos' | 'fuentes';
+/** En pantallas angostas, chat y lienzo no caben juntos: se ve uno a la vez. */
+type VistaMovil = 'chat' | 'lienzo';
 
 export function ProjectPage() {
   const { proyectoId = '' } = useParams();
@@ -41,11 +58,15 @@ export function ProjectPage() {
   const [artefactos, setArtefactos] = useState<ProjectArtifact[]>([]);
   const [corridas, setCorridas] = useState<RunSummary[] | null>(null);
   const [miembros, setMiembros] = useState<MemberWithUser[]>([]);
-  const [nDocumentos, setNDocumentos] = useState<number | null>(null);
-  const [panel, setPanel] = useState<Panel>(null);
-  const [copiloto, setCopiloto] = useState(false);
+  const [fuentes, setFuentes] = useState<SourcesState | null>(null);
+  const [miembrosAbierto, setMiembrosAbierto] = useState(false);
   const [elegida, setElegida] = useState<StageId | null>(null);
   const [esperada, setEsperada] = useState<StageId | null>(null);
+  const [pestana, setPestana] = useState<Pestana>('propuesta');
+  const [lienzo, setLienzo] = useState(true);
+  const [vistaMovil, setVistaMovil] = useState<VistaMovil>('chat');
+  const [resaltada, setResaltada] = useState<number | null>(null);
+  const [ranuraDecision, setRanuraDecision] = useState<HTMLDivElement | null>(null);
 
   const recargar = useCallback(async () => {
     const [a, c] = await Promise.all([api.artifacts(proyectoId), api.runs(proyectoId)]);
@@ -53,20 +74,25 @@ export function ProjectPage() {
     setCorridas(c.runs);
   }, [proyectoId]);
 
+  const recargarFuentes = useCallback(async () => {
+    setFuentes(await api.sources(proyectoId));
+  }, [proyectoId]);
+
   const recargarMiembros = useCallback(() => {
     api.members(proyectoId).then((r) => setMiembros(r.members)).catch(() => undefined);
-    api.documents(proyectoId).then((r) => setNDocumentos(r.documents.length)).catch(() => undefined);
   }, [proyectoId]);
 
   useEffect(() => {
     setProyecto(null);
     setCorridas(null);
+    setFuentes(null);
     setElegida(null);
     api
       .project(proyectoId)
       .then((p) => {
         setProyecto(p);
         recargarMiembros();
+        recargarFuentes().catch(() => undefined);
         return recargar();
       })
       .catch((cause: unknown) =>
@@ -76,19 +102,7 @@ export function ProjectPage() {
             : { status: 0, message: 'No se pudo cargar el proyecto.' },
         ),
       );
-  }, [proyectoId, recargar, recargarMiembros]);
-
-  // ⌘J / Ctrl+J abre y cierra el Copiloto desde cualquier parte del proyecto.
-  useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
-        e.preventDefault();
-        setCopiloto((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
-  }, []);
+  }, [proyectoId, recargar, recargarMiembros, recargarFuentes]);
 
   const activa = corridas?.find((c) => ACTIVA.has(c.status)) ?? null;
   const { corrida, error: errorCorrida, recargar: recargarCorrida } = useRun(proyectoId, activa?.id ?? null);
@@ -121,6 +135,15 @@ export function ProjectPage() {
   );
   const contexto = useMemo(() => approvedContext(artefactos), [artefactos]);
 
+  // Una propuesta nueva se abre sola en el lienzo: es lo que hay que revisar.
+  const etapaDelGate = gate?.stage ?? null;
+  useEffect(() => {
+    if (etapaDelGate !== null) {
+      setPestana('propuesta');
+      setLienzo(true);
+    }
+  }, [etapaDelGate]);
+
   if (error) {
     // 404 es tanto "no existe" como "no participas": la API no distingue a
     // propósito, y la interfaz tampoco.
@@ -139,9 +162,11 @@ export function ProjectPage() {
   const puedeEditar = proyecto.role !== 'viewer';
   const ultima = corridas[0] ?? null;
   // Lo que se muestra: la etapa elegida en el stepper, o la que espera revisión,
-  // o la última aprobada.
+  // o en la que trabajan los agentes, o la última aprobada.
   const ultimaAprobada = [...STAGE_ORDER].reverse().find((s) => estados[s] === 'aprobada') ?? null;
-  const visible = elegida && estados[elegida] !== 'pendiente' ? elegida : (gate?.stage ?? ultimaAprobada);
+  const visible = elegida && estados[elegida] !== 'pendiente' ? elegida : (gate?.stage ?? enCurso ?? ultimaAprobada);
+  const nFuentes = fuentes?.sources.length ?? 0;
+
   /** Manda la decisión y anota en qué etapa trabajarán los agentes después. */
   const decidir = async (accion: Promise<unknown>, siguienteTrabajo: StageId | null) => {
     await accion;
@@ -149,61 +174,148 @@ export function ProjectPage() {
     await recargarCorrida();
   };
 
-  let cuerpo: ReactNode;
-  if (gate && visible === gate.stage) {
-    cuerpo =
-      gate.type === 'answer-blockers' ? (
-        <BlockersPanel gate={gate} canEdit={puedeEditar} onAnswer={(answers) => decidir(api.answer(proyectoId, activa!.id, answers), gate.stage)} />
-      ) : (
-        <ApprovalGate
-          key={gate.stage}
-          gate={gate}
-          canEdit={puedeEditar}
-          context={contexto}
-          onDecide={(d) => decidir(api.decide(proyectoId, activa!.id, d), d.decision === 'approve' ? nextStage(gate.stage) : gate.stage)}
-        />
-      );
-  } else if (visible && estados[visible] === 'aprobada') {
-    const artefacto = artefactos.find((a) => a.section === SECTION_OF_STAGE[visible]);
-    cuerpo = artefacto ? (
-      <article className="tarjeta tarjeta-principal tarjeta-ancha">
-        <p className="estado-linea texto-ok">
-          <CircleCheck size={14} aria-hidden="true" /> Aprobada · versión {artefacto.version}
-          {artefacto.editedByHuman && ' · editada a mano'} · {new Date(artefacto.approvedAt).toLocaleString('es-CL')}
-        </p>
-        <CandidateView stage={visible} candidate={artefacto.content} context={contexto} />
-      </article>
-    ) : (
-      <article className="tarjeta tarjeta-principal">
-        <p className="ayuda">Esta etapa ya pasó por su gate en la corrida en curso; su contenido queda guardado al aprobar la sección completa.</p>
-      </article>
+  const abrirLienzo = (cual: Pestana) => {
+    setPestana(cual);
+    setLienzo(true);
+    setVistaMovil('lienzo');
+  };
+  const citar = (n: number) => {
+    setResaltada(n);
+    abrirLienzo('fuentes');
+  };
+
+  // --- Lo que dice el chat sobre la corrida, al final del hilo -----------------
+  const gateVisible = gate !== null && visible === gate.stage ? gate : null;
+  const artefactoVisible = visible ? artefactos.find((a) => a.section === SECTION_OF_STAGE[visible]) : undefined;
+  let estadoEnChat: ReactNode = null;
+  if (!activa) {
+    estadoEnChat = (
+      <RunStatusCard
+        ultima={ultima}
+        hayArtefactos={artefactos.length > 0}
+        puedeEditar={puedeEditar}
+        projectId={proyectoId}
+        onStarted={async (stage) => {
+          // Un reintento sigue en la etapa que falló. Una corrida nueva parte
+          // de la primera etapa sin aprobar, que es lo que se calcula sin `esperada`.
+          setEsperada(stage);
+          await alCambiarCorrida();
+        }}
+      />
     );
-  } else {
-    cuerpo = null;
+  } else if (trabajando && (visible === enCurso || visible === null)) {
+    estadoEnChat = (
+      <ChatNote>
+        <p className="estado-linea">
+          <span className="espera-chispa mini" aria-hidden="true">
+            <Chispa size={14} color="var(--accent)" />
+          </span>
+          {enCurso ? `${AGENT_OF_STAGE[enCurso]} está trabajando en ${STAGE_LABEL[enCurso]}…` : 'Los agentes están trabajando…'}
+        </p>
+        <p className="ayuda">Puedes seguir conversando mientras tanto. La propuesta aparecerá en el lienzo.</p>
+      </ChatNote>
+    );
+  } else if (gateVisible?.type === 'answer-blockers') {
+    estadoEnChat = (
+      <ChatNote tone="error">
+        <BlockersPanel gate={gateVisible} canEdit={puedeEditar} onAnswer={(answers) => decidir(api.answer(proyectoId, activa.id, answers), gateVisible.stage)} />
+      </ChatNote>
+    );
+  } else if (gateVisible?.type === 'approve-stage') {
+    estadoEnChat = (
+      <ChatNote>
+        <p>
+          <strong>Propuesta lista para {STAGE_LABEL[gateVisible.stage]}.</strong> Revísala en el lienzo
+          {gateVisible.warnings.length > 0 ? ` (el validador dejó ${gateVisible.warnings.length} observación${gateVisible.warnings.length === 1 ? '' : 'es'})` : ''}, pregúntame lo que quieras y decide abajo.
+        </p>
+        <button type="button" className="boton boton-secundario boton-chico" onClick={() => abrirLienzo('propuesta')}>
+          <BookOpen size={14} aria-hidden="true" /> Ver la propuesta
+        </button>
+      </ChatNote>
+    );
+  } else if (visible && estados[visible] === 'aprobada') {
+    estadoEnChat = (
+      <ChatNote tone="ok">
+        <p className="estado-linea texto-ok">
+          <CircleCheck size={14} aria-hidden="true" /> {STAGE_LABEL[visible]} está aprobada
+          {artefactoVisible ? ` · versión ${artefactoVisible.version}` : ''}.
+        </p>
+        <button type="button" className="boton boton-secundario boton-chico" onClick={() => abrirLienzo('propuesta')}>
+          <BookOpen size={14} aria-hidden="true" /> Ver lo aprobado
+        </button>
+      </ChatNote>
+    );
   }
 
-  // Mientras trabajan, se muestra el esqueleto salvo que la persona haya
-  // abierto una etapa ya aprobada para releerla.
-  const mostrarTrabajo = trabajando && (elegida === null || estados[elegida] !== 'aprobada');
+  // --- La pestaña Propuesta del lienzo -----------------------------------------
+  let propuesta: ReactNode;
+  if (gateVisible?.type === 'approve-stage') {
+    propuesta = (
+      <ApprovalGate
+        key={gateVisible.stage}
+        gate={gateVisible}
+        canEdit={puedeEditar}
+        context={contexto}
+        decisionContainer={ranuraDecision}
+        onDecide={(d) => decidir(api.decide(proyectoId, activa!.id, d), d.decision === 'approve' ? nextStage(gateVisible.stage) : gateVisible.stage)}
+      />
+    );
+  } else if (trabajando && corrida && (visible === enCurso || visible === null)) {
+    propuesta = (
+      <AgentWorking
+        stage={enCurso}
+        progress={corrida.progress ?? null}
+        // Entre dos pasos la corrida vuelve a la cola un instante: con
+        // progreso, sigue siendo trabajo en curso y no una espera de turno.
+        queued={corrida.status === 'queued' && !corrida.progress}
+        since={corrida.updatedAt}
+        stalled={corrida.stalled ?? false}
+        {...(puedeEditar
+          ? {
+              onRestart: async () => {
+                await api.restartRun(proyectoId, corrida.id);
+                await recargarCorrida();
+              },
+            }
+          : {})}
+      />
+    );
+  } else if (visible && estados[visible] === 'aprobada') {
+    propuesta = artefactoVisible ? (
+      <article className="tarjeta tarjeta-principal tarjeta-ancha">
+        <p className="estado-linea texto-ok">
+          <CircleCheck size={14} aria-hidden="true" /> Aprobada · versión {artefactoVisible.version}
+          {artefactoVisible.editedByHuman && ' · editada a mano'} · {new Date(artefactoVisible.approvedAt).toLocaleString('es-CL')}
+        </p>
+        <CandidateView stage={visible} candidate={artefactoVisible.content} context={contexto} />
+      </article>
+    ) : (
+      <p className="ayuda lienzo-vacio">Esta etapa ya pasó por su gate en la corrida en curso; su contenido queda guardado al aprobar la sección completa.</p>
+    );
+  } else if (gateVisible?.type === 'answer-blockers') {
+    propuesta = <p className="ayuda lienzo-vacio">El agente necesita que respondas sus preguntas en el chat antes de proponer.</p>;
+  } else {
+    propuesta = (
+      <div className="lienzo-vacio">
+        <Chispa size={28} color="var(--accent)" />
+        <p>{visible ? `La propuesta de ${STAGE_LABEL[visible]} aparecerá aquí cuando el agente termine.` : 'Las propuestas de cada etapa aparecen aquí.'}</p>
+      </div>
+    );
+  }
+
+  const conPropuesta = gateVisible?.type === 'approve-stage';
 
   return (
-    <div className="pagina pagina-proyecto">
+    <div className="pagina pagina-proyecto pagina-chat">
       <div className="cabecera-proyecto">
         <Breadcrumb items={[{ label: 'Proyectos', to: '/' }, { label: proyecto.title }]} />
         <div className="cabecera-acciones">
-          <button type="button" className="boton boton-secundario boton-copiloto" onClick={() => setCopiloto((v) => !v)} aria-expanded={copiloto} aria-keyshortcuts="Meta+J Control+J">
-            <span className="copiloto-icono chico" aria-hidden="true">
-              <Chispa size={12} color="#fff" />
-            </span>
-            Copiloto
-            <kbd>⌘J</kbd>
-          </button>
-          <button type="button" className="boton boton-secundario" onClick={() => setPanel('documentos')}>
-            <FileText size={16} aria-hidden="true" />
-            <span className="etiqueta-boton">Documentos{nDocumentos !== null && nDocumentos > 0 ? ` (${nDocumentos})` : ''}</span>
+          <button type="button" className="boton boton-secundario" onClick={() => abrirLienzo('fuentes')}>
+            <Sparkles size={16} aria-hidden="true" />
+            <span className="etiqueta-boton">Fuentes{nFuentes > 0 ? ` (${nFuentes})` : ''}</span>
           </button>
           {miembros.length > 0 && <AvatarStack names={miembros.map((m) => m.displayName)} />}
-          <button type="button" className="boton boton-secundario" onClick={() => setPanel('miembros')}>
+          <button type="button" className="boton boton-secundario" onClick={() => setMiembrosAbierto(true)}>
             <UserPlus size={16} aria-hidden="true" />
             <span className="etiqueta-boton">{proyecto.role === 'owner' ? 'Invitar' : 'Miembros'}</span>
           </button>
@@ -211,89 +323,217 @@ export function ProjectPage() {
       </div>
 
       <header className="titulo-proyecto">
-        <h1>{proyecto.title}</h1>
-        <p className="idea">{proyecto.rawIdea}</p>
+        <EditableTitle
+          proyecto={proyecto}
+          canEdit={puedeEditar}
+          onSaved={(p) => {
+            setProyecto(p);
+            void recargarLista();
+          }}
+        />
+        <details className="idea-plegable">
+          <summary>La idea, como la escribiste</summary>
+          <p className="idea">{proyecto.rawIdea}</p>
+        </details>
       </header>
 
       <StageProgress states={estados} selected={visible} onSelect={setElegida} />
 
-      <Avisos
-        documentos={estadoNavegacion?.erroresDocumentos ?? []}
-        corrida={estadoNavegacion?.errorCorrida ?? null}
-      />
+      <Avisos documentos={estadoNavegacion?.erroresDocumentos ?? []} corrida={estadoNavegacion?.errorCorrida ?? null} />
       {errorCorrida && <p className="aviso aviso-error">{errorCorrida}</p>}
 
-      {mostrarTrabajo && (
-        <AgentWorking
-          stage={enCurso}
-          progress={corrida!.progress ?? null}
-          // Entre dos pasos la corrida vuelve a la cola un instante: con
-          // progreso, sigue siendo trabajo en curso y no una espera de turno.
-          queued={corrida!.status === 'queued' && !corrida!.progress}
-          since={corrida!.updatedAt}
-          stalled={corrida!.stalled ?? false}
-          {...(puedeEditar
-            ? {
-                onRestart: async () => {
-                  await api.restartRun(proyectoId, corrida!.id);
-                  await recargarCorrida();
-                },
-              }
-            : {})}
-        />
-      )}
-      {trabajando && !mostrarTrabajo && (
-        <p className="aviso aviso-info" role="status">
-          <span className="espera-chispa mini" aria-hidden="true">
-            <Chispa size={14} color="var(--accent)" />
-          </span>
-          {enCurso ? `${AGENT_OF_STAGE[enCurso]} está trabajando en ${STAGE_LABEL[enCurso]}…` : 'Los agentes están trabajando…'}
-        </p>
-      )}
+      <div className="vista-movil" role="tablist" aria-label="Qué ver">
+        <button type="button" role="tab" aria-selected={vistaMovil === 'chat'} onClick={() => setVistaMovil('chat')}>
+          <MessagesSquare size={14} aria-hidden="true" /> Chat
+        </button>
+        <button type="button" role="tab" aria-selected={vistaMovil === 'lienzo'} onClick={() => { setVistaMovil('lienzo'); setLienzo(true); }}>
+          <BookOpen size={14} aria-hidden="true" /> Lienzo{conPropuesta ? ' ·' : ''}
+        </button>
+      </div>
 
-      {corrida?.status === 'waiting' && gate === null && <p className="cargando">Leyendo qué espera la etapa…</p>}
-
-      {!activa && (
-        <RunStatusCard
-          ultima={ultima}
-          hayArtefactos={artefactos.length > 0}
-          puedeEditar={puedeEditar}
+      <div className={`etapa-split${lienzo ? ' con-lienzo' : ''} movil-${vistaMovil}`}>
+        <StageChat
           projectId={proyectoId}
-          onStarted={async (stage) => {
-            // Un reintento sigue en la etapa que falló. Una corrida nueva parte
-            // de la primera etapa sin aprobar, que es lo que se calcula sin `esperada`.
-            setEsperada(stage);
-            await alCambiarCorrida();
-          }}
+          stage={visible}
+          agent={visible ? AGENT_OF_STAGE[visible] : null}
+          gate={gate}
+          canEdit={puedeEditar}
+          sourceCount={nFuentes}
+          onCite={citar}
+          onAttach={() => abrirLienzo('fuentes')}
+          onRequestChange={(note) => decidir(api.decide(proyectoId, activa!.id, { decision: 'reject', notes: [note] }), gate?.stage ?? null)}
+          status={estadoEnChat}
+          decisionRef={setRanuraDecision}
         />
+
+        {lienzo ? (
+          <aside className="lienzo" aria-label="Lienzo de la etapa">
+            <div className="lienzo-cabecera">
+              <div className="lienzo-pestanas" role="tablist" aria-label="Contenido del lienzo">
+                <button type="button" role="tab" aria-selected={pestana === 'propuesta'} onClick={() => setPestana('propuesta')}>
+                  <BookOpen size={14} aria-hidden="true" /> {visible ? STAGE_LABEL[visible] : 'Propuesta'}
+                  {conPropuesta && <span className="punto" aria-label="espera tu revisión" />}
+                </button>
+                <button type="button" role="tab" aria-selected={pestana === 'documentos'} onClick={() => setPestana('documentos')}>
+                  <FileStack size={14} aria-hidden="true" /> Documentos <span className="etiqueta">{artefactos.length}</span>
+                </button>
+                <button type="button" role="tab" aria-selected={pestana === 'fuentes'} onClick={() => setPestana('fuentes')}>
+                  <Sparkles size={14} aria-hidden="true" /> Fuentes <span className="etiqueta">{nFuentes}</span>
+                </button>
+              </div>
+              <button type="button" className="boton-icono lienzo-cerrar" onClick={() => { setLienzo(false); setVistaMovil('chat'); }} aria-label="Cerrar el lienzo">
+                <PanelRightClose size={18} />
+              </button>
+            </div>
+            <div className="lienzo-cuerpo" role="tabpanel">
+              {pestana === 'propuesta' && propuesta}
+              {pestana === 'documentos' && (
+                <GeneratedDocuments
+                  artefactos={artefactos}
+                  onOpen={(stage) => {
+                    setElegida(stage);
+                    setPestana('propuesta');
+                  }}
+                />
+              )}
+              {pestana === 'fuentes' && (
+                <SourcesPanel projectId={proyectoId} canEdit={puedeEditar} highlight={resaltada} state={fuentes} reload={recargarFuentes} />
+              )}
+            </div>
+          </aside>
+        ) : (
+          <button type="button" className="lienzo-abrir" onClick={() => setLienzo(true)} aria-label="Abrir el lienzo">
+            <PanelRightOpen size={18} />
+            {conPropuesta && <span className="punto" aria-hidden="true" />}
+          </button>
+        )}
+      </div>
+
+      {/* La propuesta vive en el lienzo; si está cerrado, la decisión igual tiene que estar en el chat. */}
+      {gateVisible?.type === 'approve-stage' && (!lienzo || pestana !== 'propuesta') && (
+        <div hidden>{propuesta}</div>
       )}
 
-      {!mostrarTrabajo && cuerpo}
-
-      {panel && (
-        <SidePanel titulo={panel === 'miembros' ? 'Miembros' : 'Documentos'} onClose={() => { setPanel(null); recargarMiembros(); }}>
-          {panel === 'miembros' ? (
-            <MembersPanel projectId={proyectoId} myRole={proyecto.role} ownerId={proyecto.ownerId} />
-          ) : (
-            <DocumentsPanel projectId={proyectoId} canEdit={puedeEditar} />
-          )}
+      {miembrosAbierto && (
+        <SidePanel titulo="Miembros" onClose={() => { setMiembrosAbierto(false); recargarMiembros(); }}>
+          <MembersPanel projectId={proyectoId} myRole={proyecto.role} ownerId={proyecto.ownerId} />
         </SidePanel>
       )}
-
-      <CopilotDrawer
-        projectId={proyectoId}
-        open={copiloto}
-        onClose={() => setCopiloto(false)}
-        stage={visible ?? gate?.stage ?? null}
-        gate={gate}
-        canEdit={puedeEditar}
-        tables={contexto.dataModel?.entities.length ?? (gate?.stage === 'data-model' && gate.type === 'approve-stage' ? (DataModel.safeParse(gate.candidate).data?.entities.length ?? null) : null)}
-        documents={nDocumentos}
-        onRequestChange={(note) => decidir(api.decide(proyectoId, activa!.id, { decision: 'reject', notes: [note] }), gate?.stage ?? null)}
-      />
     </div>
   );
 }
+
+/** Título del proyecto, editable en el lugar: lo propuso la IA y se puede afinar. */
+function EditableTitle({
+  proyecto,
+  canEdit,
+  onSaved,
+}: {
+  proyecto: ProjectWithRole;
+  canEdit: boolean;
+  onSaved(p: ProjectWithRole): void;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState(proyecto.title);
+  const [error, setError] = useState<string | null>(null);
+
+  const guardar = async () => {
+    const limpio = valor.trim();
+    setEditando(false);
+    if (limpio === '' || limpio === proyecto.title) {
+      setValor(proyecto.title);
+      return;
+    }
+    try {
+      const actualizado = await api.renameProject(proyecto.id, limpio, proyecto.version);
+      setError(null);
+      onSaved({ ...actualizado, role: proyecto.role });
+    } catch (cause) {
+      setValor(proyecto.title);
+      setError(cause instanceof ApiError ? cause.message : 'No se pudo cambiar el título.');
+    }
+  };
+
+  if (editando) {
+    return (
+      <input
+        className="titulo-editable"
+        aria-label="Título del proyecto"
+        value={valor}
+        maxLength={200}
+        autoFocus
+        onChange={(e) => setValor(e.target.value)}
+        onBlur={() => void guardar()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void guardar();
+          if (e.key === 'Escape') {
+            setValor(proyecto.title);
+            setEditando(false);
+          }
+        }}
+      />
+    );
+  }
+  return (
+    <div className="titulo-fila">
+      <h1>{proyecto.title}</h1>
+      {canEdit && (
+        <button type="button" className="boton-icono" onClick={() => setEditando(true)} aria-label="Editar el título">
+          <Pencil size={16} />
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="aviso aviso-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Lo que los agentes ya produjeron y una persona aprobó, por etapa. */
+function GeneratedDocuments({ artefactos, onOpen }: { artefactos: ProjectArtifact[]; onOpen(stage: StageId): void }) {
+  // Una sección cubre una o varias etapas: se abre en la última de ellas.
+  const filas = STAGE_ORDER.filter((s, i) => SECTION_OF_STAGE[s] !== SECTION_OF_STAGE[STAGE_ORDER[i + 1] ?? s] || i === STAGE_ORDER.length - 1)
+    .map((stage) => ({ stage, artefacto: artefactos.find((a) => a.section === SECTION_OF_STAGE[stage]) }))
+    .filter((f) => f.artefacto !== undefined);
+
+  if (filas.length === 0) {
+    return (
+      <div className="lienzo-vacio">
+        <FileStack size={28} aria-hidden="true" />
+        <p>Los documentos aparecen aquí a medida que apruebas las etapas: el Discovery, el modelo de datos, la API, el frontend, la arquitectura y la especificación final.</p>
+      </div>
+    );
+  }
+  return (
+    <ul className="documentos-generados">
+      {filas.map(({ stage, artefacto }) => (
+        <li key={stage}>
+          <button type="button" onClick={() => onOpen(stage)}>
+            <FileStack size={16} aria-hidden="true" />
+            <span>
+              <strong>{DOCUMENTO_DE[SECTION_OF_STAGE[stage]] ?? STAGE_LABEL[stage]}</strong>
+              <small className="ayuda">
+                {AGENT_OF_STAGE[stage]} · versión {artefacto!.version}
+                {artefacto!.editedByHuman ? ' · editado a mano' : ''} · {new Date(artefacto!.approvedAt).toLocaleDateString('es-CL')}
+              </small>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const DOCUMENTO_DE: Record<string, string> = {
+  discovery: 'Discovery: problema, usuarios y alcance',
+  dataModel: 'Modelo de datos',
+  apiSpec: 'Especificación de la API',
+  uxSpec: 'Diseño del frontend',
+  architecture: 'Decisión de arquitectura',
+  documents: 'Especificación final',
+};
 
 /** Lo aprobado, ya validado, para que las vistas crucen datos entre etapas. */
 function approvedContext(artefactos: ProjectArtifact[]): ApprovedContext {

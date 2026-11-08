@@ -359,11 +359,12 @@ describe.skipIf(!DATABASE_URL)('matriz de autorización', () => {
   });
 
   describe('entrada inválida', () => {
-    it('rechaza un proyecto sin título', async () => {
+    // El título es opcional (C2 lo propone a partir de la idea); la idea no.
+    it('rechaza un proyecto sin idea', async () => {
       const respuesta = await request(app)
         .post('/proyectos')
         .set(como(dueno))
-        .send({ rawIdea: 'Sin título' });
+        .send({ title: 'Sin idea' });
       expect(respuesta.status).toBe(400);
     });
 

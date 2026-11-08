@@ -7,7 +7,7 @@ import {
 } from '@idealize/schemas';
 import { A5_PREFIX } from '../prompts/a5-architect.js';
 import { SHARED_PREFIX, renderFeedback } from '../prompts/shared.js';
-import { block, requireSection, type Specialist } from '../specialist.js';
+import { block, renderSourceNotes, requireSection, type Specialist } from '../specialist.js';
 
 export const a5Architect: Specialist<typeof A5Input, typeof A5_Architect.output> = {
   contract: A5_Architect,
@@ -21,6 +21,7 @@ export const a5Architect: Specialist<typeof A5Input, typeof A5_Architect.output>
       apiSpec: requireSection(state, 'apiSpec', 'A5_ARCHITECT'),
       uxSpec: requireSection(state, 'uxSpec', 'A5_ARCHITECT'),
       catalog: [...DEFAULT_ARCHITECTURE_CATALOG],
+      sourceNotes: state.meta.sourceBrief?.architecture ?? [],
       feedback,
     });
   },
@@ -65,6 +66,7 @@ export const a5Architect: Specialist<typeof A5Input, typeof A5_Architect.output>
         navigationEdges: input.uxSpec.navigation.length,
       }),
       block('Catálogo de arquitecturas base disponibles', input.catalog),
+      renderSourceNotes('Restricciones y referencias de arquitectura del equipo', input.sourceNotes),
       renderFeedback(input.feedback),
       'Produce el objeto JSON con la decisión de arquitectura: arquitectura seleccionada, versión del catálogo, justificación (explicando el match en ambos ejes: topología y modelo de despliegue), puntuación en los 6 criterios, alternativas descartadas, componentes de despliegue con su zona y los flujos entre ellos.',
     ].join('\n');

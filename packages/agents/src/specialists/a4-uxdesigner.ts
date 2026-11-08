@@ -1,7 +1,13 @@
 import { A4Input, A4_UxDesigner, type UxSpec } from '@idealize/schemas';
 import { A4_PREFIX } from '../prompts/a4-uxdesigner.js';
 import { SHARED_PREFIX, renderFeedback } from '../prompts/shared.js';
-import { block, danglingRefs, requireSection, type Specialist } from '../specialist.js';
+import {
+  block,
+  danglingRefs,
+  renderSourceNotes,
+  requireSection,
+  type Specialist,
+} from '../specialist.js';
 
 export const a4UxDesigner: Specialist<typeof A4Input, typeof A4_UxDesigner.output> = {
   contract: A4_UxDesigner,
@@ -13,6 +19,7 @@ export const a4UxDesigner: Specialist<typeof A4Input, typeof A4_UxDesigner.outpu
       discovery: requireSection(state, 'discovery', 'A4_UXDESIGNER'),
       dataModel: requireSection(state, 'dataModel', 'A4_UXDESIGNER'),
       apiSpec: requireSection(state, 'apiSpec', 'A4_UXDESIGNER'),
+      sourceNotes: state.meta.sourceBrief?.visualStyle ?? [],
       feedback,
     });
   },
@@ -42,6 +49,7 @@ export const a4UxDesigner: Specialist<typeof A4Input, typeof A4_UxDesigner.outpu
           allowedRoles: e.allowedRoles,
         })),
       }),
+      renderSourceNotes('Referencias de estilo visual del equipo', input.sourceNotes),
       renderFeedback(input.feedback),
       'Produce el objeto JSON con el inventario de pantallas, sus wireframes de baja fidelidad, la visibilidad por rol y el mapa de navegación.',
     ].join('\n');

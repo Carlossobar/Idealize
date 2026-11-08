@@ -170,6 +170,7 @@ export async function bootstrap(
     ...(runs ? { runs } : {}),
     // El copiloto usa el mismo modo que los agentes: Claude, Foundry o el demo.
     copilot: ejecucion.copilot,
+    sources: { assistants: ejecucion.sources },
     ...(postLoginRedirect ? { postLoginRedirect } : {}),
     publicConfig: {
       llm: { mode: ejecucion.mode },

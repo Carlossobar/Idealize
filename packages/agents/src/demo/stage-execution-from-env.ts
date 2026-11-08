@@ -9,6 +9,7 @@ import type { LlmTransport } from '@idealize/llm';
 import { LlmStageExecution } from '../execution.js';
 import { randomUUID } from 'node:crypto';
 import { askCopilot, type Copilot } from '../copilot/copilot.js';
+import { suggestTitle, writeSourceBrief, type SourceAssistants } from '../sources/sources.js';
 import { DemoTransport, type DemoCase } from './demo-transport.js';
 
 /**
@@ -42,6 +43,8 @@ export interface ExecutionFactory {
    * y el tope por corrida sirve igual como freno a una pregunta desbocada.
    */
   copilot: Copilot;
+  /** Título del proyecto (C2) y brief de fuentes (S1), con el mismo transporte. */
+  sources: SourceAssistants;
 }
 
 export function stageExecutionFromEnv(
@@ -53,6 +56,10 @@ export function stageExecutionFromEnv(
   const transport: LlmTransport = demo ?? createTransport(env);
   // Con IDEALIZE_AGENT_ERROR_LOG, cada salida fallida queda anotada para aprender de ella.
   const errorLog = createAgentErrorLog(env, { provider: mode });
+
+  /** Un router por llamada: cada una lleva su propio libro de costos, como el copiloto. */
+  const routerSuelto = () =>
+    new LlmRouter(transport, config, new CostLedger(randomUUID(), config.tokenBudgetPerRun), errorLog);
 
   return {
     mode,
@@ -72,6 +79,10 @@ export function stageExecutionFromEnv(
           ),
           input,
         ),
+    },
+    sources: {
+      suggestTitle: (rawIdea) => suggestTitle(routerSuelto(), rawIdea),
+      writeBrief: (input) => writeSourceBrief(routerSuelto(), input),
     },
   };
 }

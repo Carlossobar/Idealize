@@ -26,6 +26,8 @@ export const AgentId = zod.enum([
   'T2_APITEST',
   'T4_AGENTEVAL',
   'C1_COPILOT',
+  'C2_TITLER',
+  'S1_SOURCES',
 ]);
 
 export type AgentId = z.infer<typeof AgentId>;

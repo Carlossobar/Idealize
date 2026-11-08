@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ArrowRight, FileText, Lightbulb, Paperclip, X } from 'lucide-react';
+import { ArrowRight, FileText, Lightbulb, Link2, Paperclip, X } from 'lucide-react';
 import { ApiError, api } from '../api/client';
 import { useAuthState } from '../auth/AuthContext';
 import { ACCEPTED, uploadAll } from '../components/DocumentsPanel';
@@ -8,21 +8,12 @@ import { Breadcrumb, StatusDot, STATUS_LABEL } from '../components/ui';
 import { useProjectList, type ProjectOverview, type ProjectStatus } from '../projects/ProjectList';
 import { STAGE_LABEL, STAGE_ORDER } from '../stages';
 
-const MAX_TITULO = 60;
-
 /**
- * Título del proyecto a partir de la idea: su primera frase (o línea), cortada
- * en una palabra completa si pasa de 60 caracteres. La caja pide la idea y no
- * un nombre, porque así es como la gente la cuenta; el título se puede afinar
- * después, y una idea de ejemplo trae el suyo.
+ * Título a partir de la idea, sin modelo. Ya no se usa al crear —la API lo
+ * propone con IA y cae a esta misma regla si no puede—, pero se exporta para
+ * quien lo necesite en la interfaz.
  */
-export function titleFromIdea(idea: string): string {
-  const primera = idea.trim().split(/\n|(?<=[.!?])\s/)[0]?.trim().replace(/[.!?]+$/, '') ?? '';
-  if (primera.length <= MAX_TITULO) return primera;
-  const corte = primera.slice(0, MAX_TITULO + 1);
-  const espacio = corte.lastIndexOf(' ');
-  return `${(espacio > 20 ? corte.slice(0, espacio) : corte.slice(0, MAX_TITULO)).replace(/[,;:]$/, '')}…`;
-}
+export { titleFromIdea } from '@idealize/schemas';
 
 type Filtro = 'todos' | 'revision' | 'terminados';
 
@@ -152,6 +143,8 @@ function NewProjectBox({ primera }: { primera: boolean }) {
   const [idea, setIdea] = useState('');
   const [tituloEjemplo, setTituloEjemplo] = useState<string | null>(null);
   const [archivos, setArchivos] = useState<File[]>([]);
+  const [enlaces, setEnlaces] = useState<string[]>([]);
+  const [enlace, setEnlace] = useState<string | null>(null);
   const [ejemplos, setEjemplos] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -164,10 +157,14 @@ function NewProjectBox({ primera }: { primera: boolean }) {
     setEnviando(true);
     setError(null);
     try {
-      const proyecto = await api.createProject({ title: tituloEjemplo ?? titleFromIdea(idea), rawIdea: idea.trim() });
+      // Sin título: la API lo propone a partir de la idea. Una idea de ejemplo trae el suyo.
+      const proyecto = await api.createProject({ ...(tituloEjemplo ? { title: tituloEjemplo } : {}), rawIdea: idea.trim() });
       // El proyecto ya existe: un documento rechazado o una corrida que no
       // arranca no deben deshacerlo. Se avisa en la página del proyecto.
-      const erroresDocumentos = await uploadAll(proyecto.id, archivos);
+      const erroresDocumentos = [...(await uploadAll(proyecto.id, archivos)), ...(await addAllLinks(proyecto.id, enlaces))];
+      // Con fuentes, el brief se escribe mientras A1 trabaja: no se espera.
+      // Los especialistas leen el brief vigente cada vez que corren.
+      if (archivos.length + enlaces.length > erroresDocumentos.length) void api.writeBrief(proyecto.id).catch(() => undefined);
       const errorCorrida = await api
         .startRun(proyecto.id)
         .then(() => null)
@@ -199,6 +196,42 @@ function NewProjectBox({ primera }: { primera: boolean }) {
           }}
           onKeyDown={alTeclear}
         />
+        {enlaces.length > 0 && (
+          <ul className="adjuntos" aria-label="Enlaces de referencia">
+            {enlaces.map((u) => (
+              <li key={u} className="adjunto">
+                <Link2 size={14} aria-hidden="true" />
+                <span className="truncar">{u}</span>
+                <button type="button" aria-label={`Quitar ${u}`} onClick={() => setEnlaces((xs) => xs.filter((x) => x !== u))}>
+                  <X size={12} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {enlace !== null && (
+          <div className="caja-enlace">
+            <Link2 size={14} aria-hidden="true" />
+            <input
+              autoFocus
+              type="text"
+              inputMode="url"
+              aria-label="Enlace de referencia"
+              placeholder="https://… un sitio de referencia, una guía de marca, un artículo"
+              value={enlace}
+              onChange={(e) => setEnlace(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const limpio = enlace.trim();
+                  if (limpio && !enlaces.includes(limpio)) setEnlaces((xs) => [...xs, limpio]);
+                  setEnlace(null);
+                }
+                if (e.key === 'Escape') setEnlace(null);
+              }}
+            />
+          </div>
+        )}
         {archivos.length > 0 && (
           <ul className="adjuntos" aria-label="Documentos adjuntos">
             {archivos.map((a) => (
@@ -216,6 +249,10 @@ function NewProjectBox({ primera }: { primera: boolean }) {
           <button type="button" className="boton-chip" onClick={() => archivoRef.current?.click()} title="Brief, actas o requisitos: PDF, Word, Markdown o texto, hasta 10 MB">
             <Paperclip size={14} aria-hidden="true" />
             Adjuntar
+          </button>
+          <button type="button" className="boton-chip" onClick={() => setEnlace('')} title="Sitios, guías de marca o artículos que sirvan de referencia">
+            <Link2 size={14} aria-hidden="true" />
+            Enlace
           </button>
           <input
             ref={archivoRef}
@@ -276,4 +313,17 @@ function NewProjectBox({ primera }: { primera: boolean }) {
       )}
     </section>
   );
+}
+
+/** Agrega los enlaces de uno en uno; uno que no se pueda leer no detiene a los demás. */
+async function addAllLinks(projectId: string, enlaces: string[]): Promise<string[]> {
+  const errores: string[] = [];
+  for (const url of enlaces) {
+    try {
+      await api.addLink(projectId, url);
+    } catch (cause) {
+      errores.push(`${url}: ${cause instanceof ApiError ? cause.message : 'no se pudo leer.'}`);
+    }
+  }
+  return errores;
 }

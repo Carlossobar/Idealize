@@ -7,6 +7,7 @@ import { UxSpec } from '../ux-spec.js';
 import { ArchitectureCatalogEntry, ArchitectureDecision } from '../architecture.js';
 import { DocumentNarrative } from '../documents.js';
 import { ProjectState } from '../project-state.js';
+import { SourceInsight } from '../sources.js';
 import { AgentFeedback, defineAgent } from './contracts.js';
 
 /**
@@ -89,6 +90,8 @@ export const A4Input = z.object({
   discovery: DiscoveryOutput,
   dataModel: DataModel,
   apiSpec: ApiSpec,
+  /** Ideas de estilo visual del brief de fuentes, con sus citas. Referencia, no contrato. */
+  sourceNotes: z.array(SourceInsight).default([]),
   feedback: AgentFeedback,
 });
 
@@ -116,6 +119,8 @@ export const A5Input = z.object({
   catalog: z
     .array(ArchitectureCatalogEntry)
     .length(5, 'El catálogo base tiene cinco arquitecturas'),
+  /** Ideas de arquitectura del brief de fuentes, con sus citas. Referencia, no contrato. */
+  sourceNotes: z.array(SourceInsight).default([]),
   feedback: AgentFeedback,
 });
 

@@ -16,6 +16,7 @@ export const MAX_SECTION_CHARS = 20_000;
 /** Título del bloque de cada sección aprobada, que el modo demo también lee. */
 export const approvedBlockTitle = (section: string) => `Sección aprobada: ${section}`;
 export const CANDIDATE_BLOCK_TITLE = 'Propuesta en revisión';
+export const SOURCES_BLOCK_TITLE = 'Fuentes de referencia del equipo';
 export const STAGE_LINE = 'Etapa que la persona está mirando:';
 export const QUESTION_HEADING = '## Pregunta';
 
@@ -54,6 +55,15 @@ export function renderCopilotContent(raw: CopilotInput): string {
 
   if (input.candidate !== null) {
     partes.push(block(CANDIDATE_BLOCK_TITLE, input.candidate));
+  }
+
+  if (input.sources.length > 0) {
+    partes.push(`## ${SOURCES_BLOCK_TITLE}`, '');
+    for (const fuente of input.sources) {
+      partes.push(`- [${fuente.n}] ${fuente.name}${fuente.url ? ` (${fuente.url})` : ''}`);
+    }
+    partes.push('');
+    if (input.sourceBrief !== null) partes.push(block('Brief de fuentes', input.sourceBrief));
   }
 
   if (historial.length > 0) {

@@ -3009,3 +3009,738 @@ textarea:focus {
 .pagina-proyecto:has(.decision-flotante) {
   padding-bottom: 6rem;
 }
+
+/* --- Etapa estilo chat: conversación al centro, lienzo al lado ------------- */
+
+.pagina-chat {
+  max-width: 1480px;
+}
+
+.pagina-chat .titulo-proyecto {
+  margin: 1rem 0 1rem;
+}
+
+.titulo-fila {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.titulo-fila h1 {
+  margin: 0;
+}
+
+.titulo-fila .boton-icono {
+  opacity: 0.55;
+}
+
+.titulo-fila:hover .boton-icono,
+.titulo-fila .boton-icono:focus-visible {
+  opacity: 1;
+}
+
+.titulo-fila .aviso {
+  flex-basis: 100%;
+  margin: 0.4rem 0 0;
+}
+
+.titulo-editable {
+  font: inherit;
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  width: min(100%, 40rem);
+  padding: 0.15rem 0.5rem;
+  margin: 0 0 0.4rem -0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.titulo-editable:focus {
+  outline: none;
+}
+
+.idea-plegable summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+  width: fit-content;
+}
+
+.idea-plegable summary:hover {
+  color: var(--ink-2);
+}
+
+.idea-plegable[open] .idea {
+  display: block;
+  -webkit-line-clamp: unset;
+  margin-top: 0.5rem;
+  max-height: 10rem;
+  overflow-y: auto;
+}
+
+.vista-movil {
+  display: none;
+}
+
+.etapa-split {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 52rem);
+  justify-content: center;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.etapa-split.con-lienzo {
+  grid-template-columns: minmax(380px, 1fr) minmax(0, 1.05fr);
+  justify-content: stretch;
+}
+
+/* El chat ocupa el alto de la ventana: el hilo se desplaza, el compositor queda fijo. */
+.chat {
+  position: sticky;
+  top: 1rem;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 2rem);
+  min-height: 30rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.chat-hilo {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.25rem 1.25rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.chat-intro .respuesta-cuerpo > p:last-child {
+  margin-bottom: 0;
+}
+
+.chat-nota .respuesta-cuerpo {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  background: var(--surface-2);
+}
+
+.chat-nota .respuesta-cuerpo > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-nota .tarjeta {
+  box-shadow: none;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+
+.chat-nota-ok .respuesta-cuerpo {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--line));
+}
+
+.chat-nota-alerta .respuesta-cuerpo {
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
+}
+
+.chat-nota-error .respuesta-cuerpo {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+}
+
+.chat-pie {
+  padding: 0.6rem 1rem 0.75rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.chat-decision:empty {
+  display: none;
+}
+
+.chat-decision {
+  margin-bottom: 0.6rem;
+}
+
+/* La barra de decisión, dentro del chat: deja de flotar y puede partirse en dos líneas. */
+.decision-en-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.decision-en-chat .barra-decision {
+  flex-wrap: wrap;
+  box-shadow: none;
+  border-radius: 14px;
+  min-height: 0;
+  padding: 0.5rem 0.5rem 0.5rem 0.9rem;
+}
+
+.decision-en-chat .barra-pregunta {
+  white-space: normal;
+  flex: 1 1 12rem;
+}
+
+.decision-en-chat .barra-acciones {
+  flex-wrap: wrap;
+}
+
+.decision-en-chat .barra-acciones .boton-blanco {
+  min-width: 0;
+}
+
+.decision-en-chat .panel-decision {
+  box-shadow: none;
+}
+
+.decision-en-chat .aviso {
+  margin: 0;
+}
+
+.preguntas-sugeridas.en-fila {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin-bottom: 0.6rem;
+  scrollbar-width: none;
+}
+
+.preguntas-sugeridas.en-fila button {
+  width: auto;
+  white-space: nowrap;
+  border-radius: 999px;
+}
+
+.chat-entrada {
+  padding: 0.7rem 0.8rem 0.5rem;
+}
+
+.chat-entrada-acciones {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.chat-entrada-acciones .espaciador {
+  flex: 1;
+}
+
+.chat-entrada .boton-enviar {
+  position: static;
+}
+
+.chat-entrada .boton-chip {
+  padding: 0.3rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+/* Citas [n] a las fuentes. */
+.cita {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.25rem;
+  margin: 0 0.1rem;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: 0.12em;
+  color: var(--accent-ink, var(--accent));
+  background: var(--accent-soft);
+  border: none;
+  border-radius: 6px;
+}
+
+button.cita {
+  cursor: pointer;
+}
+
+button.cita:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* Lienzo: la propuesta, los documentos y las fuentes de la etapa. */
+.lienzo {
+  position: sticky;
+  top: 1rem;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 2rem);
+  min-height: 30rem;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  animation: entrar 0.18s ease-out;
+}
+
+.lienzo-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.lienzo-pestanas {
+  display: flex;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lienzo-pestanas button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font: inherit;
+  font-size: 0.84rem;
+  white-space: nowrap;
+  padding: 0.45rem 0.75rem;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lienzo-pestanas button:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.lienzo-pestanas button[aria-selected='true'] {
+  color: var(--ink);
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.lienzo-pestanas .punto,
+.lienzo-abrir .punto {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: latido 2.4s ease-in-out infinite;
+}
+
+.lienzo-cuerpo {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.25rem;
+}
+
+.lienzo-cuerpo .tarjeta-principal {
+  box-shadow: none;
+  border: none;
+  padding: 0;
+}
+
+.lienzo-vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.75rem;
+  color: var(--muted);
+  max-width: 26rem;
+  margin: 3rem auto;
+}
+
+.lienzo-vacio p {
+  margin: 0;
+}
+
+.lienzo-abrir {
+  position: fixed;
+  right: 1.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--sombra);
+  cursor: pointer;
+}
+
+.lienzo-abrir .punto {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.lienzo-abrir:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+/* Documentos aprobados. */
+.documentos-generados {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.documentos-generados button {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.documentos-generados button:hover {
+  border-color: var(--accent);
+}
+
+.documentos-generados svg {
+  color: var(--accent);
+  margin-top: 0.15rem;
+  flex: none;
+}
+
+.documentos-generados span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.documentos-generados small {
+  margin: 0;
+}
+
+/* Fuentes y brief, estilo cuaderno de investigación. */
+.fuentes {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.fuentes h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1rem;
+  margin: 0;
+}
+
+.fuentes-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.fuentes-cabecera h2 svg {
+  color: var(--accent);
+}
+
+.fuentes-brief {
+  padding: 1rem 1.1rem;
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--accent-soft), var(--surface) 70%);
+  border: 1px solid var(--line);
+}
+
+.fuentes-resumen {
+  color: var(--ink);
+  margin: 0 0 0.75rem;
+}
+
+.brief-seccion {
+  margin-top: 0.9rem;
+}
+
+.brief-seccion ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
+
+.brief-tensions .rotulo {
+  color: var(--warning);
+}
+
+.citas {
+  white-space: nowrap;
+}
+
+.fuentes-subtitulo {
+  margin-bottom: 0.6rem !important;
+}
+
+.fuentes-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.fuente {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.fuente-resaltada {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.fuente-nombre {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  color: var(--ink);
+  font-size: 0.88rem;
+}
+
+.fuente-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.fuente-url:hover {
+  color: var(--accent);
+}
+
+.fuentes-agregar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fuentes-agregar .subir {
+  margin: 0;
+}
+
+.fuentes-agregar .ayuda {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.fuentes-enlace {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 100%;
+  padding: 0.3rem 0.3rem 0.3rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+.fuentes-enlace:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.fuentes-enlace input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  padding: 0.35rem 0;
+  background: transparent;
+}
+
+.fuentes-enlace input:focus {
+  outline: none;
+}
+
+.girando {
+  animation: girar 0.8s linear infinite;
+}
+
+/* Enlaces de referencia al crear el proyecto. */
+.caja-enlace {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  padding: 0.3rem 0.3rem 0.3rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+.caja-enlace input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  padding: 0.35rem 0;
+  background: transparent;
+}
+
+.caja-enlace input:focus {
+  outline: none;
+}
+
+/* Escritorio: la etapa llena el alto de la ventana, como una app de chat. El
+   compositor siempre queda a la vista; lo que se desplaza es el hilo y el lienzo. */
+@media (min-width: 1001px) {
+  .contenido:has(.pagina-chat) {
+    padding-bottom: 1rem;
+  }
+
+  .pagina-chat {
+    display: flex;
+    flex-direction: column;
+    height: max(36rem, calc(100dvh - 2.5rem));
+  }
+
+  .pagina-chat > * {
+    flex: none;
+  }
+
+  .pagina-chat > .etapa-split {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .pagina-chat .chat,
+  .pagina-chat .lienzo {
+    position: static;
+    height: auto;
+    min-height: 0;
+  }
+
+  .pagina-chat .titulo-proyecto {
+    margin: 0.5rem 0 0.75rem;
+  }
+
+  .pagina-chat .stepper ol {
+    margin-bottom: 1rem;
+  }
+}
+
+/* Pantallas medianas y chicas: chat o lienzo, uno a la vez. */
+@media (max-width: 1000px) {
+  .vista-movil {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    margin-bottom: 0.75rem;
+    border-radius: 12px;
+    background: var(--surface-2);
+    width: fit-content;
+  }
+
+  .vista-movil button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 0.4rem 0.9rem;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .vista-movil button[aria-selected='true'] {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: var(--sombra);
+  }
+
+  .etapa-split,
+  .etapa-split.con-lienzo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .movil-chat .lienzo,
+  .movil-lienzo .chat {
+    display: none;
+  }
+
+  .lienzo-abrir {
+    display: none;
+  }
+
+  .chat,
+  .lienzo {
+    height: calc(100dvh - 5rem);
+  }
+}
+
+@media (max-width: 760px) {
+  .chat,
+  .lienzo {
+    border-radius: 14px;
+    height: calc(100dvh - 7rem);
+    min-height: 24rem;
+  }
+
+  .chat-hilo,
+  .lienzo-cuerpo {
+    padding: 1rem;
+  }
+
+  .titulo-editable,
+  .pagina-chat .titulo-fila h1 {
+    font-size: 1.4rem;
+  }
+
+  .pagina-chat .titulo-proyecto {
+    margin: 0.5rem 0 0.75rem;
+  }
+}
