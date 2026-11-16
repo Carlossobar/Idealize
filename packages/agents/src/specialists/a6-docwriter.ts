@@ -67,7 +67,7 @@ export const a6DocWriter: Specialist<
             .join('\n'),
       '',
       renderFeedback(input.feedback),
-      'Devuelve el objeto JSON con `overview`, `implementationPlan`, `testingStrategy` y `architectureNotes`.',
+      'Devuelve el objeto JSON con `overview`, `implementationPlan`, `testingStrategy` y `architectureNotes`. En `testingStrategy.unit`, cada caso debe incluir `id`, `title`, `description`, `requirementIds`, `businessRuleIds`, `target`, `preconditions`, `inputs`, `expectedResult`, `boundaryCases`, `dependencies`, `mocks`, `suggestedFramework` y `refs`. Cada caso traza a al menos un requisito en `requirementIds` o una regla de negocio en `businessRuleIds`.',
     ].join('\n');
   },
 
