@@ -60,6 +60,7 @@ const SECTION_FOR_AGENT = {
   A3_APIDESIGNER: 'apiSpec',
   A4_UXDESIGNER: 'uxSpec',
   A5_ARCHITECT: 'architecture',
+  A7_UNITTESTS: 'unitTests',
   A6_DOCWRITER: 'documents',
 } as const satisfies Partial<Record<AgentId, keyof ProjectState>>;
 
@@ -69,6 +70,7 @@ const ORDEN: readonly ErasedSpecialist[] = [
   SPECIALISTS.A3_APIDESIGNER,
   SPECIALISTS.A4_UXDESIGNER,
   SPECIALISTS.A5_ARCHITECT,
+  SPECIALISTS.A7_UNITTESTS,
   SPECIALISTS.A6_DOCWRITER,
 ] as unknown as readonly ErasedSpecialist[];
 
@@ -97,7 +99,7 @@ export interface RunGoldenSetOptions {
  *
  * El lote agrupa **los casos entre sí**, no las etapas: A2 necesita el
  * Discovery aprobado, así que las etapas siguen siendo secuenciales. Con dos
- * casos son seis lotes de dos peticiones, todos con el descuento del 50%.
+ * casos son siete lotes de dos peticiones, todos con el descuento del 50%.
  *
  * Cada etapa se auto-aprueba: el gate humano no tiene sentido en una corrida de
  * regresión, y sin aprobar no habría estado para la etapa siguiente.

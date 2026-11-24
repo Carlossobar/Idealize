@@ -117,6 +117,7 @@ export const ArtifactSection = z.enum([
   'apiSpec',
   'uxSpec',
   'architecture',
+  'unitTests',
   'documents',
 ]);
 

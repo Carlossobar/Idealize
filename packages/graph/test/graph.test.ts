@@ -205,12 +205,12 @@ describe('ciclo especialista→validador', () => {
 });
 
 describe('recorrido completo', () => {
-  it('llega a END tras aprobar las ocho etapas', async () => {
+  it('llega a END tras aprobar las nueve etapas', async () => {
     const ctx = setup();
     let values = await ctx.graph.invoke(initialState(), ctx.config);
 
     const stagesSeen: string[] = [];
-    for (let i = 0; i < 8 && isInterrupted<GateRequest>(values); i += 1) {
+    for (let i = 0; i < 9 && isInterrupted<GateRequest>(values); i += 1) {
       stagesSeen.push(interruptOf(values).stage);
       values = await ctx.graph.invoke(new Command({ resume: approve }), ctx.config);
     }
@@ -223,6 +223,7 @@ describe('recorrido completo', () => {
       'api-design',
       'frontend-design',
       'architecture',
+      'unit-tests',
       'final-review',
     ]);
 
@@ -327,5 +328,31 @@ describe('ejecución por pasos', () => {
     const snapshot = await ctx.graph.getState(ctx.config);
     expect(snapshot.values.meta.currentStage).toBe('target-users');
     expect(snapshot.next).toEqual(['validate']);
+  });
+});
+
+/**
+ * Una corrida guardada antes de que existiera la etapa 8 no trae la sección
+ * `unitTests`, y el avance le dejó a la etapa un registro a medias. Reintentarla
+ * tiene que llegar al gate, no fallar leyendo `provenance` de `undefined`.
+ */
+describe('corrida guardada antes de la etapa 8', () => {
+  it('reintentada, corre la etapa y se detiene en su gate', async () => {
+    const ctx = setup();
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- se descarta a propósito
+    const { unitTests: _ausente, ...sinEtapa8 } = initialState();
+    const vieja = {
+      ...sinEtapa8,
+      meta: { ...sinEtapa8.meta, currentStage: 'unit-tests' as const },
+      stages: {
+        ...sinEtapa8.stages,
+        'unit-tests': { status: 'running', updatedAt: '2026-08-23T12:00:00.000Z' } as StageRecord,
+      },
+    };
+
+    const values = await ctx.graph.invoke(vieja as never, ctx.config);
+
+    expect(interruptOf(values).stage).toBe('unit-tests');
+    expect(ctx.execution.specialistCalls).toEqual([{ stage: 'unit-tests', attempt: 1 }]);
   });
 });

@@ -125,6 +125,45 @@ describe('chat de la etapa', () => {
     expect(await screen.findByText(/Se lo pediste al agente/)).toBeInTheDocument();
   });
 
+  it('el hilo es cronológico: lo conversado antes del trabajo queda arriba y lo posterior, abajo', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            messages: [
+              mensaje({ id: 'viejo', content: 'Pregunta de antes', createdAt: '2026-11-23T10:00:00.000Z' }),
+              mensaje({ id: 'nuevo', content: 'Pregunta de después', createdAt: '2026-11-23T12:00:00.000Z' }),
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    montar({ work: <p>Trabajo del agente</p>, workSince: '2026-11-23T11:00:00.000Z' });
+    const antes = await screen.findByText('Pregunta de antes');
+    const trabajo = screen.getByText('Trabajo del agente');
+    const despues = screen.getByText('Pregunta de después');
+    expect(antes.compareDocumentPosition(trabajo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(trabajo.compareDocumentPosition(despues) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('mientras el Copiloto piensa, se van las sugeridas y aparece el agente; al responder, vuelven', async () => {
+    let entregar: (r: Response) => void = () => undefined;
+    responder(() => new Promise<Response>((resolve) => (entregar = resolve)) as unknown as Response);
+    montar({ userName: 'Carlos Escobar' });
+
+    await userEvent.type(screen.getByLabelText('Mensaje para el Copiloto'), `${pregunta.content}{enter}`);
+    expect(await screen.findByText('Pensando la respuesta…')).toBeInTheDocument();
+    expect(screen.getByText('Carlos Escobar')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Preguntas sugeridas' })).not.toBeInTheDocument();
+
+    entregar(new Response(JSON.stringify({ question: pregunta, reply: respuesta }), { status: 201 }));
+    expect(await screen.findByText(/Falta un índice/)).toBeInTheDocument();
+    expect(screen.queryByText('Pensando la respuesta…')).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Preguntas sugeridas' })).toBeInTheDocument();
+  });
+
   it('sin un gate abierto en esa etapa, la sugerencia no se puede pedir', async () => {
     responder(() => new Response(JSON.stringify({ question: pregunta, reply: respuesta }), { status: 201 }));
     montar({ gate: null });

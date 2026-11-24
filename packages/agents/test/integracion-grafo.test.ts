@@ -21,6 +21,7 @@ import {
   a4UxDesigner,
   a5Architect,
   a6DocWriter,
+  a7UnitTests,
 } from '../src/index.js';
 import { GOLDEN, RUN_ID, USER_ID, stateWith } from './helpers.js';
 
@@ -44,6 +45,7 @@ class TransportePorAgente implements LlmTransport {
       [a4UxDesigner.stablePrefix, GOLDEN.a4],
       [a5Architect.stablePrefix, GOLDEN.a5],
       [a6DocWriter.stablePrefix, GOLDEN.a6],
+      [a7UnitTests.stablePrefix, GOLDEN.a7],
       [V1_PREFIX, veredictos.v1 ?? APRUEBA],
       [V2_PREFIX, veredictos.v2 ?? APRUEBA],
     ]);
@@ -121,16 +123,16 @@ async function correrHasta(ctx: Contexto, hastaGate: number): Promise<string[]> 
 }
 
 /**
- * Aprueba las ocho etapas completas del grafo (A1 a A6).
+ * Aprueba las nueve etapas completas del grafo (A1 a A7).
  */
 async function aprobarTodasLasEtapas(ctx: Contexto): Promise<unknown> {
-  await correrHasta(ctx, 8);
+  await correrHasta(ctx, 9);
   return ctx.graph.invoke(new Command({ resume: approve }), ctx.config);
 }
 
 describe('grafo + agentes', () => {
-  it('recorre las ocho etapas completas (A1 a A6) y se detiene en cada gate', async () => {
-    expect(await correrHasta(setup(), 8)).toEqual([
+  it('recorre las nueve etapas completas (A1 a A7) y se detiene en cada gate', async () => {
+    expect(await correrHasta(setup(), 9)).toEqual([
       'problem-definition',
       'target-users',
       'mvp-scope',
@@ -138,6 +140,7 @@ describe('grafo + agentes', () => {
       'api-design',
       'frontend-design',
       'architecture',
+      'unit-tests',
       'final-review',
     ]);
   });
@@ -152,6 +155,7 @@ describe('grafo + agentes', () => {
     expect(snapshot.values.apiSpec.provenance.producedBy).toBe('A3_APIDESIGNER');
     expect(snapshot.values.uxSpec.provenance.producedBy).toBe('A4_UXDESIGNER');
     expect(snapshot.values.architecture.provenance.producedBy).toBe('A5_ARCHITECT');
+    expect(snapshot.values.unitTests.provenance.producedBy).toBe('A7_UNITTESTS');
     expect(snapshot.values.documents.provenance.producedBy).toBe('A6_DOCWRITER');
   });
 
@@ -161,7 +165,7 @@ describe('grafo + agentes', () => {
     expect(ctx.ledger.byAgent().find((fila) => fila.agentId === 'A1_DISCOVERY')?.calls).toBe(1);
   });
 
-  it('emite el desglose de costo por agente al terminar cubriendo A1 a A6', async () => {
+  it('emite el desglose de costo por agente al terminar cubriendo A1 a A7', async () => {
     const ctx = setup();
     await aprobarTodasLasEtapas(ctx);
 
@@ -176,6 +180,7 @@ describe('grafo + agentes', () => {
       'A4_UXDESIGNER',
       'A5_ARCHITECT',
       'A6_DOCWRITER',
+      'A7_UNITTESTS',
       // Los validadores gastan como cualquier otro agente y se contabilizan igual.
       'V1_CONSISTENCY',
       'V2_BLOCKING',
@@ -185,7 +190,7 @@ describe('grafo + agentes', () => {
 
   it('usa los modelos declarados por cada contrato (Sonnet para A1-A4, Opus para A5-A6)', async () => {
     const ctx = setup();
-    await correrHasta(ctx, 8);
+    await correrHasta(ctx, 9);
     // A1-A4 y V2 en Sonnet, A5-A6 en Opus, y V1 en Haiku, que es lo que lo
     // vuelve barato de ejecutar en cada etapa.
     expect(new Set(ctx.transport.modelosUsados)).toEqual(
@@ -198,9 +203,9 @@ describe('grafo + agentes', () => {
     const finalValues = (await aprobarTodasLasEtapas(ctx)) as {
       documents: { value: { documents: { kind: string }[] } };
     };
-    expect(finalValues.documents.value.documents).toHaveLength(2);
+    expect(finalValues.documents.value.documents).toHaveLength(3);
     const kinds = finalValues.documents.value.documents.map((d) => d.kind).sort();
-    expect(kinds).toEqual(['arquitectura', 'especificacion-producto']);
+    expect(kinds).toEqual(['arquitectura', 'diseno', 'especificacion-producto']);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { GateRequest, RunProgress } from '@idealize/graph';
-import type { RunCommand } from '@idealize/schemas';
+import type { OpenQuestion, RunCommand } from '@idealize/schemas';
 
 /**
  * Cola de corridas. La API solo produce comandos; quien los consume y ejecuta
@@ -15,11 +15,16 @@ export type PendingGateReader = (runId: string) => Promise<GateRequest | null>;
 /** En qué paso va la etapa en curso de una corrida en proceso. */
 export type RunProgressReader = (runId: string) => Promise<RunProgress | null>;
 
+/** Preguntas de V2 de una corrida, bloqueantes y diferibles. */
+export type RunQuestionsReader = (runId: string) => Promise<OpenQuestion[]>;
+
 export interface RunDeps {
   queue: RunQueue;
   readPendingGate: PendingGateReader;
   /** Opcional: sin él, la interfaz muestra la espera sin el paso en curso. */
   readProgress?: RunProgressReader;
+  /** Opcional: sin él, la interfaz solo ve las bloqueantes del gate. */
+  readQuestions?: RunQuestionsReader;
 }
 
 /**

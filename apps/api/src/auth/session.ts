@@ -15,7 +15,6 @@ export type SessionVia = 'local' | 'entra-id' | 'clerk';
 export interface SessionClaims {
   /** Id del usuario en `users`. */
   sub: string;
-  email: string;
   /** Expiración en segundos desde la época. */
   exp: number;
   /** Cómo entró: sirve para auditar y para forzar re-login por proveedor. */
@@ -49,7 +48,7 @@ export function signSession(
   const ahora = options.now?.() ?? Date.now();
   const payload: SessionClaims = {
     ...claims,
-    exp: Math.floor(ahora / 1000) + (options.ttlSeconds ?? 8 * 60 * 60),
+    exp: Math.floor(ahora / 1000) + (options.ttlSeconds ?? 3600),
   };
 
   const cabecera = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));

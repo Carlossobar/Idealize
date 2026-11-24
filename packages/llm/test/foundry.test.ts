@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   AnthropicTransport,
   FoundryTransport,
+  VertexTransport,
   createTransport,
   deploymentEnvVar,
   loadFoundryConfig,
@@ -135,6 +136,18 @@ describe('createTransport', () => {
       ANTHROPIC_FOUNDRY_API_KEY: 'clave-de-prueba',
     });
     expect(transport).toBeInstanceOf(FoundryTransport);
+  });
+
+  it('usa Vertex AI con LLM_PROVIDER=vertex y exige el proyecto', () => {
+    expect(() => createTransport({ LLM_PROVIDER: 'vertex' })).toThrow(
+      /requiere GOOGLE_CLOUD_PROJECT/,
+    );
+    expect(
+      createTransport({
+        LLM_PROVIDER: 'vertex',
+        GOOGLE_CLOUD_PROJECT: 'arca-de-samuel',
+      }),
+    ).toBeInstanceOf(VertexTransport);
   });
 
   it('falla al arrancar ante un proveedor desconocido', () => {

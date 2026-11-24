@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { AGENT_CONTRACTS, AgentId, EffortLevel, ModelId } from '@idealize/schemas';
 
+export const VERTEX_DEFAULT_MODEL = 'gemini-3.8-flash';
+
 /**
  * Configuración de ruteo por agente. El punto de ID-11 es que esto venga de
  * configuración y no esté escrito dentro de cada nodo del grafo: cambiar A5 de
@@ -9,7 +11,7 @@ import { AGENT_CONTRACTS, AgentId, EffortLevel, ModelId } from '@idealize/schema
 export const AgentRouteConfig = z.object({
   model: ModelId,
   effort: EffortLevel.default('high'),
-  maxTokens: z.number().int().min(1).max(64_000).default(16_000),
+  maxTokens: z.number().int().min(1).max(64_000).default(64_000),
 });
 
 export const RouterConfig = z.object({
@@ -17,7 +19,7 @@ export const RouterConfig = z.object({
   routes: z.record(AgentId, AgentRouteConfig),
   /** Tope duro de tokens por corrida. Al superarlo el router deja de llamar. */
   tokenBudgetPerRun: z.number().int().min(1_000).default(500_000),
-  /** Desactiva el prompt caching. Solo para depurar; en producción va encendido. */
+  /** Prompt caching explícito de Anthropic/Foundry; Vertex AI ignora esta opción. */
   promptCachingEnabled: z.boolean().default(true),
 });
 
@@ -47,6 +49,13 @@ export function loadRouterConfig(
   overrides: Partial<RouterConfig> = {},
 ): RouterConfig {
   const routes = defaultRoutes();
+  const provider = env['LLM_PROVIDER'] || 'anthropic';
+
+  if (provider === 'vertex') {
+    for (const agentId of AgentId.options) {
+      routes[agentId] = { ...routes[agentId], model: VERTEX_DEFAULT_MODEL };
+    }
+  }
 
   for (const agentId of AgentId.options) {
     const raw = env[`IDEALIZE_MODEL_${agentId}`];
@@ -56,6 +65,14 @@ export function loadRouterConfig(
       throw new Error(
         `IDEALIZE_MODEL_${agentId}="${raw}" no es un modelo válido. Opciones: ${ModelId.options.join(', ')}`,
       );
+    }
+    if (provider === 'vertex' && model.data !== VERTEX_DEFAULT_MODEL) {
+      throw new Error(
+        `IDEALIZE_MODEL_${agentId}="${raw}" no es compatible con Vertex AI; usa ${VERTEX_DEFAULT_MODEL}.`,
+      );
+    }
+    if (provider !== 'vertex' && model.data === VERTEX_DEFAULT_MODEL) {
+      throw new Error(`IDEALIZE_MODEL_${agentId}="${raw}" requiere LLM_PROVIDER=vertex.`);
     }
     routes[agentId] = { ...routes[agentId], model: model.data };
   }
@@ -94,7 +111,7 @@ export function loadRouterConfig(
   return RouterConfig.parse({
     routes,
     ...(budgetRaw ? { tokenBudgetPerRun: Number(budgetRaw) } : {}),
-    ...(env['IDEALIZE_PROMPT_CACHING'] === 'false' ? { promptCachingEnabled: false } : {}),
+    promptCachingEnabled: provider !== 'vertex' && env['IDEALIZE_PROMPT_CACHING'] !== 'false',
     ...overrides,
   });
 }

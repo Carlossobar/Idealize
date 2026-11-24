@@ -25,7 +25,7 @@ describe('avance de las etapas (ID-78)', () => {
 
   it('marca la etapa actual para los lectores de pantalla', () => {
     render(<StageProgress states={stageStates(['discovery'], 'data-model')} />);
-    expect(screen.getByText('3 de 8 etapas aprobadas')).toBeInTheDocument();
+    expect(screen.getByText('3 de 9 etapas aprobadas')).toBeInTheDocument();
     expect(screen.getByText('Datos').closest('li')).toHaveAttribute('aria-current', 'step');
   });
 

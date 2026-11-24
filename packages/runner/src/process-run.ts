@@ -24,7 +24,7 @@ export interface RunProcessorDeps {
   pool: Pool;
   /** Postgres en producción: es lo que permite reanudar en otro proceso. */
   checkpointer: BuildGraphOptions['checkpointer'];
-  /** `LlmStageExecution` con A1 a A6, V1 y V2; un doble en los tests. */
+  /** `LlmStageExecution` con A1 a A7, V1 y V2; un doble en los tests. */
   execution: BuildGraphOptions['execution'];
   now?: () => string;
   /**

@@ -16,6 +16,7 @@ export const FOUNDRY_AGENT_NAMES: Partial<Record<AgentId, string>> = {
   A4_UXDESIGNER: 'idealize-a4-uxdesigner',
   A5_ARCHITECT: 'idealize-a5-architect',
   A6_DOCWRITER: 'idealize-a6-docwriter',
+  A7_UNITTESTS: 'idealize-a7-unittests',
   V1_CONSISTENCY: 'idealize-v1-consistency',
   V2_BLOCKING: 'idealize-v2-blocking',
 };

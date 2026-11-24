@@ -2,11 +2,12 @@ import { z } from 'zod';
 import { NonEmptyText, Slug, Timestamp } from './common.js';
 
 /**
- * Los dos Markdown finales. El criterio de aceptación del curso es que sean
+ * Los Markdown finales. El criterio de aceptación del curso es que sean
  * autocontenidos: una IA externa sin contexto previo debe poder implementar el
- * producto solo con estos archivos.
+ * producto solo con estos archivos. `diseno` es `design.md`: el sistema visual
+ * y las pantallas tal como se aprobaron en la etapa de frontend.
  */
-export const DocumentKind = z.enum(['especificacion-producto', 'arquitectura']);
+export const DocumentKind = z.enum(['especificacion-producto', 'arquitectura', 'diseno']);
 
 export const GeneratedDocument = z.object({
   kind: DocumentKind,
@@ -26,7 +27,12 @@ export const GeneratedDocument = z.object({
 });
 
 export const GeneratedDocuments = z.object({
-  documents: z.array(GeneratedDocument).length(2, 'Se generan exactamente dos documentos'),
+  // Hoy se generan tres; se aceptan dos para poder leer las entregas
+  // aprobadas antes de `design.md`. El postcheck de A6 exige los tres.
+  documents: z
+    .array(GeneratedDocument)
+    .min(2, 'Se generan al menos dos documentos')
+    .max(3, 'Se generan como mucho tres documentos'),
 });
 
 export type GeneratedDocument = z.infer<typeof GeneratedDocument>;
@@ -44,51 +50,7 @@ const PasoConReferencias = z.object({
 });
 
 /**
- * Caso de prueba unitaria con trazabilidad al estado aprobado del proyecto.
- *
- * Es el formato único de `testingStrategy.unit`: el formato simple (solo
- * `description` + `refs`) no puede usarse para casos unitarios porque omite los
- * campos que la IA implementadora necesita para escribir la prueba ejecutable.
- *
- * Trazabilidad pertinente: cada caso debe citar al menos un requisito
- * (`requirementIds`) **o** al menos una regla de negocio (`businessRuleIds`);
- * no se exigen ambos. Cada id va donde corresponde: los requisitos en
- * `requirementIds` y las reglas en `businessRuleIds`.
- */
-export const UnitTestCase = PasoConReferencias.extend({
-  id: Slug,
-  title: NonEmptyText,
-  /** Requisito(s) funcionales o no funcionales que valida este caso. */
-  requirementIds: z.array(Slug).default([]),
-  /** Regla(s) de negocio asociada(s), si aplica. */
-  businessRuleIds: z.array(Slug).default([]),
-  /** Componente, función o comportamiento objetivo. */
-  target: NonEmptyText,
-  /** Condiciones previas para ejecutar el caso. «Ninguna» si no hay. */
-  preconditions: z.array(NonEmptyText).min(1, 'El caso debe declarar sus precondiciones'),
-  /** Datos concretos de entrada. */
-  inputs: z.array(NonEmptyText).min(1, 'El caso debe declarar sus entradas'),
-  /** Resultado esperado y verificable. */
-  expectedResult: NonEmptyText,
-  /** Casos negativos y límite: qué debe fallar y dónde están los bordes. */
-  boundaryCases: z
-    .array(NonEmptyText)
-    .min(1, 'El caso debe declarar al menos un caso negativo o límite'),
-  /** Dependencias funcionales o de infraestructura, cuando corresponda. */
-  dependencies: z.array(NonEmptyText).default([]),
-  /** Dependencias que deberían simularse, cuando corresponda. */
-  mocks: z.array(NonEmptyText).default([]),
-  /** Framework recomendado para esta prueba. */
-  suggestedFramework: NonEmptyText.default('Vitest'),
-}).refine(
-  (caso) => caso.requirementIds.length + caso.businessRuleIds.length > 0,
-  'Un caso unitario debe trazar a al menos un requisito (requirementIds) o una regla de negocio (businessRuleIds)',
-);
-
-export type UnitTestCase = z.infer<typeof UnitTestCase>;
-
-/**
- * Lo que redacta A6. Los dos Markdown vuelcan las secciones aprobadas con una
+ * Lo que redacta A6. Los Markdown vuelcan las secciones aprobadas con una
  * plantilla, sin pasar por el modelo; A6 escribe solo lo que no está en
  * ninguna sección. Antes transcribía todo y era el 38 % del costo de una
  * corrida, casi entero en tokens de salida.
@@ -101,12 +63,8 @@ export const DocumentNarrative = z.object({
     .array(PasoConReferencias.extend({ title: NonEmptyText }))
     .min(1, 'El plan de implementación necesita al menos un paso'),
   testingStrategy: z.object({
-    /**
-     * Solo formato estructurado (`UnitTestCase`): el formato simple de
-     * `description` + `refs` no se acepta para casos unitarios porque omite los
-     * campos obligatorios que la IA implementadora necesita.
-     */
-    unit: z.array(UnitTestCase).min(1),
+    // Sin `unit`: los casos unitarios son la etapa 8 (`unitTests`), que A7
+    // produce y una persona aprueba antes de que A6 los vuelque.
     integration: z.array(PasoConReferencias).min(1),
     e2e: z.array(PasoConReferencias).min(1),
     edgeCases: z.array(PasoConReferencias).min(1),

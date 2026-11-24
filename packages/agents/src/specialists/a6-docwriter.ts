@@ -15,10 +15,11 @@ import {
   danglingNarrativeRefs,
   productSpecMarkdown,
 } from './a6-templates.js';
+import { designMarkdown } from './a6-design.js';
 
 /**
  * A6 DocWriter. El modelo redacta solo el resumen, el plan, la estrategia de
- * testing y las notas de arquitectura; `assemble` los intercala en las
+ * testing (sin las unitarias, que son la etapa 8) y las notas de arquitectura; `assemble` los intercala en las
  * plantillas, que vuelcan las secciones aprobadas tal cual.
  */
 export const a6DocWriter: Specialist<
@@ -38,6 +39,7 @@ export const a6DocWriter: Specialist<
     requireSection(state, 'apiSpec', 'A6_DOCWRITER');
     requireSection(state, 'uxSpec', 'A6_DOCWRITER');
     requireSection(state, 'architecture', 'A6_DOCWRITER');
+    requireSection(state, 'unitTests', 'A6_DOCWRITER');
 
     return A6Input.parse({
       state,
@@ -67,7 +69,7 @@ export const a6DocWriter: Specialist<
             .join('\n'),
       '',
       renderFeedback(input.feedback),
-      'Devuelve el objeto JSON con `overview`, `implementationPlan`, `testingStrategy` y `architectureNotes`. En `testingStrategy.unit`, cada caso debe incluir `id`, `title`, `description`, `requirementIds`, `businessRuleIds`, `target`, `preconditions`, `inputs`, `expectedResult`, `boundaryCases`, `dependencies`, `mocks`, `suggestedFramework` y `refs`. Cada caso traza a al menos un requisito en `requirementIds` o una regla de negocio en `businessRuleIds`.',
+      'Devuelve el objeto JSON con `overview`, `implementationPlan`, `testingStrategy` y `architectureNotes`. En `testingStrategy` van `integration`, `e2e` y `edgeCases`: las pruebas unitarias ya están aprobadas y no se redactan de nuevo.',
     ].join('\n');
   },
 
@@ -87,6 +89,7 @@ export const a6DocWriter: Specialist<
           'data-model',
           'api-design',
           'frontend-design',
+          'unit-tests',
         ],
         danglingReferences: danglingNarrativeRefs(narrative, sections),
       },
@@ -98,6 +101,14 @@ export const a6DocWriter: Specialist<
         coversStages: ['architecture'],
         danglingReferences: [],
       },
+      {
+        kind: 'diseno',
+        fileName: 'design.md',
+        markdown: designMarkdown(sections),
+        generatedAt,
+        coversStages: ['frontend-design'],
+        danglingReferences: [],
+      },
     ];
     return { documents };
   },
@@ -105,9 +116,9 @@ export const a6DocWriter: Specialist<
   postcheck(output: GeneratedDocuments, input) {
     const problemas: string[] = [];
 
-    if (output.documents.length !== 2) {
+    if (output.documents.length !== 3) {
       problemas.push(
-        `Se esperaban exactamente 2 documentos, pero se recibieron ${output.documents.length}.`,
+        `Se esperaban exactamente 3 documentos, pero se recibieron ${output.documents.length}.`,
       );
       return problemas;
     }
@@ -197,6 +208,32 @@ export const a6DocWriter: Specialist<
               `"arquitectura.md" no menciona el componente "${comp.name}" (${comp.id}).`,
             );
           }
+        }
+      }
+    }
+
+    const docDiseno = output.documents.find((d) => d.kind === 'diseno');
+    if (!docDiseno) {
+      problemas.push('Falta el documento con kind "diseno" (design.md).');
+    } else {
+      if (docDiseno.fileName !== 'design.md') {
+        problemas.push(
+          `El nombre de archivo para "diseno" debe ser "design.md", se recibió "${docDiseno.fileName}".`,
+        );
+      }
+      // Lo aprobado en el frontend tiene que llegar entero: cada pantalla y
+      // cada color de la paleta.
+      const ux = input.state.uxSpec?.value;
+      for (const pantalla of ux?.screens ?? []) {
+        if (!docDiseno.markdown.includes(pantalla.route)) {
+          problemas.push(
+            `"design.md" no incluye la pantalla "${pantalla.name}" (${pantalla.route}).`,
+          );
+        }
+      }
+      for (const color of Object.values(ux?.visualSystem?.palette ?? {})) {
+        if (!docDiseno.markdown.includes(color.hex)) {
+          problemas.push(`"design.md" no incluye el color ${color.hex} de la paleta.`);
         }
       }
     }

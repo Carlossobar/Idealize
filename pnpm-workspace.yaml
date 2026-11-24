@@ -7,3 +7,5 @@ packages:
 # esbuild necesita su script de post-instalación para que Vitest y Vite funcionen.
 allowBuilds:
   esbuild: true
+  # Llega con @google/genai (Vertex). Su postinstall solo avisa de versiones.
+  protobufjs: false

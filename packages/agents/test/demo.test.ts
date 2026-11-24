@@ -63,11 +63,12 @@ describe('modo demo', () => {
     expect(verdict.passed).toBe(true);
   });
 
-  it('elige el modo por el entorno: demo sin llave, Claude con llave, Foundry si se pide', () => {
+  it('elige el modo por el entorno: demo sin llave y proveedores configurados', () => {
     expect(llmModeFromEnv({})).toBe('demo');
     expect(llmModeFromEnv({ ANTHROPIC_API_KEY: 'sk-ant-x' })).toBe('anthropic');
     expect(llmModeFromEnv({ ANTHROPIC_API_KEY: 'sk-ant-x', LLM_PROVIDER: 'demo' })).toBe('demo');
     expect(llmModeFromEnv({ LLM_PROVIDER: 'foundry' })).toBe('foundry');
+    expect(llmModeFromEnv({ LLM_PROVIDER: 'vertex' })).toBe('vertex');
     expect(stageExecutionFromEnv({}).demoCases.length).toBeGreaterThanOrEqual(5);
   });
 });

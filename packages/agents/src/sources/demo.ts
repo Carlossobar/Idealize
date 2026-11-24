@@ -1,4 +1,11 @@
-import { titleFromIdea, type ProjectTitleReply, type SourceBriefContent, type SourceInsight } from '@idealize/schemas';
+import {
+  FONT_FAMILIES,
+  titleFromIdea,
+  type ProjectTitleReply,
+  type SourceBriefContent,
+  type SourceInsight,
+  type VisualTokens,
+} from '@idealize/schemas';
 import { TITLE_HEADING } from './sources.js';
 
 /**
@@ -44,12 +51,27 @@ export function demoSourceBrief(content: string): SourceBriefContent {
     }
   }
 
+  // Tokens: los hexadecimales y las tipografías conocidas que nombra cada fuente.
+  const visualTokens: VisualTokens = { colors: [], fonts: [], shape: null, density: null };
+  for (const { n, texto } of fuentes) {
+    for (const [hex] of texto.matchAll(/#[0-9a-f]{6}\b/gi)) {
+      const valor = hex.toLowerCase();
+      if (visualTokens.colors.length < 16 && !visualTokens.colors.some((c) => c.hex === valor))
+        visualTokens.colors.push({ hex: valor, role: 'otro', sources: [n] });
+    }
+    for (const familia of FONT_FAMILIES) {
+      if (visualTokens.fonts.length < 8 && texto.includes(familia) && !visualTokens.fonts.some((f) => f.family === familia))
+        visualTokens.fonts.push({ family: familia, use: 'cualquiera', sources: [n] });
+    }
+  }
+
   const nombres = fuentes.map((f) => `[${f.n}] ${f.nombre}`).join(', ');
   return {
     summary: `Modo demo: este brief se arma con reglas, sin un modelo que lea las fuentes. Ordena oraciones de ${fuentes.length} fuente${fuentes.length === 1 ? '' : 's'} (${nombres || 'ninguna'}) según las palabras que nombran.`,
     definition,
     architecture,
     visualStyle,
+    visualTokens,
     tensions: [],
   };
 }

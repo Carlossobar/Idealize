@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { StageId } from '@idealize/schemas';
 import { ArrowUp, Check, Copy, CornerDownRight, Paperclip, Wand2 } from 'lucide-react';
 import { ApiError, api, type CopilotMessage, type CopilotSuggestion, type PendingGate } from '../api/client';
 import { STAGE_LABEL } from '../stages';
-import { RichText } from './Citations';
+import type { ComposerOverride } from './BlockerFacilitator';
+import { Markdown } from './Markdown';
 import { Chispa } from './Logo';
+import { onAskCopilot } from './views/api-events';
 
 /** Tres preguntas de partida por etapa. Las respuestas suman las suyas. */
 export const STARTER_QUESTIONS: Record<StageId, string[]> = {
@@ -15,6 +17,7 @@ export const STARTER_QUESTIONS: Record<StageId, string[]> = {
   'api-design': ['¿Falta algún endpoint para el recorrido?', '¿Están bien declarados los errores?', '¿Quién puede llamar a cada endpoint?'],
   'frontend-design': ['¿Falta alguna pantalla del recorrido?', '¿Respeta el estilo visual de mis fuentes?', '¿Qué pantalla es la más compleja de construir?'],
   architecture: ['¿Por qué esta arquitectura y no un monolito?', '¿Calza con lo que dicen mis fuentes?', '¿Qué cambia si crecemos diez veces?'],
+  'unit-tests': ['¿Qué regla de negocio queda sin probar?', '¿Faltan casos límite en algún caso?', '¿Qué conviene simular en estas pruebas?'],
   'final-review': ['¿Los documentos están autocontenidos?', '¿Qué le falta a la especificación?', '¿Cómo se la paso a otra IA?'],
 };
 
@@ -44,10 +47,25 @@ export interface StageChatProps {
   work?: ReactNode;
   /** Cambia cuando llega trabajo nuevo (otra propuesta, otra etapa): el hilo vuelve a él. */
   workKey?: string;
+  /**
+   * Desde cuándo está ese trabajo. El hilo es cronológico: lo conversado
+   * antes queda arriba del trabajo y lo posterior, debajo. Sin fecha, el
+   * trabajo va al final.
+   */
+  workSince?: string | null;
   /** Estado de la corrida en esta etapa —sin corrida, bloqueantes—, al final del hilo. */
   status?: ReactNode;
   /** Dónde se monta la decisión del gate, justo arriba del compositor. */
   decisionRef?: (el: HTMLDivElement | null) => void;
+  /**
+   * Mientras hay preguntas bloqueantes, lo que se escribe responde al
+   * facilitador en vez de ir al Copiloto.
+   */
+  composer?: ComposerOverride | null;
+  /** Nombre de cada autor por id, para firmar los mensajes de las personas. */
+  authors?: Record<string, string>;
+  /** Nombre de quien está usando el chat. */
+  userName?: string;
 }
 
 /**
@@ -71,8 +89,12 @@ export function StageChat({
   sourceCount,
   work,
   workKey,
+  workSince = null,
   status,
   decisionRef,
+  composer = null,
+  authors = {},
+  userName = 'Tú',
 }: StageChatProps) {
   const [mensajes, setMensajes] = useState<CopilotMessage[] | null>(null);
   const [texto, setTexto] = useState('');
@@ -82,6 +104,12 @@ export function StageChat({
   const [pedidas, setPedidas] = useState<Set<string>>(() => new Set());
   const finRef = useRef<HTMLDivElement>(null);
   const trabajoRef = useRef<HTMLDivElement>(null);
+  const hiloRef = useRef<HTMLDivElement>(null);
+  const cajaRef = useRef<HTMLTextAreaElement>(null);
+  /** Pregunta que queda arriba del hilo mientras se lee su respuesta. */
+  const [ancla, setAncla] = useState<string | null>(null);
+  /** Espacio al final del hilo para que la pregunta pueda subir hasta arriba. */
+  const [relleno, setRelleno] = useState(0);
 
   useEffect(() => {
     setMensajes(null);
@@ -94,26 +122,62 @@ export function StageChat({
       });
   }, [projectId]);
 
+  // "Preguntar al Copiloto" desde una vista del hilo deja la pregunta empezada.
+  const conFacilitador = composer !== null;
+  useEffect(() => {
+    if (conFacilitador) return;
+    return onAskCopilot((inicio) => {
+      setTexto(inicio);
+      const caja = cajaRef.current;
+      if (!caja) return;
+      caja.focus();
+      caja.setSelectionRange(inicio.length, inicio.length);
+    });
+  }, [conFacilitador]);
+
   const delaEtapa = (mensajes ?? []).filter((m) => m.stage === stage);
 
-  // Lo nuevo de la conversación se sigue desde abajo; trabajo nuevo del
-  // agente se muestra desde su inicio, para leerlo entero.
+  // Al abrir la conversación se ve lo último; trabajo nuevo del agente se
+  // muestra desde su inicio, para leerlo entero.
+  const cargada = mensajes !== null;
   useEffect(() => {
-    finRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [delaEtapa.length, pendiente]);
+    if (cargada) finRef.current?.scrollIntoView?.({ block: 'end' });
+  }, [cargada]);
   useEffect(() => {
+    setAncla(null);
+    setRelleno(0);
     (trabajoRef.current ?? finRef.current)?.scrollIntoView?.({ block: trabajoRef.current ? 'start' : 'end' });
   }, [workKey, stage]);
+
+  // Como en ChatGPT: la pregunta enviada sube desde la caja de texto hasta
+  // arriba del hilo y la respuesta se escribe debajo, leyéndose desde su
+  // inicio. El relleno final da el espacio para que pueda subir.
+  useLayoutEffect(() => {
+    const hilo = hiloRef.current;
+    const selector = pendiente !== null ? '[data-pregunta-pendiente]' : ancla ? `[data-mensaje="${CSS.escape(ancla)}"]` : null;
+    const pregunta = selector ? hilo?.querySelector<HTMLElement>(selector) : null;
+    if (!hilo || !pregunta || !finRef.current) return;
+    const margen = 16;
+    const debajo = finRef.current.offsetTop - pregunta.offsetTop;
+    setRelleno(Math.max(0, hilo.clientHeight - debajo - margen));
+    requestAnimationFrame(() => hilo.scrollTo?.({ top: pregunta.offsetTop - margen, behavior: 'smooth' }));
+  }, [pendiente, ancla]);
 
   const enviar = async (pregunta: string) => {
     const limpia = pregunta.trim();
     if (limpia === '' || pendiente !== null) return;
+    if (composer) {
+      composer.onSubmit(limpia);
+      setTexto('');
+      return;
+    }
     setPendiente(limpia);
     setTexto('');
     setError(null);
     try {
       const { question, reply } = await api.askCopilot(projectId, { message: limpia, stage });
       setMensajes((m) => [...(m ?? []), question, reply]);
+      setAncla(question.id);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'El Copiloto no respondió.');
       // La pregunta no se pierde: vuelve a la caja para reintentar.
@@ -135,9 +199,47 @@ export function StageChat({
   const gateAbierto = gate?.type === 'approve-stage' ? gate.stage : null;
   const nombreEtapa = stage ? STAGE_LABEL[stage] : 'el proyecto';
 
+  const renderMensaje = (m: CopilotMessage) =>
+    m.role === 'user' ? (
+      <div key={m.id} className="mensaje-usuario" data-mensaje={m.id}>
+        <Firma nombre={(m.authorId && authors[m.authorId]) || 'Alguien del equipo'} at={m.createdAt} />
+        <div className="burbuja burbuja-usuario">{m.content}</div>
+      </div>
+    ) : (
+      <div key={m.id} className="respuesta">
+        <span className="respuesta-avatar" aria-hidden="true">
+          <Chispa size={12} color="#fff" />
+        </span>
+        <div className="respuesta-cuerpo">
+          <Firma nombre="Copiloto" at={m.createdAt} />
+          <Markdown source={m.content} onCite={onCite} className="markdown-chat" />
+          {m.suggestion && !descartadas.has(m.id) && (
+            <SuggestionCard
+              suggestion={m.suggestion}
+              puedePedir={canEdit && m.suggestion.changeRequest !== null && gateAbierto !== null && gateAbierto === m.stage}
+              pedida={pedidas.has(m.id)}
+              onPedir={async () => {
+                await onRequestChange(m.suggestion!.changeRequest!);
+                setPedidas((s) => new Set(s).add(m.id));
+              }}
+              onDescartar={() => setDescartadas((s) => new Set(s).add(m.id))}
+            />
+          )}
+          <div className="respuesta-acciones">
+            <CopyButton text={m.content} />
+          </div>
+        </div>
+      </div>
+    );
+
+  // Orden cronológico alrededor del trabajo del agente.
+  const corte = workSince === null ? null : Date.parse(workSince);
+  const antes = corte === null ? delaEtapa : delaEtapa.filter((m) => Date.parse(m.createdAt) <= corte);
+  const despues = corte === null ? [] : delaEtapa.filter((m) => Date.parse(m.createdAt) > corte);
+
   return (
     <section className="chat" aria-label={`Conversación sobre ${nombreEtapa}`}>
-      <div className="chat-hilo" aria-live="polite">
+      <div ref={hiloRef} className="chat-hilo" aria-live="polite">
         <div className="respuesta chat-intro">
           <span className="respuesta-avatar" aria-hidden="true">
             <Chispa size={12} color="#fff" />
@@ -152,65 +254,40 @@ export function StageChat({
           </div>
         </div>
 
+        {mensajes === null && <p className="cargando">Cargando la conversación…</p>}
+        {antes.map(renderMensaje)}
         {work && (
           <div ref={trabajoRef} className="chat-trabajo">
             {work}
           </div>
         )}
-        {mensajes === null && <p className="cargando">Cargando la conversación…</p>}
-        {delaEtapa.map((m) =>
-          m.role === 'user' ? (
-            <div key={m.id} className="burbuja burbuja-usuario">
-              {m.content}
-            </div>
-          ) : (
-            <div key={m.id} className="respuesta">
-              <span className="respuesta-avatar" aria-hidden="true">
-                <Chispa size={12} color="#fff" />
-              </span>
-              <div className="respuesta-cuerpo">
-                <RichText content={m.content} onCite={onCite} />
-                {m.suggestion && !descartadas.has(m.id) && (
-                  <SuggestionCard
-                    suggestion={m.suggestion}
-                    puedePedir={canEdit && m.suggestion.changeRequest !== null && gateAbierto !== null && gateAbierto === m.stage}
-                    pedida={pedidas.has(m.id)}
-                    onPedir={async () => {
-                      await onRequestChange(m.suggestion!.changeRequest!);
-                      setPedidas((s) => new Set(s).add(m.id));
-                    }}
-                    onDescartar={() => setDescartadas((s) => new Set(s).add(m.id))}
-                  />
-                )}
-                <div className="respuesta-acciones">
-                  <CopyButton text={m.content} />
-                </div>
-              </div>
-            </div>
-          ),
-        )}
-
+        {despues.map(renderMensaje)}
         {status}
 
         {pendiente !== null && (
           <>
-            <div className="burbuja burbuja-usuario">{pendiente}</div>
-            <div className="respuesta" role="status">
-              <span className="respuesta-avatar" aria-hidden="true">
-                <Chispa size={12} color="#fff" />
+            <div className="mensaje-usuario mensaje-enviado" data-pregunta-pendiente>
+              <Firma nombre={userName} />
+              <div className="burbuja burbuja-usuario">{pendiente}</div>
+            </div>
+            <div className="respuesta chat-pensando" role="status">
+              <span className="espera-chispa chat-pensando-chispa" aria-hidden="true">
+                <Chispa size={18} color="var(--accent)" />
               </span>
-              <span className="pensando">
-                pensando<span className="puntos" aria-hidden="true" />
-              </span>
+              <div className="respuesta-cuerpo">
+                <Firma nombre="Copiloto" />
+                <span className="texto-brillo">Pensando la respuesta…</span>
+              </div>
             </div>
           </>
         )}
         <div ref={finRef} />
+        {relleno > 0 && <div className="chat-relleno" style={{ height: relleno }} aria-hidden="true" />}
       </div>
 
       <footer className="chat-pie">
         <div ref={decisionRef} className="chat-decision" />
-        {sugeridas.length > 0 && (
+        {sugeridas.length > 0 && !composer && pendiente === null && (
           <ul className="preguntas-sugeridas en-fila" aria-label="Preguntas sugeridas">
             {sugeridas.map((q) => (
               <li key={q}>
@@ -235,8 +312,9 @@ export function StageChat({
           }}
         >
           <textarea
-            aria-label="Mensaje para el Copiloto"
-            placeholder={`Pregunta sobre ${nombreEtapa} o pide un cambio…`}
+            ref={cajaRef}
+            aria-label={composer ? 'Respuesta para el facilitador' : 'Mensaje para el Copiloto'}
+            placeholder={composer?.placeholder ?? `Pregunta sobre ${nombreEtapa} o pide un cambio…`}
             rows={1}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
@@ -352,5 +430,15 @@ function CopyButton({ text }: { text: string }) {
     >
       {copiado ? <Check size={14} /> : <Copy size={14} />}
     </button>
+  );
+}
+
+/** Quién escribió un mensaje y a qué hora, como en un chat de equipo. */
+export function Firma({ nombre, at }: { nombre: string; at?: string | null }) {
+  return (
+    <p className="firma-mensaje">
+      <strong>{nombre}</strong>
+      {at && <time dateTime={at}>{new Date(at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}</time>}
+    </p>
   );
 }

@@ -42,6 +42,17 @@ describe('effectiveRates', () => {
     expect(rates).toEqual({ inputPerMTok: 3, outputPerMTok: 15 });
   });
 
+  it('aplica el precio de lanzamiento de Gemini 3.8 Flash en us-central1', () => {
+    expect(effectiveRates('gemini-3.8-flash', new Date('2026-11-17T00:00:00Z'))).toEqual({
+      inputPerMTok: 0.825,
+      outputPerMTok: 4.125,
+    });
+    expect(effectiveRates('gemini-3.8-flash', new Date('2027-01-01T00:00:00Z'))).toEqual({
+      inputPerMTok: 1.65,
+      outputPerMTok: 8.25,
+    });
+  });
+
   it('los modelos sin promoción devuelven siempre su tarifa de lista', () => {
     expect(effectiveRates('claude-opus-5', new Date('2020-01-01T00:00:00Z'))).toEqual({
       inputPerMTok: 5,

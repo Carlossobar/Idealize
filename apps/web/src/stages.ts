@@ -11,6 +11,7 @@ export const STAGE_LABEL: Record<StageId, string> = {
   'api-design': 'API',
   'frontend-design': 'Frontend',
   architecture: 'Arquitectura',
+  'unit-tests': 'Tests unitarios',
   'final-review': 'Revisión final',
 };
 
@@ -23,6 +24,7 @@ export const STAGE_SHORT: Record<StageId, string> = {
   'api-design': 'API',
   'frontend-design': 'Frontend',
   architecture: 'Arquitectura',
+  'unit-tests': 'Tests',
   'final-review': 'Revisión',
 };
 
@@ -35,5 +37,6 @@ export const SECTION_OF_STAGE: Record<StageId, string> = {
   'api-design': 'apiSpec',
   'frontend-design': 'uxSpec',
   architecture: 'architecture',
+  'unit-tests': 'unitTests',
   'final-review': 'documents',
 };

@@ -22,6 +22,9 @@ export interface ArchComponent {
   responsibility: string;
   technology: string;
   zone: Zone;
+  /** Por qué esa tecnología y dónde corre (A5 los entrega desde la versión con textos simples). */
+  why?: string;
+  runsOn?: string;
 }
 
 export interface ArchConnection {
@@ -47,6 +50,8 @@ export function readComponents(value: ArchitectureDecision): ArchComponent[] {
         responsibility: typeof o['responsibility'] === 'string' ? o['responsibility'] : '',
         technology: typeof o['technology'] === 'string' ? o['technology'] : '',
         zone: zona,
+        why: typeof o['why'] === 'string' ? o['why'] : '',
+        runsOn: typeof o['runsOn'] === 'string' ? o['runsOn'] : '',
       },
     ];
   });

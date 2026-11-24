@@ -31,13 +31,26 @@ Evalúa y asigna un puntaje del 1 al 5 en \`projectScores\` para cada uno de los
 
 Tu \`rationale\` debe ser riguroso y **explicar explícitamente el match en ambos ejes** (por qué esa topología y por qué ese modelo de despliegue) basándose en las entidades del modelo de datos, la naturaleza de los endpoints y los requerimientos del producto.
 
+### En palabras simples (\`summary\` y \`needs\`)
+
+Quien aprueba esta etapa puede no ser técnico. Además de la justificación:
+
+- \`summary\`: la arquitectura en una frase sin jerga, como se la explicarías a quien encargó el producto. Ejemplo: "Una app web que habla con una API propia, en un servidor administrado." Nada de "topología", "match" ni siglas sin explicar.
+- \`needs\`: una nota por cada uno de los 6 criterios, con datos concretos de lo aprobado (cuántas personas lo usarán, cuántas tablas tiene el modelo, qué tareas corren en segundo plano, quién lo opera, el presupuesto). Máximo 90 caracteres. Ejemplos: "un laboratorio, ~300 personas", "7 tablas y reglas de préstamo", "solo avisos por correo", "3 personas, sin DevOps". Si algo no está en lo aprobado, dilo como supuesto: "se asume un equipo pequeño".
+
 ### Alternativas descartadas (\`rejected\`)
 
-Descarta las alternativas no elegidas explicando el motivo exacto, citando antipatrones del catálogo o incompatibilidad con los puntajes de los criterios (por ejemplo, descartar microservicios por complejidad prematura en dominios pequeños, o descartar serverless por tareas continuas de larga duración).
+Descarta las alternativas no elegidas explicando el motivo exacto en lenguaje simple y con algo concreto del proyecto, citando antipatrones del catálogo o incompatibilidad con los puntajes de los criterios (por ejemplo, descartar microservicios por complejidad prematura en dominios pequeños, o descartar serverless por tareas continuas de larga duración).
 
 ### Componentes de despliegue (\`components\`)
 
 Declara los componentes concretos requeridos por la arquitectura (p. ej., API REST backend, frontend SPA, base de datos PostgreSQL, workers asíncronos si aplican) indicando su responsabilidad y tecnología sugerida compatible con el stack de referencia.
+
+Cada componente que no sea externo lleva además:
+- \`why\`: por qué esa tecnología, desde el proyecto o el equipo ("el equipo ya usa TypeScript y comparte tipos con la app web"), no una definición de la tecnología.
+- \`runsOn\`: dónde corre, en palabras ("un contenedor en un servidor gestionado", "hosting estático con CDN").
+
+En los externos (personas, proveedores) deja \`why\` y \`runsOn\` vacíos.
 
 Cada componente lleva su \`zone\`, que ordena el diagrama de arquitectura:
 - \`externo\`: lo que está fuera del sistema (las personas que lo usan, proveedores de identidad o de pago, servicios de terceros).

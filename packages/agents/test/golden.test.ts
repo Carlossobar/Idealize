@@ -6,6 +6,7 @@ import {
   a4UxDesigner,
   a5Architect,
   a6DocWriter,
+  a7UnitTests,
   projectGraph,
   runDeterministicRules,
 } from '../src/index.js';
@@ -291,11 +292,11 @@ describe('A6 DocWriter — golden set', () => {
     expect(a6DocWriter.postcheck(output, input())).toEqual([]);
   });
 
-  it('genera exactamente los dos documentos finales autocontenidos', () => {
+  it('genera exactamente los tres documentos finales autocontenidos', () => {
     const output = documentos();
-    expect(output.documents).toHaveLength(2);
+    expect(output.documents).toHaveLength(3);
     const kinds = output.documents.map((d) => d.kind).sort();
-    expect(kinds).toEqual(['arquitectura', 'especificacion-producto']);
+    expect(kinds).toEqual(['arquitectura', 'diseno', 'especificacion-producto']);
   });
 
   it('especificacion-producto.md incluye un párrafo/sección de estrategia de testing', () => {
@@ -342,42 +343,131 @@ describe('A6 DocWriter — golden set', () => {
     );
   });
 
-  it('acepta casos unitarios estructurados con trazabilidad a requisitos y reglas', () => {
+  it('vuelca los casos unitarios aprobados en la etapa 8 con todos sus campos', () => {
+    const doc = documentos().documents.find((d) => d.kind === 'especificacion-producto')!;
+    for (const caso of GOLDEN.a7.cases) {
+      expect(doc.markdown).toContain(`#### ${caso.title} (\`${caso.id}\`)`);
+      expect(doc.markdown).toContain(caso.target);
+      expect(doc.markdown).toContain(caso.expectedResult);
+    }
+  });
+
+  it('A6 ya no redacta casos unitarios: un `unit` en la narrativa se descarta', () => {
     const parsed = a6DocWriter.contract.output.parse({
       ...GOLDEN.a6,
-      testingStrategy: {
-        ...GOLDEN.a6.testingStrategy,
-        unit: [
-          {
-            id: 'ut-001',
-            title: 'No permite publicar una rotación con huecos',
-            description:
-              'La publicación de una rotación falla si existe un turno sin agente asignado.',
-            requirementIds: ['bloquear-publicacion-inconsistente'],
-            businessRuleIds: ['publicacion-sin-huecos'],
-            target: 'publicarRotacion',
-            preconditions: ['La rotación existe y está en borrador.'],
-            inputs: ['rotacionId = r-1', 'turnos = [{agente: null}]'],
-            expectedResult: 'El sistema rechaza la publicación con un error de validación.',
-            boundaryCases: ['Turno vacío', 'Turno con agente asignado'],
-            dependencies: ['validarRotacion', 'guardarRotacion'],
-            mocks: ['repo de rotaciones'],
-            suggestedFramework: 'Vitest',
-            refs: ['publicacion-sin-huecos'],
-          },
-        ],
-      },
+      testingStrategy: { ...GOLDEN.a6.testingStrategy, unit: [{ id: 'ut-x' }] },
+    });
+    expect(parsed.testingStrategy).not.toHaveProperty('unit');
+  });
+});
+
+describe('A7 UnitTests — golden set', () => {
+  const input = () =>
+    a7UnitTests.buildInput(fullState(), {
+      attempt: 1,
+      findings: [],
+      answeredQuestions: [],
+      rejectionNotes: [],
     });
 
-    expect(parsed.testingStrategy.unit[0]).toMatchObject({
-      id: 'ut-001',
-      target: 'publicarRotacion',
-      expectedResult: 'El sistema rechaza la publicación con un error de validación.',
-    });
+  it('valida contra el schema del contrato', () => {
+    const result = a7UnitTests.contract.output.safeParse(GOLDEN.a7);
+    if (!result.success) {
+      throw new Error(`No valida:\n${JSON.stringify(result.error.issues, null, 2)}`);
+    }
+    expect(result.success).toBe(true);
+  });
 
-    const output = a6DocWriter.assemble!(parsed, input());
-    const doc = output.documents.find((d) => d.kind === 'especificacion-producto')!;
-    expect(doc.markdown).toContain('ut-001');
-    expect(doc.markdown).toContain('publicarRotacion');
+  it('pasa los postchecks', () => {
+    const output = a7UnitTests.contract.output.parse(GOLDEN.a7);
+    expect(a7UnitTests.postcheck(output, input())).toEqual([]);
+  });
+
+  it('cubre todas las reglas de negocio del caso', () => {
+    const output = a7UnitTests.contract.output.parse(GOLDEN.a7);
+    const cubiertas = new Set(output.cases.flatMap((caso) => caso.businessRuleIds));
+    for (const regla of GOLDEN.a1[0].output.businessRules) expect(cubiertas).toContain(regla.id);
+  });
+
+  it('no corre sin la arquitectura aprobada', () => {
+    const sinArquitectura = { ...fullState(), architecture: null };
+    expect(() =>
+      a7UnitTests.buildInput(sinArquitectura, {
+        attempt: 1,
+        findings: [],
+        answeredQuestions: [],
+        rejectionNotes: [],
+      }),
+    ).toThrow(/architecture/);
+  });
+});
+
+describe('A6 — design.md', () => {
+  const input = () =>
+    a6DocWriter.buildInput(fullState(), {
+      attempt: 1,
+      findings: [],
+      answeredQuestions: [],
+      rejectionNotes: [],
+    });
+  const diseno = () =>
+    a6DocWriter
+      .assemble!(a6DocWriter.contract.output.parse(GOLDEN.a6), input())
+      .documents.find((d) => d.kind === 'diseno')!;
+  const ux = GOLDEN.a4;
+
+  it('se entrega como design.md y cubre la etapa de frontend', () => {
+    expect(diseno().fileName).toBe('design.md');
+    expect(diseno().coversStages).toEqual(['frontend-design']);
+  });
+
+  it('entrega cada color de la paleta como token CSS con su valor', () => {
+    const md = diseno().markdown;
+    expect(md).toContain('```css');
+    expect(md).toContain(`--color-primary: ${ux.visualSystem.palette.primary.hex};`);
+    for (const color of Object.values(ux.visualSystem.palette)) expect(md).toContain(color.hex);
+  });
+
+  it('entrega las tipografías, el radio y el espaciado que pintó el prototipo', () => {
+    const md = diseno().markdown;
+    expect(md).toContain(ux.visualSystem.headingFont);
+    expect(md).toContain(ux.visualSystem.bodyFont);
+    expect(md).toMatch(/--radius: \d+px;/);
+    expect(md).toMatch(/--space-gap: \d+px;/);
+  });
+
+  it('el bloque JSON de tokens es JSON válido', () => {
+    const md = diseno().markdown;
+    const json = md.split('```json\n')[1]!.split('\n```')[0]!;
+    expect(JSON.parse(json).color.primary).toBe(ux.visualSystem.palette.primary.hex);
+  });
+
+  it('incluye cada pantalla con su ruta, su contenido de ejemplo y la navegación', () => {
+    const md = diseno().markdown;
+    for (const pantalla of ux.screens) {
+      expect(md).toContain(pantalla.route);
+      for (const bloque of pantalla.blocks) expect(md).toContain(bloque.id);
+    }
+    expect(md).toContain('```mermaid');
+    expect(md).toContain('## 7. Navegación');
+  });
+
+  it('mide el contraste de la paleta', () => {
+    expect(diseno().markdown).toContain('Texto sobre fondo');
+  });
+
+  it('una propuesta anterior al sistema visual igual se entrega, avisando que no hay tokens', () => {
+    const state = fullState();
+    state.uxSpec!.value.visualSystem = null;
+    const entrada = a6DocWriter.buildInput(state, {
+      attempt: 1,
+      findings: [],
+      answeredQuestions: [],
+      rejectionNotes: [],
+    });
+    const output = a6DocWriter.assemble!(a6DocWriter.contract.output.parse(GOLDEN.a6), entrada);
+    const doc = output.documents.find((d) => d.kind === 'diseno')!;
+    expect(doc.markdown).toContain('anterior al sistema visual');
+    expect(a6DocWriter.postcheck(output, entrada)).toEqual([]);
   });
 });

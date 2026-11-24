@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { NonEmptyText, Timestamp, UserId } from './common.js';
 
 /**
- * Las ocho etapas del proceso progresivo, en el orden en que el grafo las
+ * Las nueve etapas del proceso progresivo, en el orden en que el grafo las
  * recorre. El orden es parte del contrato: `STAGE_ORDER` es la única fuente
  * de verdad sobre qué etapa sigue a cuál.
  */
@@ -14,6 +14,7 @@ export const StageId = z.enum([
   'api-design',
   'frontend-design',
   'architecture',
+  'unit-tests',
   'final-review',
 ]);
 
@@ -25,6 +26,7 @@ export const STAGE_ORDER = [
   'api-design',
   'frontend-design',
   'architecture',
+  'unit-tests',
   'final-review',
 ] as const satisfies readonly z.infer<typeof StageId>[];
 

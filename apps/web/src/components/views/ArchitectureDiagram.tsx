@@ -1,323 +1,571 @@
-import { useMemo, useRef, useState } from 'react';
-import type { ArchitectureDecision } from '@idealize/schemas';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  CRITERION_LABEL,
-  NODE_H,
-  NODE_W,
+  ArchitectureCriterion,
+  type ApiSpec,
+  type ArchitectureDecision,
+  type DataModel,
+  type UserPersona,
+} from '@idealize/schemas';
+import {
   catalogEntry,
   fitScore,
   iconColors,
   iconForComponent,
   layoutArchitecture,
-  pointsToPath,
   readComponents,
   readConnections,
   toDrawio,
-  topoOrder,
-  type ArchLayout,
-  type PlacedZone,
+  type ArchComponent,
 } from './arch-layout';
-import { Icon, iconPaths, type IconName } from './icons';
-import { Eyebrow, downloadText } from './shared';
+import { CARD_H, CARD_W, COL_W, layoutColumns, tripSteps, wrapName, type TripStep } from './arch-columns';
+import { askCopilot, onShowComponent } from './api-events';
+import { matchJourney, type JourneyStep } from './api-journey';
+import { Icon, iconPaths } from './icons';
+import { downloadText } from './shared';
 import './views.css';
+
+type Criterio = (typeof ArchitectureCriterion.options)[number];
 
 const FUENTE = "Geist, 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif";
 const FUENTE_MONO = "'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 
-const ZONA: Record<PlacedZone['zone'], { fill: string; stroke: string; text: string; icon: IconName }> = {
-  externo: { fill: '#F7F7F5', stroke: '#E0E0DA', text: '#74747F', icon: 'globo' },
-  nube: { fill: '#F5F6FF', stroke: '#C7CBF5', text: '#4F46E5', icon: 'nube' },
-  computo: { fill: '#FFFFFF', stroke: '#A5B4FC', text: '#4F46E5', icon: 'capas' },
+/** Cada criterio dicho como lo diría quien encargó el producto, con su nivel en palabras. */
+const NECESIDAD: Record<Criterio, { label: string; niveles: [string, string, string, string, string] }> = {
+  'escala-esperada': { label: 'Escala', niveles: ['muy baja', 'baja', 'media', 'alta', 'masiva'] },
+  'complejidad-de-dominio': { label: 'Dominio', niveles: ['simple', 'sencillo', 'medio', 'complejo', 'muy complejo'] },
+  'cargas-asincronas': {
+    label: 'Tareas en segundo plano',
+    niveles: ['ninguna', 'pocas', 'algunas', 'muchas', 'intensas'],
+  },
+  'madurez-operacional': {
+    label: 'Equipo que lo opera',
+    niveles: ['sin experiencia', 'pequeño', 'con experiencia', 'con DevOps', 'con SRE'],
+  },
+  'sensibilidad-a-costo': { label: 'Costo', niveles: ['holgado', 'flexible', 'moderado', 'ajustado', 'mínimo'] },
+  portabilidad: {
+    label: 'Portabilidad',
+    niveles: ['no importa', 'poco importante', 'deseable', 'importante', 'indispensable'],
+  },
 };
 
-const recortar = (texto: string, max: number) => (texto.length > max ? `${texto.slice(0, max - 1)}…` : texto);
-
 /**
- * Arquitectura elegida por A5 como diagrama de despliegue (desktop-07):
- * zonas de red, componentes con su tecnología y el flujo entre ellos, junto
- * al porqué de la elección y las alternativas descartadas.
+ * La arquitectura de A5 como la revisa quien aprueba: un diagrama por
+ * columnas en palabras simples, cómo viaja una acción por el sistema, una
+ * ficha por componente y por qué esta arquitectura y no otra.
  */
-export function ArchitectureDiagram({ value }: { value: ArchitectureDecision }) {
+export function ArchitectureDiagram({
+  value,
+  journey,
+  personas,
+  apiSpec,
+  dataModel,
+}: {
+  value: ArchitectureDecision;
+  /** Recorrido principal aprobado: da la acción que se sigue por el sistema. */
+  journey?: readonly JourneyStep[];
+  personas?: UserPersona[];
+  apiSpec?: ApiSpec;
+  dataModel?: DataModel;
+}) {
   const componentes = useMemo(() => readComponents(value), [value]);
   const conexiones = useMemo(() => readConnections(value, componentes), [value, componentes]);
-  const layout = useMemo(() => layoutArchitecture(componentes, conexiones), [componentes, conexiones]);
+  const layout = useMemo(() => layoutColumns(componentes, conexiones), [componentes, conexiones]);
   const svg = useRef<SVGSVGElement>(null);
-  const [foco, setFoco] = useState<string | null>(null);
+  const fichaRef = useRef<HTMLDivElement>(null);
 
   const elegida = catalogEntry(value.selectedId);
-  const ajuste = elegida ? fitScore(value.projectScores, elegida.scores) : null;
   const nombreElegida = elegida?.name ?? value.selectedId;
+  const ajuste = elegida ? fitScore(value.projectScores, elegida.scores) : null;
 
-  const exportarSvg = () => {
-    const el = svg.current;
-    if (!el) return;
-    downloadText('arquitectura.svg', serializar(el), 'image/svg+xml');
-  };
+  // Acciones del recorrido que tienen endpoint: se puede seguir cualquiera.
+  const estaciones = useMemo(
+    () =>
+      journey && apiSpec
+        ? matchJourney(journey, apiSpec, dataModel).flatMap((s) => (s.endpoint ? [{ step: s.step, endpoint: s.endpoint }] : []))
+        : [],
+    [journey, apiSpec, dataModel],
+  );
+  const inicial = Math.max(
+    0,
+    estaciones.findIndex((s) => s.endpoint.method !== 'GET'),
+  );
+  const [estacion, setEstacion] = useState(inicial);
+  const elegidaEstacion = estaciones[estacion];
+  const pasos = useMemo(() => {
+    const nombrePersona = new Map((personas ?? []).map((p) => [p.id, p.name]));
+    return tripSteps(
+        componentes,
+        conexiones,
+        elegidaEstacion && apiSpec
+          ? {
+              ...elegidaEstacion,
+              basePath: apiSpec.basePath,
+              ...(nombrePersona.get(elegidaEstacion.step.actorPersonaId)
+                ? { actor: nombrePersona.get(elegidaEstacion.step.actorPersonaId)! }
+                : {}),
+            }
+          : undefined,
+    );
+  }, [componentes, conexiones, elegidaEstacion, apiSpec, personas]);
+  const numero = new Map(pasos.map((p) => [p.connection, p.n]));
+
+  const primeraLogica = layout.cards.find((c) => c.column === 'logica')?.component.id ?? null;
+  const [abierto, setAbierto] = useState<string | null>(primeraLogica);
+  useEffect(
+    () =>
+      onShowComponent((id) => {
+        setAbierto(id);
+        requestAnimationFrame(() => fichaRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }));
+      }),
+    [],
+  );
+  const componenteAbierto = componentes.find((c) => c.id === abierto) ?? null;
+  const externos = layout.cards.filter((c) => c.external).length;
+
+  const exportarSvg = () => svg.current && downloadText('arquitectura.svg', serializar(svg.current), 'image/svg+xml');
   const exportarPng = () => {
     const el = svg.current;
     if (!el) return;
     void svgAPng(serializar(el), layout.width, layout.height).then((blob) => blob && downloadText('arquitectura.png', blob));
   };
+  const exportarDrawio = () =>
+    downloadText(
+      'arquitectura.drawio',
+      toDrawio(layoutArchitecture(componentes, conexiones), nombreElegida),
+      'application/xml',
+    );
 
   return (
-    <section className="v-raiz v-arq" aria-label="Arquitectura">
-      <div className="v-arq-principal">
-        {componentes.length > 0 ? (
-          <div className="v-arq-lienzo">
-            <svg
-              ref={svg}
-              xmlns="http://www.w3.org/2000/svg"
-              width={layout.width}
-              height={layout.height}
-              viewBox={`-1 -1 ${layout.width + 2} ${layout.height + 2}`}
-              role="group"
-              aria-labelledby="v-arq-titulo"
-              aria-describedby="v-arq-desc"
-              fontFamily={FUENTE}
-              className="v-arq-svg"
-            >
-              <title id="v-arq-titulo">Diagrama de la arquitectura {nombreElegida}</title>
-              <desc id="v-arq-desc">
-                {componentes.map((c) => `${c.name} (${c.technology})`).join(', ')}.
-                {conexiones.map((k) => ` ${nombre(componentes, k.from)} hacia ${nombre(componentes, k.to)}${k.label ? `: ${k.label}` : ''}.`).join('')}
-              </desc>
-              <defs>
-                <marker id="v-arq-flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                  <path d="M0 0 10 5 0 10z" fill="#3A3A44" />
-                </marker>
-                <marker id="v-arq-flecha-activa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                  <path d="M0 0 10 5 0 10z" fill="#4F46E5" />
-                </marker>
-              </defs>
-              <Zones layout={layout} />
-              {layout.edges.map((e, i) => {
-                const activa = foco !== null && (e.connection.from === foco || e.connection.to === foco);
-                return (
-                  <path
-                    key={`arista-${i}`}
-                    d={pointsToPath(e.points)}
-                    fill="none"
-                    stroke={activa ? '#4F46E5' : '#3A3A44'}
-                    strokeWidth={activa ? 1.8 : 1.3}
-                    opacity={foco !== null && !activa ? 0.35 : 1}
-                    markerEnd={`url(#${activa ? 'v-arq-flecha-activa' : 'v-arq-flecha'})`}
-                  />
-                );
-              })}
-              {layout.edges.map((e, i) =>
-                e.connection.label ? <EdgeLabel key={`etiqueta-${i}`} x={e.label.x} y={e.label.y} text={e.connection.label} /> : null,
-              )}
-              {layout.nodes.map((n) => {
-                const color = iconColors(n.icon);
-                return (
-                  <g
-                    key={n.component.id}
-                    transform={`translate(${n.x} ${n.y})`}
-                    tabIndex={0}
-                    role="img"
-                    aria-label={`${n.component.name}, ${n.component.technology}. ${n.component.responsibility}`}
-                    onMouseEnter={() => setFoco(n.component.id)}
-                    onMouseLeave={() => setFoco(null)}
-                    onFocus={() => setFoco(n.component.id)}
-                    onBlur={() => setFoco(null)}
-                    className="v-arq-nodo"
-                  >
-                    <title>{n.component.responsibility}</title>
-                    <rect
-                      width={NODE_W}
-                      height={NODE_H}
-                      rx="10"
-                      fill="#FFFFFF"
-                      stroke={foco === n.component.id ? '#4F46E5' : '#D9D9D3'}
-                      strokeWidth={foco === n.component.id ? 1.6 : 1}
-                    />
-                    <rect x="12" y={(NODE_H - 32) / 2} width="32" height="32" rx="8" fill={color.soft} />
-                    <g
-                      transform={`translate(${12 + 6} ${(NODE_H - 32) / 2 + 6}) scale(0.833)`}
-                      fill="none"
-                      stroke={color.ink}
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      {iconPaths(n.icon)}
-                    </g>
-                    <text x="54" y="27" fontSize="13" fontWeight="600" fill="#0E0E12">
-                      {recortar(n.component.name, 21)}
+    <section className="v-raiz v-arq2" aria-label="Arquitectura">
+      <div className="v-api2-resumen">
+        <Dato valor={componentes.length} texto={componentes.length === 1 ? 'componente' : 'componentes'} />
+        <Dato valor={conexiones.length} texto={conexiones.length === 1 ? 'conexión' : 'conexiones'} />
+        {externos > 0 && <Dato valor={externos} texto={externos === 1 ? 'servicio externo' : 'servicios externos'} />}
+        {ajuste !== null && <Dato valor={`${ajuste}%`} texto="de ajuste con tu proyecto" />}
+      </div>
+
+      <div>
+        <p className="v-api2-titulo">Cómo se arma el sistema</p>
+        <div className="v-arq2-caja">
+          <div className="v-arq2-cab">
+            <b>{nombreElegida}</b>
+            {componentes.length > 0 && <span className="v-apagado">· pulsa un componente para ver su ficha</span>}
+            <details className="v-arq2-exportar">
+              <summary>
+                Exportar <Icon name="descargar" size={13} />
+              </summary>
+              <div>
+                <button type="button" onClick={exportarDrawio} disabled={componentes.length === 0}>
+                  Exportar .drawio
+                </button>
+                <button type="button" onClick={exportarPng} disabled={componentes.length === 0}>
+                  PNG
+                </button>
+                <button type="button" onClick={exportarSvg} disabled={componentes.length === 0}>
+                  SVG
+                </button>
+              </div>
+            </details>
+          </div>
+
+          {componentes.length > 0 ? (
+            <div className="v-arq2-lienzo">
+              <svg
+                ref={svg}
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox={`0 0 ${layout.width} ${layout.height}`}
+                width={layout.width}
+                height={layout.height}
+                role="group"
+                aria-label={`Diagrama de la arquitectura ${nombreElegida}`}
+                fontFamily={FUENTE}
+                className="v-arq2-svg"
+              >
+                <defs>
+                  <marker id="v-arq2-flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M0 0 10 5 0 10z" fill="#4F46E5" />
+                  </marker>
+                </defs>
+                {layout.columns.map((c, i) => (
+                  <g key={c.id} transform={`translate(${c.x} 0)`}>
+                    {c.id === 'logica' && <rect width={COL_W} height={layout.height} fill="#F5F6FF" />}
+                    {i > 0 && <line x1="0" x2="0" y1="0" y2={layout.height} stroke="#E6E6E1" strokeDasharray="4 4" />}
+                    <text x="10" y="22" fontSize="12" fontWeight="600" fill="#0E0E12">
+                      {c.title}
                     </text>
-                    <text x="54" y="44" fontSize="11" fill="#74747F">
-                      {recortar(n.component.technology, 26)}
+                    <text x="10" y="38" fontSize="10" fontFamily={FUENTE_MONO} fill="#74747F">
+                      {c.sub}
                     </text>
                   </g>
-                );
-              })}
-            </svg>
-          </div>
-        ) : (
-          <p className="v-apagado">A5 no declaró componentes de despliegue.</p>
-        )}
+                ))}
+                {layout.arrows.map((a, i) => (
+                  <path key={`f-${i}`} d={a.path} fill="none" stroke="#4F46E5" strokeWidth="1.6" markerEnd="url(#v-arq2-flecha)" />
+                ))}
+                {layout.cards.map((c) => (
+                  <Tarjeta
+                    key={c.component.id}
+                    componente={c.component}
+                    x={c.x}
+                    y={c.y}
+                    externo={c.external}
+                    activa={abierto === c.component.id}
+                    onAbrir={() => setAbierto(abierto === c.component.id ? null : c.component.id)}
+                  />
+                ))}
+                {layout.arrows.map((a, i) => {
+                  const n = numero.get(a.connection);
+                  return n === undefined ? null : (
+                    <g key={`n-${i}`} transform={`translate(${a.badge.x} ${a.badge.y})`} aria-hidden="true">
+                      <circle r="10" fill="#4F46E5" stroke="#FFFFFF" strokeWidth="3" />
+                      <text y="3.8" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#FFFFFF">
+                        {n}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+          ) : (
+            <p className="v-apagado v-arq2-vacio">A5 no declaró componentes de despliegue.</p>
+          )}
 
-        {componentes.length > 0 && conexiones.length === 0 && (
-          <p className="v-nota">
-            Esta versión de la arquitectura no declara cómo se conectan los componentes, así que el diagrama solo los
-            ubica por zona.
-          </p>
-        )}
+          {componentes.length > 0 && conexiones.length === 0 && (
+            <p className="v-nota v-arq2-vacio">
+              Esta versión de la arquitectura no declara cómo se conectan los componentes, así que el diagrama solo los
+              ubica por columna.
+            </p>
+          )}
 
-        <StackedView componentes={componentes} conexiones={conexiones} />
-
-        <div className="v-arq-elegida">
-          <Eyebrow accent>Arquitectura elegida</Eyebrow>
-          <h3 className="v-titulo">{nombreElegida}</h3>
-          <p>{value.rationale}</p>
-        </div>
-
-        <ul className="v-arq-leyenda" aria-label="Leyenda">
-          <li>
-            <span className="v-leyenda-linea" aria-hidden="true" /> Flujo de la aplicación
-          </li>
-          <li>
-            <span className="v-leyenda-zona" aria-hidden="true" /> Límite de red
-          </li>
-          <li>
-            <span className="v-leyenda-nodo" aria-hidden="true" /> Componente desplegable
-          </li>
-        </ul>
-
-        <div className="v-arq-exportar">
-          <button type="button" className="v-boton-borde" onClick={() => downloadText('arquitectura.drawio', toDrawio(layout, nombreElegida), 'application/xml')} disabled={componentes.length === 0}>
-            <Icon name="descargar" size={14} /> Exportar .drawio
-          </button>
-          <button type="button" className="v-boton-borde" onClick={exportarPng} disabled={componentes.length === 0}>
-            <Icon name="imagen" size={14} /> PNG
-          </button>
-          <button type="button" className="v-boton-borde" onClick={exportarSvg} disabled={componentes.length === 0}>
-            <Icon name="codigo" size={14} /> SVG
-          </button>
+          {pasos.length > 0 && (
+            <Viaje
+              pasos={pasos}
+              nombre={(id) => componentes.find((c) => c.id === id)?.name ?? id}
+              estaciones={estaciones.map((s) => s.step.action)}
+              estacion={estacion}
+              onEstacion={setEstacion}
+            />
+          )}
         </div>
       </div>
 
-      <aside className="v-arq-porque" aria-label="Por qué esta arquitectura">
-        <Eyebrow>Por qué esta</Eyebrow>
-        {ajuste !== null && (
-          <p className="v-ajuste">
-            <span className="v-ajuste-numero">{ajuste}</span>
-            <span className="v-ajuste-texto">% de ajuste con tu proyecto</span>
-          </p>
-        )}
-        <ul className="v-criterios">
-          {Object.entries(value.projectScores).map(([criterio, puntaje]) => (
-            <li key={criterio}>
-              <div className="v-criterio-cabecera">
-                <span>{CRITERION_LABEL[criterio] ?? criterio}</span>
-                <span className="v-mono v-apagado">{puntaje}/5</span>
-              </div>
-              <div className="v-segmentos" role="meter" aria-valuemin={1} aria-valuemax={5} aria-valuenow={puntaje} aria-label={CRITERION_LABEL[criterio] ?? criterio}>
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <span key={i} className={i <= (puntaje ?? 0) ? 'v-lleno' : ''} />
-                ))}
-              </div>
-            </li>
-          ))}
-        </ul>
+      {componenteAbierto && (
+        <div ref={fichaRef}>
+          <Ficha
+            componente={componenteAbierto}
+            conexiones={conexiones}
+            nombre={(id) => componentes.find((c) => c.id === id)?.name ?? id}
+            columna={layout.cards.find((c) => c.component.id === componenteAbierto.id)?.column}
+            esPrimeraBase={
+              componentes.find((c) => c.zone === 'datos' && iconForComponent(c) === 'base')?.id === componenteAbierto.id
+            }
+            endpoints={apiSpec?.endpoints.length}
+            tablas={dataModel?.entities.length}
+            onCerrar={() => setAbierto(null)}
+          />
+        </div>
+      )}
 
-        {value.rejected.length > 0 && (
-          <>
-            <Eyebrow>Descartadas</Eyebrow>
-            <ul className="v-descartadas">
-              {value.rejected.map((r) => {
-                const entrada = catalogEntry(r.id);
-                return (
-                  <li key={r.id}>
-                    <div className="v-descartada-cabecera">
-                      <span className="v-fuerte">{entrada?.name ?? r.id}</span>
-                      {entrada && <span className="v-mono v-apagado">{fitScore(value.projectScores, entrada.scores)}%</span>}
-                    </div>
-                    <p className="v-apagado">{r.reason}</p>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </aside>
+      <PorQue value={value} nombreElegida={nombreElegida} ajuste={ajuste} />
     </section>
   );
 }
 
-const nombre = (componentes: { id: string; name: string }[], id: string) => componentes.find((c) => c.id === id)?.name ?? id;
-
-function Zones({ layout }: { layout: ArchLayout }) {
+function Dato({ valor, texto }: { valor: number | string; texto: string }) {
   return (
-    <>
-      {layout.zones.map((z) => {
-        const estilo = ZONA[z.zone];
-        return (
-          <g key={z.zone} transform={`translate(${z.x} ${z.y})`}>
-            <rect width={z.width} height={z.height} rx="12" fill={estilo.fill} stroke={estilo.stroke} />
-            <g transform="translate(12 10) scale(0.5)" fill="none" stroke={estilo.text} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              {iconPaths(estilo.icon)}
-            </g>
-            <text x="32" y="21" fontFamily={FUENTE_MONO} fontSize="10.5" letterSpacing="0.8" fill={estilo.text}>
-              {z.label}
-            </text>
-          </g>
-        );
-      })}
-    </>
+    <div className="v-api2-dato">
+      <b>{valor}</b>
+      <span>{texto}</span>
+    </div>
   );
 }
 
-function EdgeLabel({ x, y, text }: { x: number; y: number; text: string }) {
-  const corto = recortar(text, 26);
-  const ancho = corto.length * 6.1 + 14;
+function Tarjeta({
+  componente: c,
+  x,
+  y,
+  externo,
+  activa,
+  onAbrir,
+}: {
+  componente: ArchComponent;
+  x: number;
+  y: number;
+  externo: boolean;
+  activa: boolean;
+  onAbrir(): void;
+}) {
+  const icono = iconForComponent(c);
+  const color = iconColors(icono);
+  const lineas = wrapName(c.name);
+  const tecnologia = c.technology.length > 16 ? `${c.technology.slice(0, 15)}…` : c.technology;
   return (
-    <g transform={`translate(${x - ancho / 2} ${y - 9})`}>
-      <title>{text}</title>
-      <rect width={ancho} height="18" rx="9" fill="#FFFFFF" stroke="#E2E2DC" />
-      <text x={ancho / 2} y="12.5" textAnchor="middle" fontFamily={FUENTE_MONO} fontSize="10" fill="#3A3A44">
-        {corto}
+    <g
+      transform={`translate(${x} ${y})`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${c.name}, ${c.technology}. Ver su ficha`}
+      aria-pressed={activa}
+      className="v-arq2-tarjeta"
+      onClick={onAbrir}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onAbrir();
+        }
+      }}
+    >
+      <title>{c.responsibility || c.name}</title>
+      {activa && <rect x="-3" y="-3" width={CARD_W + 6} height={CARD_H + 6} rx="13" fill="#EEEDFD" />}
+      <rect
+        width={CARD_W}
+        height={CARD_H}
+        rx="10"
+        fill="#FFFFFF"
+        stroke={activa ? '#4F46E5' : '#D2D2CC'}
+        strokeWidth={activa ? 1.6 : 1}
+        strokeDasharray={externo ? '4 3' : undefined}
+      />
+      <rect x="10" y="10" width="22" height="22" rx="6" fill={color.soft} />
+      <g transform="translate(14 14) scale(0.583)" fill="none" stroke={color.ink} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {iconPaths(icono)}
+      </g>
+      <text x="38" y="25" fontSize="10.5" fill="#74747F">
+        {tecnologia}
       </text>
+      {lineas.map((l, i) => (
+        <text key={i} x="10" y={lineas.length === 1 ? 54 : 48 + i * 15} fontSize="12.5" fontWeight="600" fill="#0E0E12">
+          {l}
+        </text>
+      ))}
     </g>
   );
 }
 
-/** En móvil los componentes se apilan en orden de flujo (movil-07). */
-function StackedView({
-  componentes,
-  conexiones,
+function Viaje({
+  pasos,
+  nombre,
+  estaciones,
+  estacion,
+  onEstacion,
 }: {
-  componentes: ReturnType<typeof readComponents>;
-  conexiones: ReturnType<typeof readConnections>;
+  pasos: TripStep[];
+  nombre(id: string): string;
+  estaciones: string[];
+  estacion: number;
+  onEstacion(i: number): void;
 }) {
-  const orden = topoOrder(componentes, conexiones);
   return (
-    <ol className="v-arq-pila" aria-label="Componentes en orden de flujo">
-      {orden.map((c) => {
-        const icono = iconForComponent(c);
-        const color = iconColors(icono);
-        const salidas = conexiones.filter((k) => k.from === c.id);
-        return (
-          <li key={c.id}>
-            <div className="v-arq-pila-nodo">
-              <span className="v-arq-pila-icono" style={{ background: color.soft, color: color.ink }}>
-                <Icon name={icono} size={16} />
-              </span>
-              <span className="v-fuerte">{c.name}</span>
-              <span className="v-apagado">{c.technology}</span>
-            </div>
-            {salidas.length > 0 && (
-              <p className="v-arq-pila-flujo">
-                <span aria-hidden="true">↓</span>
-                <span className="v-mono">
-                  {salidas.map((k) => `${k.label || 'usa'} → ${nombre(componentes, k.to)}`).join(' · ')}
-                </span>
-              </p>
-            )}
+    <div className="v-arq2-viaje" role="region" aria-label="Cómo viaja una acción">
+      <div className="v-arq2-viaje-cab">
+        <b>{estaciones.length > 0 ? 'Cómo viaja una acción' : 'Cómo viajan los datos'}</b>
+        {estaciones.length > 1 && (
+          <select
+            aria-label="Acción del recorrido"
+            value={estacion}
+            onChange={(e) => onEstacion(Number(e.target.value))}
+          >
+            {estaciones.map((a, i) => (
+              <option key={i} value={i}>
+                {a}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <ol>
+        {pasos.map((p) => (
+          <li key={p.n}>
+            <i aria-hidden="true">{p.n}</i>
+            <span>
+              <em>{p.what}</em> · {nombre(p.connection.from)} → {nombre(p.connection.to)}
+            </span>
+            {p.via && <code>{p.via}</code>}
           </li>
-        );
-      })}
-    </ol>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Ficha({
+  componente: c,
+  conexiones,
+  nombre,
+  columna,
+  esPrimeraBase,
+  endpoints,
+  tablas,
+  onCerrar,
+}: {
+  componente: ArchComponent;
+  conexiones: ReturnType<typeof readConnections>;
+  nombre(id: string): string;
+  columna: string | undefined;
+  esPrimeraBase: boolean;
+  endpoints: number | undefined;
+  tablas: number | undefined;
+  onCerrar(): void;
+}) {
+  const icono = iconForComponent(c);
+  const color = iconColors(icono);
+  const entrantes = conexiones.filter((k) => k.to === c.id);
+  const salientes = conexiones.filter((k) => k.from === c.id);
+  const sirve: string[] = [
+    ...(columna === 'logica' && endpoints ? [`${endpoints} ${endpoints === 1 ? 'endpoint' : 'endpoints'}`] : []),
+    ...(esPrimeraBase && tablas ? [`${tablas} ${tablas === 1 ? 'tabla' : 'tablas'}`] : []),
+  ];
+  const lista = (ks: typeof conexiones, extremo: 'from' | 'to') =>
+    ks.map((k, i) => (
+      <span key={i}>
+        {i > 0 && ' · '}
+        {nombre(k[extremo])}
+        {k.label && (
+          <>
+            {' '}
+            <code>{k.label}</code>
+          </>
+        )}
+      </span>
+    ));
+  return (
+    <div className="v-arq2-ficha" role="region" aria-label={`Ficha de ${c.name}`}>
+      <div className="v-arq2-ficha-cab">
+        <span className="v-arq2-icono" style={{ background: color.soft, color: color.ink }}>
+          <Icon name={icono} size={15} />
+        </span>
+        <b>{c.name}</b>
+        {c.technology && <span className="v-chip v-chip--suave">{c.technology}</span>}
+        <button type="button" className="v-arq2-cerrar" onClick={onCerrar}>
+          Cerrar <Icon name="cerrar" size={12} />
+        </button>
+      </div>
+      {c.responsibility && <Fila titulo="Qué hace"><p>{c.responsibility}</p></Fila>}
+      {c.why && <Fila titulo="Por qué esta tecnología"><p>{c.why}</p></Fila>}
+      {entrantes.length > 0 && <Fila titulo="Recibe de"><p>{lista(entrantes, 'from')}</p></Fila>}
+      {salientes.length > 0 && <Fila titulo="Habla con"><p>{lista(salientes, 'to')}</p></Fila>}
+      {sirve.length > 0 && (
+        <Fila titulo="Sirve">
+          <p className="v-chips">
+            {sirve.map((s) => (
+              <span key={s} className="v-chip v-mono">
+                {s}
+              </span>
+            ))}
+          </p>
+        </Fila>
+      )}
+      {c.runsOn && <Fila titulo="Dónde corre"><p>{c.runsOn}</p></Fila>}
+      <div className="v-api2-acciones">
+        <button
+          type="button"
+          className="v-api2-boton"
+          onClick={() => askCopilot(`Sobre el componente ${c.name}${c.technology ? ` (${c.technology})` : ''}: `)}
+        >
+          <Icon name="chispa" size={12} />
+          Preguntar al Copiloto sobre este componente
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Fila({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <div className="v-api2-fila">
+      <span className="v-api2-rotulo">{titulo}</span>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function PorQue({
+  value,
+  nombreElegida,
+  ajuste,
+}: {
+  value: ArchitectureDecision;
+  nombreElegida: string;
+  ajuste: number | null;
+}) {
+  const notas = new Map((value.needs ?? []).map((n) => [n.criterion, n.note]));
+  const alternativas = [
+    ...(ajuste !== null ? [{ id: value.selectedId, nombre: nombreElegida, ajuste, razon: value.summary || null, elegida: true }] : []),
+    ...value.rejected.map((r) => {
+      const entrada = catalogEntry(r.id);
+      return {
+        id: r.id,
+        nombre: entrada?.name ?? r.id,
+        ajuste: entrada ? fitScore(value.projectScores, entrada.scores) : null,
+        razon: r.reason,
+        elegida: false,
+      };
+    }),
+  ].sort((a, b) => Number(b.elegida) - Number(a.elegida) || (b.ajuste ?? 0) - (a.ajuste ?? 0));
+
+  return (
+    <section aria-label="Por qué esta arquitectura">
+      <p className="v-api2-titulo">Por qué esta y no otra</p>
+      <div className="v-arq2-elegida">
+        <div className="v-arq2-elegida-cab">
+          <b>{nombreElegida}</b>
+          {ajuste !== null && (
+            <span className="v-arq2-pct">
+              {ajuste}%<small>de ajuste</small>
+            </span>
+          )}
+        </div>
+        <p>{value.summary || value.rationale}</p>
+        <p className="v-apagado">Lo que pesa en tu proyecto, según lo aprobado en las etapas anteriores:</p>
+        <ul className="v-arq2-necesidades">
+          {ArchitectureCriterion.options.map((c) => {
+            const puntaje = value.projectScores[c];
+            return (
+              <li key={c}>
+                <span>{NECESIDAD[c].label}</span>
+                {/* La nota de A5 dice lo concreto; el nivel por puntaje solo si no hay nota. */}
+                <b>{notas.get(c) ?? NECESIDAD[c].niveles[Math.min(5, Math.max(1, puntaje)) - 1]}</b>
+              </li>
+            );
+          })}
+        </ul>
+        {value.summary && (
+          <details className="v-arq2-justificacion">
+            <summary>Ver la justificación técnica completa</summary>
+            <p>{value.rationale}</p>
+          </details>
+        )}
+      </div>
+      <ul className="v-arq2-alternativas" aria-label="Alternativas">
+        {alternativas.map((a) => (
+          <li key={a.id} className={a.elegida ? 'v-activa' : ''}>
+            <span className="v-arq2-alt-nombre">
+              <b>{a.nombre}</b>
+              {a.elegida && <span className="v-arq2-etiqueta">Elegida</span>}
+            </span>
+            {a.ajuste !== null ? (
+              <span className="v-arq2-barra">
+                <i role="meter" aria-label={`Ajuste de ${a.nombre}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={a.ajuste}>
+                  <i style={{ width: `${a.ajuste}%` }} />
+                </i>
+                {a.ajuste}%
+              </span>
+            ) : (
+              <span />
+            )}
+            <p>
+              {!a.elegida && 'Descartada: '}
+              {a.razon}
+              {!a.elegida && ajuste !== null && a.ajuste !== null && a.ajuste >= ajuste && (
+                <span className="v-arq2-empate">
+                  {' '}
+                  Encaja igual o mejor en puntaje: se descarta por la razón indicada.
+                </span>
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

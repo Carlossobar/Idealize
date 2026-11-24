@@ -1,30 +1,63 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ApiSpec, DataModel, Screen, UxSpec } from '@idealize/schemas';
 import { Icon } from './icons';
-import { NODE_H, NODE_W, layoutNavigation } from './nav-layout';
-import { Chip, MethodBadge, Segmented } from './shared';
+import { Segmented } from './shared';
+import { NavigationMap, ScreenSheet, dosDigitos, useFitWidth } from './screen-parts';
+import { FrontendPrototype } from './FrontendPrototype';
 import { Wireframe, type Device } from './Wireframe';
 import './views.css';
 
 type Modo = 'todos' | Device;
 
-const dosDigitos = (n: number) => String(n).padStart(2, '0');
 
 /**
- * Las pantallas que propone A4, dibujadas como wireframes dentro de marcos de
- * dispositivo (desktop-06): navegador, tablet y teléfono, juntos o de a uno.
+ * Las pantallas que propone A4. Con sistema visual, el prototipo de alta
+ * fidelidad va primero y grande ({@link FrontendPrototype}). Las propuestas
+ * anteriores al sistema visual solo tienen wireframe: se ven en marcos de
+ * navegador, tablet y teléfono, juntos o de a uno.
  */
 export function ScreensGallery({
   value,
   apiSpec,
   dataModel,
-  appName = 'Tu app',
+  appName,
+  sourceNames,
+  onCite,
 }: {
   value: UxSpec;
   apiSpec?: ApiSpec;
   dataModel?: DataModel;
   /** Nombre que se muestra en la barra de la app de los wireframes. */
   appName?: string;
+  /** Nombres de las fuentes `[n]`, para las citas del sistema visual. */
+  sourceNames?: Record<number, string>;
+  onCite?: (n: number) => void;
+}) {
+  if (value.visualSystem) {
+    return (
+      <FrontendPrototype
+        value={value}
+        system={value.visualSystem}
+        {...(apiSpec ? { apiSpec } : {})}
+        {...(dataModel ? { dataModel } : {})}
+        {...(sourceNames ? { sourceNames } : {})}
+        {...(onCite ? { onCite } : {})}
+      />
+    );
+  }
+  return <WireframeGallery value={value} apiSpec={apiSpec} dataModel={dataModel} appName={appName ?? 'Tu app'} />;
+}
+
+function WireframeGallery({
+  value,
+  apiSpec,
+  dataModel,
+  appName,
+}: {
+  value: UxSpec;
+  apiSpec?: ApiSpec | undefined;
+  dataModel?: DataModel | undefined;
+  appName: string;
 }) {
   const [elegidaId, setElegidaId] = useState(
     value.screens.some((s) => s.id === value.entryScreenId) ? value.entryScreenId : (value.screens[0]?.id ?? ''),
@@ -36,7 +69,8 @@ export function ScreensGallery({
   if (!elegida) return null;
 
   return (
-    <section className="v-raiz v-pantallas" aria-label="Pantallas del frontend">
+    <div className="v-raiz v-frontend">
+    <section className="v-pantallas" aria-label="Pantallas del frontend">
       <aside className="v-pantallas-lista" aria-label="Lista de pantallas">
         <h4>
           Pantallas <span className="v-apagado">{value.screens.length}</span>
@@ -90,8 +124,12 @@ export function ScreensGallery({
           />
         </div>
 
-        <DeviceStage screen={elegida} modo={modo} appName={appName} />
-
+        <DeviceStage
+          screen={elegida}
+          modo={modo}
+          appName={appName}
+          render={(device) => <Wireframe screen={elegida} device={device} appName={appName} />}
+        />
         <div className="v-pantallas-puntos" role="group" aria-label="Cambiar de pantalla">
           {value.screens.map((s, i) => (
             <button
@@ -110,33 +148,24 @@ export function ScreensGallery({
 
       {mapa && <NavigationMap value={value} onClose={() => setMapa(false)} onPick={(id) => { setElegidaId(id); setMapa(false); }} />}
     </section>
+    </div>
   );
-}
-
-/** Escala un contenido de ancho fijo para que quepa en el ancho disponible. */
-function useFitWidth(base: number) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [k, setK] = useState(1);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const medir = () => {
-      const w = el.clientWidth;
-      setK(w > 0 ? Math.min(1, w / base) : 1);
-    };
-    medir();
-    if (typeof ResizeObserver === 'undefined') return;
-    const o = new ResizeObserver(medir);
-    o.observe(el);
-    return () => o.disconnect();
-  }, [base]);
-  return { ref, k };
 }
 
 const BASE = { todos: 760, desktop: 700, tablet: 440, movil: 260 } as const;
 const ALTO = { todos: 490, desktop: 440, tablet: 560, movil: 500 } as const;
 
-function DeviceStage({ screen, modo, appName }: { screen: Screen; modo: Modo; appName: string }) {
+function DeviceStage({
+  screen,
+  modo,
+  appName,
+  render,
+}: {
+  screen: Screen;
+  modo: Modo;
+  appName: string;
+  render(device: Device): ReactNode;
+}) {
   const { ref, k } = useFitWidth(BASE[modo]);
   const url = `${appName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app'}.app${screen.route}`;
   const marcos: Record<Device, ReactNode> = {
@@ -148,17 +177,17 @@ function DeviceStage({ screen, modo, appName }: { screen: Screen; modo: Modo; ap
           <span className="v-semaforo" />
           <span className="v-mono v-url">{url}</span>
         </div>
-        <Wireframe screen={screen} device="desktop" appName={appName} />
+        {render('desktop')}
       </div>
     ),
     tablet: (
       <div className="v-dispositivo v-dispositivo--tablet">
-        <Wireframe screen={screen} device="tablet" appName={appName} />
+        {render('tablet')}
       </div>
     ),
     movil: (
       <div className="v-dispositivo v-dispositivo--movil">
-        <Wireframe screen={screen} device="movil" appName={appName} />
+        {render('movil')}
       </div>
     ),
   };
@@ -168,8 +197,8 @@ function DeviceStage({ screen, modo, appName }: { screen: Screen; modo: Modo; ap
       ref={ref}
       className="v-escenario"
       style={{ height: ALTO[modo] * k }}
-      role="img"
-      aria-label={`Wireframe de ${screen.name} ${modo === 'todos' ? 'en escritorio, tablet y móvil' : `en ${modo}`}`}
+      role="group"
+      aria-label={`${screen.name} ${modo === 'todos' ? 'en escritorio, tablet y móvil' : `en ${modo}`}`}
     >
       <div
         className={`v-escenario-plano v-escenario--${modo}`}
@@ -189,151 +218,3 @@ function DeviceStage({ screen, modo, appName }: { screen: Screen; modo: Modo; ap
   );
 }
 
-function ScreenSheet({
-  screen,
-  numero,
-  apiSpec,
-  dataModel,
-}: {
-  screen: Screen;
-  numero: number;
-  apiSpec?: ApiSpec;
-  dataModel?: DataModel;
-}) {
-  const endpoint = new Map((apiSpec?.endpoints ?? []).map((e) => [e.id, e]));
-  const entidad = new Map((dataModel?.entities ?? []).map((e) => [e.id, e.tableName]));
-  return (
-    <div className="v-ficha-pantalla">
-      <h4>
-        <span className="v-mono v-acento">{dosDigitos(numero)}</span>
-        <span className="v-titulo">{screen.name}</span>
-        <span className="v-mono v-apagado">{screen.route}</span>
-      </h4>
-      <p className="v-apagado">{screen.purpose}</p>
-      <dl className="v-ficha">
-        {screen.consumesEndpointIds.length > 0 && (
-          <div>
-            <dt>Consume</dt>
-            <dd className="v-chips">
-              {screen.consumesEndpointIds.map((id) => {
-                const e = endpoint.get(id);
-                return (
-                  <span key={id} className="v-chip">
-                    {e ? (
-                      <>
-                        <MethodBadge method={e.method} size="chico" />
-                        <span className="v-mono">{e.path}</span>
-                      </>
-                    ) : (
-                      <span className="v-mono">{id}</span>
-                    )}
-                  </span>
-                );
-              })}
-            </dd>
-          </div>
-        )}
-        {screen.showsEntityIds.length > 0 && (
-          <div>
-            <dt>Muestra</dt>
-            <dd className="v-chips">
-              {screen.showsEntityIds.map((id) => (
-                <Chip key={id} icon="tabla">
-                  <span className="v-mono">{entidad.get(id) ?? id}</span>
-                </Chip>
-              ))}
-            </dd>
-          </div>
-        )}
-        <div>
-          <dt>Visible para</dt>
-          <dd className="v-chips">
-            {screen.visibleToRoles.map((r) => (
-              <Chip key={r} icon="persona">
-                {r}
-              </Chip>
-            ))}
-          </dd>
-        </div>
-      </dl>
-    </div>
-  );
-}
-
-function NavigationMap({ value, onClose, onPick }: { value: UxSpec; onClose(): void; onPick(id: string): void }) {
-  const layout = useMemo(() => layoutNavigation(value), [value]);
-  const cerrar = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    cerrar.current?.focus();
-    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', tecla);
-    return () => window.removeEventListener('keydown', tecla);
-  }, [onClose]);
-
-  return (
-    <div className="v-dialogo-fondo" onClick={onClose}>
-      <div
-        className="v-dialogo"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="v-mapa-titulo"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="v-dialogo-cabecera">
-          <h4 id="v-mapa-titulo">Mapa de navegación</h4>
-          <button ref={cerrar} type="button" className="v-icono-boton" onClick={onClose} aria-label="Cerrar mapa">
-            <Icon name="cerrar" size={15} />
-          </button>
-        </div>
-        <div className="v-mapa">
-          <svg width={layout.width} height={layout.height} role="img" aria-label="Pantallas y cómo se pasa de una a otra">
-            <defs>
-              <marker id="v-mapa-flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0 0 10 5 0 10z" className="v-mapa-punta" />
-              </marker>
-            </defs>
-            {layout.edges.map((e, i) => (
-              <g key={i} className="v-mapa-arista">
-                <path d={e.path} fill="none" markerEnd="url(#v-mapa-flecha)" />
-                <title>{e.trigger}</title>
-              </g>
-            ))}
-            {layout.nodes.map((n) => (
-              <g
-                key={n.id}
-                className={`v-mapa-nodo${n.entry ? ' v-mapa-nodo--entrada' : ''}`}
-                transform={`translate(${n.x} ${n.y})`}
-                role="button"
-                tabIndex={0}
-                aria-label={`Ir a ${n.name}`}
-                onClick={() => onPick(n.id)}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onPick(n.id)}
-              >
-                <rect width={NODE_W} height={NODE_H} rx="10" />
-                <text x="14" y="22" className="v-mapa-nombre">
-                  {n.name.length > 22 ? `${n.name.slice(0, 21)}…` : n.name}
-                </text>
-                <text x="14" y="39" className="v-mapa-ruta">
-                  {n.route}
-                </text>
-              </g>
-            ))}
-          </svg>
-        </div>
-        <ul className="v-mapa-transiciones">
-          {value.navigation.map((a, i) => {
-            const nombre = (id: string) => value.screens.find((s) => s.id === id)?.name ?? id;
-            return (
-              <li key={i}>
-                <span className="v-fuerte">{nombre(a.fromScreenId)}</span>
-                <Icon name="flecha" size={13} />
-                <span className="v-fuerte">{nombre(a.toScreenId)}</span>
-                <span className="v-apagado">{a.trigger}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </div>
-  );
-}

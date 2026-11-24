@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useParams } from 'react-router';
 import {
   ApiSpec,
@@ -7,12 +8,14 @@ import {
   STAGE_ORDER,
   nextStage,
   type MemberWithUser,
+  type OpenQuestion,
   type ProjectArtifact,
   type RunSummary,
   type StageId,
 } from '@idealize/schemas';
 import {
   BookOpen,
+  ClipboardList,
   CircleAlert,
   CircleCheck,
   FileStack,
@@ -32,9 +35,12 @@ import { AgentWorking } from '../components/AgentWorking';
 import { Chispa } from '../components/Logo';
 import { MembersPanel } from '../components/MembersPanel';
 import { SourcesPanel } from '../components/SourcesPanel';
-import { StageChat, ChatNote } from '../components/StageChat';
+import { StageChat } from '../components/StageChat';
 import { StageProgress, stageStates } from '../components/StageProgress';
-import { ApprovalGate, BlockersPanel } from '../components/StageGate';
+import { ApprovalGate } from '../components/StageGate';
+import { SpecPanel, type SpecStatus } from '../components/SpecPanel';
+import { useAuthState } from '../auth/AuthContext';
+import { useBlockerFacilitator } from '../components/BlockerFacilitator';
 import { AvatarStack, Breadcrumb } from '../components/ui';
 import { useProjectList } from '../projects/ProjectList';
 import { SECTION_OF_STAGE, STAGE_LABEL } from '../stages';
@@ -45,7 +51,23 @@ export const POLL_MS = 1500;
 const ACTIVA = new Set(['queued', 'running', 'waiting']);
 
 /** Lo que muestra la columna de documentos junto al chat. */
-type Pestana = 'documentos' | 'fuentes';
+type Pestana = 'especificacion' | 'documentos' | 'fuentes';
+
+/** Desde este ancho chat y columna van lado a lado (ver `.etapa-split` en styles.css). */
+const ESCRITORIO = '(min-width: 1001px)';
+
+function useMediaQuery(query: string): boolean {
+  const [coincide, setCoincide] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const alCambiar = () => setCoincide(mq.matches);
+    alCambiar();
+    mq.addEventListener('change', alCambiar);
+    return () => mq.removeEventListener('change', alCambiar);
+  }, [query]);
+  return coincide;
+}
 /** En pantallas angostas, chat y documentos no caben juntos: se ve uno a la vez. */
 type VistaMovil = 'chat' | 'documentos';
 
@@ -62,11 +84,15 @@ export function ProjectPage() {
   const [miembrosAbierto, setMiembrosAbierto] = useState(false);
   const [elegida, setElegida] = useState<StageId | null>(null);
   const [esperada, setEsperada] = useState<StageId | null>(null);
-  const [pestana, setPestana] = useState<Pestana>('documentos');
+  const [pestana, setPestana] = useState<Pestana>('especificacion');
   const [lienzo, setLienzo] = useState(true);
   const [vistaMovil, setVistaMovil] = useState<VistaMovil>('chat');
   const [resaltada, setResaltada] = useState<number | null>(null);
-  const [ranuraDecision, setRanuraDecision] = useState<HTMLDivElement | null>(null);
+  const [ranuraChat, setRanuraChat] = useState<HTMLDivElement | null>(null);
+  const [ranuraColumna, setRanuraColumna] = useState<HTMLDivElement | null>(null);
+  const escritorio = useMediaQuery(ESCRITORIO);
+  const { user } = useAuthState();
+  const [preguntasUltima, setPreguntasUltima] = useState<OpenQuestion[]>([]);
 
   const recargar = useCallback(async () => {
     const [a, c] = await Promise.all([api.artifacts(proyectoId), api.runs(proyectoId)]);
@@ -135,6 +161,44 @@ export function ProjectPage() {
   );
   const contexto = useMemo(() => approvedContext(artefactos), [artefactos]);
 
+  // Preguntas de V2: las de la corrida en curso se refrescan con ella; sin
+  // corrida activa, se leen una vez de la última.
+  const ultimaId = corridas?.[0]?.id ?? null;
+  const activaId = activa?.id ?? null;
+  useEffect(() => {
+    if (activaId !== null || ultimaId === null) {
+      setPreguntasUltima([]);
+      return;
+    }
+    api
+      .run(proyectoId, ultimaId)
+      .then((r) => setPreguntasUltima(r.questions ?? []))
+      .catch(() => setPreguntasUltima([]));
+  }, [proyectoId, activaId, ultimaId]);
+  const preguntas = activa ? (corrida?.questions ?? []) : preguntasUltima;
+
+  // Bloqueantes de V2: los conversa un facilitador en el chat. El hook va antes
+  // de los retornos tempranos; su estado sobrevive a cambiar de etapa en el stepper.
+  const gateBloqueantes = gate?.type === 'answer-blockers' ? gate : null;
+  const facilitador = useBlockerFacilitator({
+    projectId: proyectoId,
+    gate: gateBloqueantes,
+    canEdit: proyecto !== null && proyecto.role !== 'viewer',
+    ...(user ? { userName: user.displayName } : {}),
+    onAnswer: async (answers) => {
+      if (!activa || !gateBloqueantes) return;
+      await api.answer(proyectoId, activa.id, answers);
+      setEsperada(gateBloqueantes.stage);
+      await recargarCorrida();
+    },
+    onCite: (n) => {
+      setResaltada(n);
+      setPestana('fuentes');
+      setLienzo(true);
+      setVistaMovil('documentos');
+    },
+  });
+
   if (error) {
     // 404 es tanto "no existe" como "no participas": la API no distingue a
     // propósito, y la interfaz tampoco.
@@ -179,6 +243,11 @@ export function ProjectPage() {
     setResaltada(n);
     abrirColumna('fuentes');
   };
+  // Las vistas citan las fuentes del brief por número, como el chat.
+  const nombresFuentes = Object.fromEntries(
+    (fuentes?.brief?.sources ?? fuentes?.sources ?? []).map((f) => [f.n, f.name]),
+  );
+  const contextoConFuentes: ApprovedContext = { ...contexto, sourceNames: nombresFuentes, onCite: citar };
 
   // --- Lo que dice el chat sobre la corrida, al final del hilo -----------------
   const gateVisible = gate !== null && visible === gate.stage ? gate : null;
@@ -200,12 +269,28 @@ export function ProjectPage() {
       />
     );
   } else if (gateVisible?.type === 'answer-blockers') {
-    estadoEnChat = (
-      <ChatNote tone="error">
-        <BlockersPanel gate={gateVisible} canEdit={puedeEditar} onAnswer={(answers) => decidir(api.answer(proyectoId, activa.id, answers), gateVisible.stage)} />
-      </ChatNote>
-    );
+    estadoEnChat = facilitador.hilo;
   }
+
+  // La decisión de la etapa vive al pie de la columna derecha. Si la columna
+  // está cerrada o no cabe junto al chat, vuelve arriba del compositor.
+  const ranuraDecision = lienzo && escritorio ? ranuraColumna : ranuraChat;
+
+  // Lo que muestra la especificación: la propuesta en revisión si es de esta
+  // sección, o lo aprobado.
+  const enRevision = gateVisible?.type === 'approve-stage' ? gateVisible : null;
+  const estadoSpec: SpecStatus = enRevision
+    ? { kind: 'review' }
+    : gateVisible?.type === 'answer-blockers'
+      ? { kind: 'blocked' }
+      : trabajando && visible === enCurso
+        ? { kind: 'working' }
+        : artefactoVisible
+          ? { kind: 'approved', version: artefactoVisible.version }
+          : { kind: 'empty' };
+  // Quién escribió cada mensaje del chat.
+  const autores = Object.fromEntries(miembros.map((m) => [m.userId, m.displayName]));
+  if (user) autores[user.id] ??= user.displayName;
 
   // --- El trabajo del agente, dentro del hilo ---------------------------------
   let trabajo: ReactNode = null;
@@ -215,7 +300,7 @@ export function ProjectPage() {
         key={gateVisible.stage}
         gate={gateVisible}
         canEdit={puedeEditar}
-        context={contexto}
+        context={contextoConFuentes}
         decisionContainer={ranuraDecision}
         onDecide={(d) => decidir(api.decide(proyectoId, activa!.id, d), d.decision === 'approve' ? nextStage(gateVisible.stage) : gateVisible.stage)}
       />
@@ -247,7 +332,7 @@ export function ProjectPage() {
           <CircleCheck size={14} aria-hidden="true" /> Aprobada · versión {artefactoVisible.version}
           {artefactoVisible.editedByHuman && ' · editada a mano'} · {new Date(artefactoVisible.approvedAt).toLocaleString('es-CL')}
         </p>
-        <CandidateView stage={visible} candidate={artefactoVisible.content} context={contexto} />
+        <CandidateView stage={visible} candidate={artefactoVisible.content} context={contextoConFuentes} />
       </article>
     ) : (
       <p className="ayuda">Esta etapa ya pasó por su gate en la corrida en curso; su contenido queda guardado al aprobar la sección completa.</p>
@@ -256,6 +341,14 @@ export function ProjectPage() {
 
   const conPropuesta = gateVisible?.type === 'approve-stage';
   // Al llegar una propuesta nueva, el hilo vuelve a ella.
+  // Desde cuándo está en el hilo el trabajo que se muestra: la conversación
+  // anterior queda arriba de él y la posterior, abajo.
+  const desdeTrabajo =
+    gateVisible?.type === 'approve-stage' || (trabajando && (visible === enCurso || visible === null))
+      ? (corrida?.updatedAt ?? null)
+      : visible && estados[visible] === 'aprobada'
+        ? (artefactoVisible?.approvedAt ?? null)
+        : null;
   const claveTrabajo = `${visible ?? ''}:${gateVisible?.type ?? ''}:${trabajando ? 'trabajando' : ''}:${artefactoVisible?.version ?? ''}`;
 
   return (
@@ -317,14 +410,22 @@ export function ProjectPage() {
           onRequestChange={(note) => decidir(api.decide(proyectoId, activa!.id, { decision: 'reject', notes: [note] }), gate?.stage ?? null)}
           work={trabajo}
           workKey={claveTrabajo}
+          workSince={desdeTrabajo}
           status={estadoEnChat}
-          decisionRef={setRanuraDecision}
+          decisionRef={setRanuraChat}
+          composer={gateVisible?.type === 'answer-blockers' ? facilitador.compositor : null}
+          authors={autores}
+          {...(user ? { userName: user.displayName } : {})}
         />
+        {gateVisible?.type === 'answer-blockers' && ranuraDecision && createPortal(facilitador.barra, ranuraDecision)}
 
         {lienzo ? (
           <aside className="lienzo" aria-label="Documentos y fuentes del proyecto">
             <div className="lienzo-cabecera">
               <div className="lienzo-pestanas" role="tablist" aria-label="Documentos y fuentes">
+                <button type="button" role="tab" aria-selected={pestana === 'especificacion'} onClick={() => setPestana('especificacion')}>
+                  <ClipboardList size={14} aria-hidden="true" /> Especificación
+                </button>
                 <button type="button" role="tab" aria-selected={pestana === 'documentos'} onClick={() => setPestana('documentos')}>
                   <FileStack size={14} aria-hidden="true" /> Documentos
                 </button>
@@ -348,7 +449,17 @@ export function ProjectPage() {
               {pestana === 'fuentes' && (
                 <SourcesPanel projectId={proyectoId} canEdit={puedeEditar} highlight={resaltada} state={fuentes} reload={recargarFuentes} />
               )}
+              {pestana === 'especificacion' && (
+                <SpecPanel
+                  stage={visible}
+                  candidate={enRevision ? enRevision.candidate : artefactoVisible?.content}
+                  questions={preguntas}
+                  warnings={enRevision?.warnings ?? []}
+                  status={estadoSpec}
+                />
+              )}
             </div>
+            <div ref={setRanuraColumna} className="lienzo-decision" />
           </aside>
         ) : (
           <button type="button" className="lienzo-abrir" onClick={() => setLienzo(true)} aria-label="Abrir los documentos y fuentes">
@@ -499,6 +610,7 @@ const DOCUMENTO_DE: Record<string, string> = {
   apiSpec: 'Especificación de la API',
   uxSpec: 'Diseño del frontend',
   architecture: 'Decisión de arquitectura',
+  unitTests: 'Casos de prueba unitaria',
   documents: 'Especificación final',
 };
 
@@ -633,7 +745,7 @@ function RunStatusCard({
           'Reintentar sigue desde el paso que falló, sin repetir lo que ya pasó. Una corrida nueva parte desde lo aprobado.',
         ]
       : ultima?.status === 'completed'
-        ? [<CircleCheck key="i" size={18} className="texto-ok" />, 'Especificación lista', 'La última corrida terminó las ocho etapas. Revisa cada una en el stepper.']
+        ? [<CircleCheck key="i" size={18} className="texto-ok" />, 'Especificación lista', 'La última corrida terminó las nueve etapas. Revisa cada una en el stepper.']
         : [<Chispa key="i" size={18} color="var(--accent)" />, hayArtefactos ? 'Sin corrida en curso' : 'Todo listo para empezar', 'A1 Discovery lee la idea y los documentos, y te pregunta lo que falte.'];
 
   return (

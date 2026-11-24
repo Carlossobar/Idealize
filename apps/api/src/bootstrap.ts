@@ -3,7 +3,7 @@ import { createApp } from './app.js';
 import { entraIdConfig } from './auth/oidc.js';
 import { clerkConfig } from './auth/clerk.js';
 import { stageExecutionFromEnv } from '@idealize/agents';
-import { createCheckpointer, readPendingGate, readRunProgress } from '@idealize/graph';
+import { createCheckpointer, readPendingGate, readRunProgress, readRunQuestions } from '@idealize/graph';
 import { InProcessRunQueue } from '@idealize/runner';
 import type { Express } from 'express';
 import type { Pool } from '@idealize/db';
@@ -146,6 +146,7 @@ export async function bootstrap(
           }),
           readPendingGate: (runId) => readPendingGate(checkpointer, runId),
           readProgress: (runId) => readRunProgress(checkpointer, runId),
+          readQuestions: (runId) => readRunQuestions(checkpointer, runId),
         };
 
   if (runs === undefined) {
@@ -168,7 +169,7 @@ export async function bootstrap(
     ...(clerk ? { clerk } : {}),
     ...(clerkWebhookSecret ? { clerkWebhookSecret } : {}),
     ...(runs ? { runs } : {}),
-    // El copiloto usa el mismo modo que los agentes: Claude, Foundry o el demo.
+    // El copiloto usa el mismo proveedor que los agentes.
     copilot: ejecucion.copilot,
     sources: { assistants: ejecucion.sources },
     ...(postLoginRedirect ? { postLoginRedirect } : {}),

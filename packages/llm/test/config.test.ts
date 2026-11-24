@@ -22,6 +22,29 @@ describe('loadRouterConfig', () => {
     expect(config.promptCachingEnabled).toBe(true);
   });
 
+  it('Vertex enruta todos los agentes al modelo Gemini predeterminado', () => {
+    const config = loadRouterConfig({ LLM_PROVIDER: 'vertex' });
+    expect(Object.values(config.routes).every((route) => route.model === 'gemini-3.8-flash')).toBe(
+      true,
+    );
+    expect(config.promptCachingEnabled).toBe(false);
+  });
+
+  it('rechaza una ruta de Claude cuando el proveedor es Vertex', () => {
+    expect(() =>
+      loadRouterConfig({
+        LLM_PROVIDER: 'vertex',
+        IDEALIZE_MODEL_A1_DISCOVERY: 'claude-sonnet-5-5',
+      }),
+    ).toThrow(/no es compatible con Vertex AI/);
+  });
+
+  it('rechaza una ruta de Gemini si Vertex no es el proveedor', () => {
+    expect(() => loadRouterConfig({ IDEALIZE_MODEL_A1_DISCOVERY: 'gemini-3.8-flash' })).toThrow(
+      /requiere LLM_PROVIDER=vertex/,
+    );
+  });
+
   it('permite cambiar el modelo de un agente sin tocar código', () => {
     const config = loadRouterConfig({ IDEALIZE_MODEL_A5_ARCHITECT: 'claude-sonnet-5-5' });
     expect(config.routes.A5_ARCHITECT.model).toBe('claude-sonnet-5-5');
@@ -51,18 +74,15 @@ describe('loadRouterConfig', () => {
     );
   });
 
-  it('permite subir el tope de tokens de salida de un agente', () => {
+  it('permite cambiar el tope de tokens de salida de un agente', () => {
     const config = loadRouterConfig({ IDEALIZE_MAX_TOKENS_A3_APIDESIGNER: '32000' });
     expect(config.routes.A3_APIDESIGNER.maxTokens).toBe(32_000);
-    expect(config.routes.A4_UXDESIGNER.maxTokens).toBe(16_000);
+    expect(config.routes.A4_UXDESIGNER.maxTokens).toBe(64_000);
   });
 
-  it('los agentes que razonan mucho traen un tope alto sin variables de entorno', () => {
+  it('todos los agentes traen el tope máximo sin variables de entorno', () => {
     const config = loadRouterConfig({});
-    expect(config.routes.A1_DISCOVERY.maxTokens).toBe(32_000);
-    expect(config.routes.A2_DATAMODEL.maxTokens).toBe(32_000);
-    expect(config.routes.A5_ARCHITECT.maxTokens).toBe(32_000);
-    expect(config.routes.V1_CONSISTENCY.maxTokens).toBe(16_000);
+    expect(Object.values(config.routes).every((route) => route.maxTokens === 64_000)).toBe(true);
   });
 
   it('falla al arrancar ante un tope de tokens inválido', () => {

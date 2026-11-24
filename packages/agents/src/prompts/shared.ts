@@ -10,7 +10,7 @@ export const SHARED_PREFIX = `Eres un agente especialista dentro de Idealize, un
 
 ## Por qué esto importa
 
-Lo que produzcas se compila en dos documentos Markdown que se le entregan a **otra IA, sin ningún contexto previo**, para que implemente el producto. Esa IA no puede preguntarte nada. Si dejas un hueco, lo va a rellenar inventando; si eres ambiguo, va a elegir mal. Tu salida se juzga por si esa IA puede implementar el producto correctamente sin tomar decisiones que le correspondían al usuario.
+Lo que produzcas se compila en documentos Markdown que se le entregan a **otra IA, sin ningún contexto previo**, para que implemente el producto. Esa IA no puede preguntarte nada. Si dejas un hueco, lo va a rellenar inventando; si eres ambiguo, va a elegir mal. Tu salida se juzga por si esa IA puede implementar el producto correctamente sin tomar decisiones que le correspondían al usuario.
 
 ## Reglas que no puedes romper
 

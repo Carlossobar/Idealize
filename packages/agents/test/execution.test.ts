@@ -624,7 +624,7 @@ describe('A6 — documentos armados con plantilla', () => {
     return { transport, execution: new LlmStageExecution(router) };
   }
 
-  it('el modelo redacta la narrativa y la etapa recibe los dos documentos', async () => {
+  it('el modelo redacta la narrativa y la etapa recibe los tres documentos', async () => {
     const { execution } = construir([GOLDEN.a6]);
     const result = await execution.runSpecialist({
       stage: 'final-review',
@@ -635,6 +635,7 @@ describe('A6 — documentos armados con plantilla', () => {
     const documentos = GeneratedDocuments.parse(result.value);
     expect(documentos.documents.map((d) => d.fileName).sort()).toEqual([
       'arquitectura.md',
+      'design.md',
       'especificacion-producto.md',
     ]);
     expect(result.producedBy).toBe('A6_DOCWRITER');

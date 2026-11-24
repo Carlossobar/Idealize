@@ -1,150 +1,298 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ApiSpec, DataModel, Endpoint } from '@idealize/schemas';
-import { groupByResource, matchJourney, statusText, type JourneyStep } from './api-journey';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ApiSpec, DataModel, Endpoint, UserPersona } from '@idealize/schemas';
+import {
+  groupByResource,
+  matchJourney,
+  statusEs,
+  type JourneyStep,
+  type Station,
+} from './api-journey';
+import { askCopilot, onShowEndpoint } from './api-events';
 import { Icon } from './icons';
-import { Chip, Eyebrow, MethodBadge, prettyShape } from './shared';
+import { MethodBadge, prettyShape } from './shared';
 import './views.css';
 
 export type { JourneyStep } from './api-journey';
 
 /**
- * La API presentada como un recorrido (desktop-05): una línea de metro con
- * los pasos del usuario y el endpoint que hace posible cada uno, las rutas
- * agrupadas por recurso y un playground que muestra petición, respuesta y
- * errores de la ruta elegida.
+ * La API contada como el recorrido principal, en una sola columna dentro del
+ * hilo: cada paso dice quién hace qué y debajo el endpoint que lo hace
+ * posible. El endpoint se despliega en su lugar como una ficha que se lee de
+ * arriba abajo (qué hace, quién, qué envías, qué recibes, qué puede fallar).
+ * Los pasos sin endpoint se ven, y lo que no está en el recorrido queda al
+ * final agrupado por recurso.
  */
 export function ApiExplorer({
   value,
   journey,
+  personas,
   dataModel,
 }: {
   value: ApiSpec;
   journey?: JourneyStep[];
+  personas?: UserPersona[];
   dataModel?: DataModel;
 }) {
   const estaciones = useMemo(
     () => (journey && journey.length > 0 ? matchJourney(journey, value, dataModel) : []),
     [journey, value, dataModel],
   );
-  const grupos = useMemo(() => groupByResource(value), [value]);
-  const [elegidoId, setElegidoId] = useState<string>(
-    estaciones.find((s) => s.endpoint)?.endpoint?.id ?? value.endpoints[0]?.id ?? '',
-  );
-  const elegido = value.endpoints.find((e) => e.id === elegidoId) ?? value.endpoints[0] ?? null;
+  const enRecorrido = new Set(estaciones.flatMap((s) => (s.endpoint ? [s.endpoint.id] : [])));
+  const otros = groupByResource({
+    ...value,
+    endpoints: value.endpoints.filter((e) => !enRecorrido.has(e.id)),
+  });
+  const recursos = groupByResource(value).length;
+  const conEndpoint = estaciones.filter((s) => s.endpoint).length;
   const nombreEntidad = new Map((dataModel?.entities ?? []).map((e) => [e.id, e.tableName]));
+  const nombrePersona = new Map((personas ?? []).map((p) => [p.id, p.name]));
+
+  // Sin recorrido no hay dónde contar la historia: se abre el primer endpoint.
+  const [abiertos, setAbiertos] = useState<Set<string>>(() => {
+    const primero = estaciones.find((s) => s.endpoint)?.endpoint?.id ?? value.endpoints[0]?.id;
+    return new Set(primero ? [primero] : []);
+  });
+  const alternar = (id: string) =>
+    setAbiertos((a) => {
+      const n = new Set(a);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  const raiz = useRef<HTMLElement>(null);
+  const [aMostrar, setAMostrar] = useState<string | null>(null);
+  useEffect(
+    () =>
+      onShowEndpoint((id) => {
+        if (!value.endpoints.some((e) => e.id === id)) return;
+        setAbiertos((a) => new Set(a).add(id));
+        setAMostrar(id);
+      }),
+    [value],
+  );
+  // Después de abrirla, para que la ficha ya ocupe su lugar al desplazarse.
+  useEffect(() => {
+    if (aMostrar === null) return;
+    raiz.current
+      ?.querySelector(`[data-endpoint="${CSS.escape(aMostrar)}"]`)
+      ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    setAMostrar(null);
+  }, [aMostrar]);
+
+  const ficha = (e: Endpoint) => (
+    <Ficha endpoint={e} basePath={value.basePath} entityName={nombreEntidad} />
+  );
+  const yaMostrados = new Set<string>();
+  const fila = (e: Endpoint) => {
+    // Un endpoint puede servir a dos pasos: el ancla de "Ver →" va al primero.
+    const primero = !yaMostrados.has(e.id);
+    yaMostrados.add(e.id);
+    return (
+      <EndpointFila
+        endpoint={e}
+        open={abiertos.has(e.id)}
+        anchor={primero}
+        onToggle={() => alternar(e.id)}
+      >
+        {ficha(e)}
+      </EndpointFila>
+    );
+  };
 
   return (
-    <section className="v-raiz v-api" aria-label="Diseño de la API">
-      <div className="v-api-principal">
+    <section ref={raiz} className="v-raiz v-api2" aria-label="Diseño de la API">
+      <div className="v-api2-resumen">
+        <Dato
+          valor={value.endpoints.length}
+          texto={value.endpoints.length === 1 ? 'endpoint' : 'endpoints'}
+        />
+        <Dato valor={recursos} texto={recursos === 1 ? 'recurso' : 'recursos'} />
         {estaciones.length > 0 && (
-          <JourneyLine stations={estaciones} selectedId={elegido?.id ?? null} onSelect={setElegidoId} />
+          <Dato valor={`${conEndpoint} de ${estaciones.length}`} texto="pasos con endpoint" />
         )}
-
-        <div className="v-api-recursos">
-          {grupos.map((g) => (
-            <section key={g.resource} className="v-api-recurso" aria-label={`Recurso ${g.resource}`}>
-              <h4 className="v-api-recurso-titulo">
-                <Icon name="carpeta" size={15} />
-                <span>{g.resource}</span>
-                <span className="v-apagado">{g.endpoints.length}</span>
-              </h4>
-              <ul>
-                {g.endpoints.map((e) => (
-                  <li key={e.id}>
-                    <button
-                      type="button"
-                      className={`v-api-tarjeta${elegido?.id === e.id ? ' v-activa' : ''}`}
-                      aria-pressed={elegido?.id === e.id}
-                      onClick={() => setElegidoId(e.id)}
-                    >
-                      <MethodBadge method={e.method} size="chico" />
-                      <span className="v-mono v-api-ruta">{e.path}</span>
-                      <span className="v-api-resumen">{e.summary}</span>
-                      {e.allowedRoles.length > 0 ? (
-                        <span className="v-chips">
-                          {e.allowedRoles.map((r) => (
-                            <span key={r} className="v-chip v-chip--suave">
-                              {r}
-                            </span>
-                          ))}
-                        </span>
-                      ) : (
-                        <span className="v-chips">
-                          <span className="v-chip v-chip--suave">público</span>
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+        {estaciones.length > conEndpoint && (
+          <Dato
+            alerta
+            valor={estaciones.length - conEndpoint}
+            texto={
+              estaciones.length - conEndpoint === 1
+                ? 'paso sin endpoint propio'
+                : 'pasos sin endpoint propio'
+            }
+          />
+        )}
       </div>
 
-      {elegido && <Playground key={elegido.id} endpoint={elegido} basePath={value.basePath} entityName={nombreEntidad} />}
+      {estaciones.length > 0 && (
+        <section aria-label="El recorrido, paso a paso">
+          <p className="v-api2-titulo">El recorrido, paso a paso</p>
+          <ol className="v-api2-ruta">
+            {estaciones.map((s, i) => (
+              <li
+                key={s.step.order}
+                className={`v-api2-paso${s.endpoint ? '' : ' v-api2-paso--sin'}`}
+              >
+                <span className="v-api2-num" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <p className="v-api2-accion">
+                  <b>{nombrePersona.get(s.step.actorPersonaId) ?? s.step.actorPersonaId}:</b>{' '}
+                  {s.step.action}
+                </p>
+                {s.endpoint ? fila(s.endpoint) : <SinEndpoint estaciones={estaciones} indice={i} />}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {otros.length > 0 && (
+        <section aria-label={estaciones.length > 0 ? 'Otros endpoints' : 'Endpoints por recurso'}>
+          <p className="v-api2-titulo">
+            {estaciones.length > 0
+              ? 'Otros endpoints · fuera del recorrido'
+              : 'Endpoints por recurso'}
+          </p>
+          <div className="v-api2-recursos">
+            {otros.map((g) => (
+              <section
+                key={g.resource}
+                className="v-api2-recurso"
+                aria-label={`Recurso ${g.resource}`}
+              >
+                <h4>
+                  <Icon name="carpeta" size={14} />
+                  <span>{g.resource}</span>
+                  <span className="v-apagado">{g.endpoints.length}</span>
+                </h4>
+                <ul>
+                  {g.endpoints.map((e) => (
+                    <li key={e.id}>{fila(e)}</li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </section>
+      )}
     </section>
   );
 }
 
-function JourneyLine({
-  stations,
-  selectedId,
-  onSelect,
+function Dato({
+  valor,
+  texto,
+  alerta = false,
 }: {
-  stations: ReturnType<typeof matchJourney>;
-  selectedId: string | null;
-  onSelect(id: string): void;
+  valor: number | string;
+  texto: string;
+  alerta?: boolean;
 }) {
-  const llamadas = stations.filter((s) => s.endpoint).length;
   return (
-    <section className="v-metro" aria-label="Línea del recorrido">
-      <div className="v-metro-cabecera">
-        <div>
-          <h4>Línea del recorrido</h4>
-          <p>Cada estación es un paso del recorrido principal y el endpoint que lo hace posible.</p>
-        </div>
-        <p className="v-mono v-metro-cuenta">
-          {stations.length} estaciones · {llamadas} con endpoint
-        </p>
-      </div>
-      <ol className="v-metro-linea" style={{ ['--v-estaciones' as string]: stations.length }}>
-        {stations.map(({ step, endpoint }, i) => {
-          const activa = endpoint !== null && endpoint.id === selectedId;
-          return (
-            <li key={step.order} className={`v-metro-estacion${activa ? ' v-activa' : ''}`}>
-              <span className="v-metro-punto" aria-hidden="true">
-                {i + 1}
-              </span>
-              <span className="v-metro-paso">{step.action}</span>
-              {endpoint ? (
-                <button
-                  type="button"
-                  className="v-metro-endpoint"
-                  aria-pressed={activa}
-                  aria-label={`Probar ${endpoint.method} ${endpoint.path}`}
-                  onClick={() => onSelect(endpoint.id)}
-                >
-                  <MethodBadge method={endpoint.method} size="chico" />
-                  <span className="v-mono">{endpoint.path}</span>
-                </button>
-              ) : (
-                <span className="v-metro-sin">sin endpoint propio</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      <p className="v-metro-pista">
-        <Icon name="flecha" size={13} /> Toca una estación para probar su endpoint.
-      </p>
-    </section>
+    <div className={`v-api2-dato${alerta ? ' v-api2-dato--alerta' : ''}`}>
+      <b>{valor}</b>
+      <span>{texto}</span>
+    </div>
   );
 }
+
+/** Un paso que no tiene endpoint: puede que lo resuelva el anterior, o puede que falte uno. */
+function SinEndpoint({ estaciones, indice }: { estaciones: Station[]; indice: number }) {
+  let previo = -1;
+  for (let i = indice - 1; i >= 0; i--)
+    if (estaciones[i]!.endpoint) {
+      previo = i;
+      break;
+    }
+  const ep = previo >= 0 ? estaciones[previo]!.endpoint! : null;
+  return (
+    <p className="v-api2-sin">
+      {ep ? (
+        <>
+          Sin endpoint propio: puede resolverlo{' '}
+          <code>
+            {ep.method} {ep.path}
+          </code>{' '}
+          del paso {previo + 1}. Si no, pide al Copiloto que agregue uno.
+        </>
+      ) : (
+        <>
+          Sin endpoint propio. Si este paso guarda o consulta algo, pide al Copiloto que agregue
+          uno.
+        </>
+      )}
+    </p>
+  );
+}
+
+function EndpointFila({
+  endpoint,
+  open,
+  anchor,
+  onToggle,
+  children,
+}: {
+  endpoint: Endpoint;
+  open: boolean;
+  anchor: boolean;
+  onToggle(): void;
+  children: ReactNode;
+}) {
+  const idFicha = `ficha-${endpoint.id}${anchor ? '' : '-2'}`;
+  return (
+    <div
+      className={`v-api2-ep${open ? ' v-abierto' : ''}`}
+      {...(anchor ? { 'data-endpoint': endpoint.id } : {})}
+    >
+      <button
+        type="button"
+        className="v-api2-ep-fila"
+        aria-expanded={open}
+        aria-controls={idFicha}
+        aria-label={`${endpoint.method} ${endpoint.path}`}
+        onClick={onToggle}
+      >
+        <MethodBadge method={endpoint.method} size="chico" />
+        <span className="v-mono v-api2-ruta">{endpoint.path}</span>
+        <span className="v-chips">
+          {endpoint.allowedRoles.length > 0 ? (
+            endpoint.allowedRoles.map((r) => (
+              <span key={r} className="v-chip v-chip--suave">
+                {r}
+              </span>
+            ))
+          ) : (
+            <span className="v-chip v-chip--suave">público</span>
+          )}
+        </span>
+        <span className="v-api2-chevron" aria-hidden="true">
+          <Icon name="flecha" size={13} />
+        </span>
+      </button>
+      {open && (
+        <div
+          id={idFicha}
+          className="v-api2-ficha"
+          role="region"
+          aria-label={`Ficha de ${endpoint.method} ${endpoint.path}`}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const DONDE: Record<Endpoint['params'][number]['in'], string> = {
+  path: 'en la ruta',
+  query: 'en la consulta',
+  header: 'en la cabecera',
+};
 
 type Estado = 'listo' | 'enviando' | 'respondido';
 
-function Playground({
+function Ficha({
   endpoint,
   basePath,
   entityName,
@@ -154,135 +302,180 @@ function Playground({
   entityName: Map<string, string>;
 }) {
   const [estado, setEstado] = useState<Estado>('listo');
+  const [verJson, setVerJson] = useState(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (temporizador.current) clearTimeout(temporizador.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (temporizador.current) clearTimeout(temporizador.current);
+    },
+    [],
+  );
 
-  const exito = endpoint.responses.filter((r) => r.status < 300).sort((a, b) => a.status - b.status)[0] ?? null;
-  const errores = endpoint.responses.filter((r) => r.status >= 400).sort((a, b) => a.status - b.status);
+  const exito =
+    endpoint.responses.filter((r) => r.status < 300).sort((a, b) => a.status - b.status)[0] ?? null;
+  const errores = endpoint.responses
+    .filter((r) => r.status >= 400)
+    .sort((a, b) => a.status - b.status);
   const peticion = prettyShape(endpoint.requestBodyShape);
   const respuesta = exito ? prettyShape(exito.bodyShape) : null;
+  const sinRegla = endpoint.allowedRoles.length > 0 && endpoint.authorizationRule === null;
 
-  const enviar = () => {
+  const simular = () => {
     setEstado('enviando');
-    temporizador.current = setTimeout(() => setEstado('respondido'), 650);
+    temporizador.current = setTimeout(() => {
+      setEstado('respondido');
+      setVerJson(true);
+    }, 650);
   };
 
   return (
-    <aside className="v-playground" aria-label={`Playground de ${endpoint.method} ${endpoint.path}`}>
-      <Eyebrow icon="matraz" accent>
-        Playground
-      </Eyebrow>
-      <div className="v-playground-barra">
-        <MethodBadge method={endpoint.method} />
-        <span className="v-mono v-playground-ruta" title={`${basePath}${endpoint.path}`}>
-          {endpoint.path}
-        </span>
-        <button type="button" className="v-boton-oscuro" onClick={enviar} disabled={estado === 'enviando'}>
-          {estado === 'enviando' ? 'Enviando…' : 'Enviar'}
-          <Icon name="enviar" size={12} />
-        </button>
-      </div>
-      <p className="v-playground-resumen">{endpoint.summary}</p>
+    <>
+      <Fila titulo="Qué hace">
+        <p>{endpoint.summary}</p>
+      </Fila>
 
-      {endpoint.params.length > 0 && (
-        <>
-          <Eyebrow>Parámetros</Eyebrow>
-          <ul className="v-params">
+      <Fila titulo="Quién">
+        <p className="v-api2-quien">
+          {endpoint.allowedRoles.length > 0 ? (
+            endpoint.allowedRoles.map((r) => (
+              <span key={r} className="v-chip v-chip--suave">
+                {r}
+              </span>
+            ))
+          ) : (
+            <span className="v-chip v-chip--suave">público</span>
+          )}
+          {endpoint.authorizationRule && <span>{endpoint.authorizationRule}</span>}
+        </p>
+        {sinRegla && (
+          <p className="v-api2-aviso">No declara qué revisa el backend además de tener el rol.</p>
+        )}
+      </Fila>
+
+      <Fila titulo="Envías">
+        {endpoint.params.length > 0 && (
+          <ul className="v-api2-params">
             {endpoint.params.map((p) => (
               <li key={`${p.in}-${p.name}`}>
-                <span className="v-mono v-fuerte">{p.name}</span>
-                <span className="v-chip v-chip--suave">{p.in}</span>
-                <span className="v-mono v-apagado">
-                  {p.type}
-                  {p.required ? '' : '?'}
+                <code className="v-fuerte">{p.name}</code>
+                <span className="v-apagado">
+                  {DONDE[p.in]} · {p.type}
+                  {p.required ? '' : ' · opcional'}
                 </span>
-                <span className="v-params-desc">{p.description}</span>
+                <span>{p.description}</span>
               </li>
             ))}
           </ul>
-        </>
-      )}
-
-      <Eyebrow>Petición</Eyebrow>
-      <pre className="v-json" tabIndex={0} aria-label="Cuerpo de la petición">
-        <code>{peticion ?? 'Sin cuerpo'}</code>
-      </pre>
-
-      <div className="v-playground-estado" aria-live="polite">
-        {estado === 'enviando' && (
-          <span className="v-cargando">
-            <span className="v-punto-animado" aria-hidden="true" /> Simulando la llamada…
-          </span>
         )}
-        {estado === 'respondido' && exito && (
-          <>
-            <span className="v-estado-ok">
-              <span className="v-punto" aria-hidden="true" />
-              {exito.status} {statusText(exito.status)}
-            </span>
-            <span className="v-chip v-chip--suave">simulado</span>
-          </>
-        )}
-        {estado === 'respondido' && !exito && <span className="v-apagado">El endpoint no declara una respuesta exitosa.</span>}
-        {estado === 'listo' && <span className="v-apagado">Respuesta simulada a partir de lo que declara el contrato.</span>}
-      </div>
-
-      {estado === 'respondido' && exito && (
-        <>
-          <Eyebrow>Respuesta</Eyebrow>
-          <p className="v-apagado v-chico">{exito.description}</p>
-          <pre className="v-json" tabIndex={0} aria-label="Cuerpo de la respuesta">
-            <code>{respuesta ?? 'Sin cuerpo'}</code>
+        {peticion ? (
+          <pre className="v-json v-api2-json" tabIndex={0} aria-label="Cuerpo de la petición">
+            <code>{peticion}</code>
           </pre>
-        </>
-      )}
+        ) : (
+          <p className="v-apagado">Nada en el cuerpo.</p>
+        )}
+      </Fila>
+
+      <Fila titulo="Recibes">
+        {exito ? (
+          <>
+            <p className="v-api2-recibes">
+              <span className="v-api2-ok">
+                <span className="v-punto" aria-hidden="true" />
+                {exito.status} · {statusEs(exito.status)}
+              </span>
+              {estado === 'respondido' && <span className="v-chip v-chip--suave">simulado</span>}
+            </p>
+            <p>{exito.description}</p>
+            {respuesta && (
+              <>
+                <button
+                  type="button"
+                  className="v-api2-plegable"
+                  aria-expanded={verJson}
+                  onClick={() => setVerJson((v) => !v)}
+                >
+                  {verJson ? 'Ocultar la respuesta en JSON' : 'Ver la respuesta en JSON'}
+                </button>
+                {verJson && (
+                  <pre
+                    className="v-json v-api2-json"
+                    tabIndex={0}
+                    aria-label="Cuerpo de la respuesta"
+                  >
+                    <code>{respuesta}</code>
+                  </pre>
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <p className="v-api2-aviso">No declara una respuesta exitosa.</p>
+        )}
+      </Fila>
 
       {errores.length > 0 && (
-        <>
-          <Eyebrow>Cuando algo sale mal</Eyebrow>
-          <ul className="v-errores">
+        <Fila titulo="Si algo sale mal">
+          <ul className="v-api2-errores">
             {errores.map((r) => (
               <li key={r.status}>
-                <span className="v-error-codigo">{r.status}</span>
-                <span>{r.description}</span>
+                <span className="v-api2-codigo">{r.status}</span>
+                <span>
+                  <b>{statusEs(r.status)}.</b> {r.description}
+                </span>
               </li>
             ))}
           </ul>
-        </>
+        </Fila>
       )}
 
-      {(endpoint.authorizationRule || endpoint.touchesEntityIds.length > 0) && (
-        <dl className="v-ficha">
-          {endpoint.authorizationRule && (
-            <div>
-              <dt>Autorización</dt>
-              <dd>{endpoint.authorizationRule}</dd>
-            </div>
-          )}
-          <div>
-            <dt>Roles</dt>
-            <dd className="v-chips">
-              {endpoint.allowedRoles.length > 0
-                ? endpoint.allowedRoles.map((r) => <Chip key={r} icon="persona">{r}</Chip>)
-                : <Chip>público</Chip>}
-            </dd>
-          </div>
-          {endpoint.touchesEntityIds.length > 0 && (
-            <div>
-              <dt>Toca</dt>
-              <dd className="v-chips">
-                {endpoint.touchesEntityIds.map((id) => (
-                  <Chip key={id} icon="tabla">
-                    {entityName.get(id) ?? id}
-                  </Chip>
-                ))}
-              </dd>
-            </div>
-          )}
-        </dl>
+      {endpoint.touchesEntityIds.length > 0 && (
+        <Fila titulo="Toca">
+          <p className="v-chips">
+            {endpoint.touchesEntityIds.map((id) => (
+              <span key={id} className="v-api2-tabla">
+                {entityName.get(id) ?? id}
+              </span>
+            ))}
+          </p>
+        </Fila>
       )}
-    </aside>
+
+      <div className="v-api2-acciones">
+        <button
+          type="button"
+          className="v-boton-oscuro"
+          onClick={simular}
+          disabled={estado === 'enviando'}
+        >
+          <Icon name="enviar" size={12} />
+          {estado === 'enviando' ? 'Simulando…' : 'Simular llamada'}
+        </button>
+        <button
+          type="button"
+          className="v-api2-boton"
+          onClick={() => askCopilot(`Sobre ${endpoint.method} ${basePath}${endpoint.path}: `)}
+        >
+          <Icon name="chispa" size={12} />
+          Preguntar al Copiloto sobre este endpoint
+        </button>
+        <span className="v-api2-estado" aria-live="polite">
+          {estado === 'enviando' && (
+            <span className="v-cargando">
+              <span className="v-punto-animado" aria-hidden="true" /> Simulando la llamada…
+            </span>
+          )}
+        </span>
+      </div>
+    </>
+  );
+}
+
+function Fila({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <div className="v-api2-fila">
+      <span className="v-api2-rotulo">{titulo}</span>
+      <div>{children}</div>
+    </div>
   );
 }

@@ -6,8 +6,10 @@ import { ApiSpec } from '../api-spec.js';
 import { UxSpec } from '../ux-spec.js';
 import { ArchitectureCatalogEntry, ArchitectureDecision } from '../architecture.js';
 import { DocumentNarrative } from '../documents.js';
+import { UnitTestPlan } from '../unit-tests.js';
 import { ProjectState } from '../project-state.js';
 import { SourceInsight } from '../sources.js';
+import { VisualTokens } from '../visual-system.js';
 import { AgentFeedback, defineAgent } from './contracts.js';
 
 /**
@@ -41,7 +43,7 @@ export const A1_Discovery = defineAgent({
   kind: 'specialist',
   stages: ['problem-definition', 'target-users', 'mvp-scope'],
   defaultModel: 'claude-sonnet-5-5',
-  defaultMaxTokens: 32_000,
+  defaultMaxTokens: 64_000,
   description:
     'Convierte una idea informal en problema, usuarios objetivo, alcance MVP, recorrido principal, requisitos, reglas de negocio y casos borde.',
   input: A1Input,
@@ -59,7 +61,7 @@ export const A2_DataModel = defineAgent({
   kind: 'specialist',
   stages: ['data-model'],
   defaultModel: 'claude-sonnet-5-5',
-  defaultMaxTokens: 32_000,
+  defaultMaxTokens: 64_000,
   description:
     'Deriva el modelo físico de base de datos: entidades, atributos tipados, PK/FK, cardinalidades e índices justificados.',
   input: A2Input,
@@ -92,6 +94,8 @@ export const A4Input = z.object({
   apiSpec: ApiSpec,
   /** Ideas de estilo visual del brief de fuentes, con sus citas. Referencia, no contrato. */
   sourceNotes: z.array(SourceInsight).default([]),
+  /** Tokens concretos de las fuentes de inspiración: el punto de partida del sistema visual. */
+  visualTokens: VisualTokens.default({ colors: [], fonts: [], shape: null, density: null }),
   feedback: AgentFeedback,
 });
 
@@ -100,9 +104,9 @@ export const A4_UxDesigner = defineAgent({
   kind: 'specialist',
   stages: ['frontend-design'],
   defaultModel: 'claude-sonnet-5-5',
-  defaultEffort: 'low',
+  defaultEffort: 'medium',
   description:
-    'Produce el inventario de pantallas, el mapa de navegación, wireframes de baja fidelidad y la visibilidad por rol.',
+    'Produce el sistema visual del proyecto a partir de sus fuentes de inspiración, las pantallas con contenido de alta fidelidad, el mapa de navegación y la visibilidad por rol.',
   input: A4Input,
   output: UxSpec,
 });
@@ -129,11 +133,38 @@ export const A5_Architect = defineAgent({
   kind: 'specialist',
   stages: ['architecture'],
   defaultModel: 'claude-opus-5-5',
-  defaultMaxTokens: 32_000,
+  defaultMaxTokens: 64_000,
   description:
     'Selecciona una de las cinco arquitecturas base contra el catálogo versionado y justifica el descarte de las alternativas.',
   input: A5Input,
   output: ArchitectureDecision,
+});
+
+/**
+ * A7 UnitTests — la etapa 8. Con todo lo técnico ya aprobado, especifica los
+ * casos de prueba unitaria trazados a requisitos y reglas de negocio. Corre
+ * antes que A6 para que una persona apruebe los casos en su propio gate: el
+ * documento final los vuelca tal cual, sin redactarlos de nuevo.
+ */
+export const A7Input = z.object({
+  discovery: DiscoveryOutput,
+  dataModel: DataModel,
+  apiSpec: ApiSpec,
+  architecture: ArchitectureDecision,
+  feedback: AgentFeedback,
+});
+
+export const A7_UnitTests = defineAgent({
+  id: 'A7_UNITTESTS',
+  kind: 'specialist',
+  stages: ['unit-tests'],
+  defaultModel: 'claude-sonnet-5-5',
+  defaultEffort: 'medium',
+  defaultMaxTokens: 64_000,
+  description:
+    'Especifica los casos de prueba unitaria del producto: objetivo, precondiciones, entradas, resultado esperado y casos límite, cada uno trazado a requisitos o reglas de negocio aprobados.',
+  input: A7Input,
+  output: UnitTestPlan,
 });
 
 /** A6 DocWriter — necesita el estado completo para que los .md sean autocontenidos. */
@@ -149,7 +180,7 @@ export const A6_DocWriter = defineAgent({
   defaultModel: 'claude-opus-5-5',
   defaultEffort: 'low',
   description:
-    'Redacta el resumen, el plan de implementación, la estrategia de testing y las notas de arquitectura de especificacion-producto.md y arquitectura.md; el resto se vuelca desde las secciones aprobadas.',
+    'Redacta el resumen, el plan de implementación, la estrategia de testing de integración, E2E y casos borde, y las notas de arquitectura de especificacion-producto.md y arquitectura.md; el resto se vuelca desde las secciones aprobadas.',
   input: A6Input,
   // La salida del modelo. La de la etapa, `GeneratedDocuments`, la arma
   // `a6DocWriter.assemble` con esto y las secciones aprobadas.

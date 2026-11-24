@@ -5,6 +5,7 @@ import {
   cleanTitle,
   titleFromIdea,
   type SourceInsight,
+  type VisualTokens,
 } from '@idealize/schemas';
 import type { LlmRouter } from '@idealize/llm';
 import { C2_PREFIX, S1_PREFIX } from './prompt.js';
@@ -65,7 +66,8 @@ export function renderSourcesContent(raw: SourceBriefInput): string {
  * ninguna: el brief solo puede citar lo que el equipo cargó.
  */
 export function keepValidCitations(
-  brief: SourceBriefContent,
+  /** Un brief guardado antes de los tokens visuales no los trae. */
+  brief: Omit<SourceBriefContent, 'visualTokens'> & { visualTokens?: VisualTokens },
   numeros: readonly number[],
 ): SourceBriefContent {
   const validos = new Set(numeros);
@@ -73,11 +75,27 @@ export function keepValidCitations(
     ideas
       .map((idea) => ({ ...idea, sources: [...new Set(idea.sources.filter((n) => validos.has(n)))] }))
       .filter((idea) => idea.sources.length > 0);
+  const citas = (fuentes: number[]) => [...new Set(fuentes.filter((n) => validos.has(n)))];
+  const conCitas = <T extends { sources: number[] }>(xs: T[]) =>
+    xs.map((x) => ({ ...x, sources: citas(x.sources) })).filter((x) => x.sources.length > 0);
+  const uno = <T extends { sources: number[] }>(x: T | null) => {
+    if (x === null) return null;
+    const fuentes = citas(x.sources);
+    return fuentes.length > 0 ? { ...x, sources: fuentes } : null;
+  };
+  const crudos: VisualTokens = brief.visualTokens ?? { colors: [], fonts: [], shape: null, density: null };
+  const tokens: VisualTokens = {
+    colors: conCitas(crudos.colors),
+    fonts: conCitas(crudos.fonts),
+    shape: uno(crudos.shape),
+    density: uno(crudos.density),
+  };
   return {
     summary: brief.summary,
     definition: limpiar(brief.definition),
     architecture: limpiar(brief.architecture),
     visualStyle: limpiar(brief.visualStyle),
+    visualTokens: tokens,
     tensions: limpiar(brief.tensions),
   };
 }

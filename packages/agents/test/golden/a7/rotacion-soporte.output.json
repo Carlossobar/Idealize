@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "ut-001",
+      "title": "Turnos contiguos del mismo agente no se solapan",
+      "description": "Dos turnos del mismo agente que se tocan en un extremo no se solapan; si comparten un minuto, sí.",
+      "requirementIds": ["asignar-turno"],
+      "businessRuleIds": ["sin-turnos-solapados"],
+      "target": "La validación de solapamiento al asignar un turno",
+      "preconditions": ["El agente ana ya tiene un turno asignado de 09:00 a 11:00."],
+      "inputs": ["turno de ana de 11:00 a 13:00", "turno de ana de 10:59 a 13:00"],
+      "expectedResult": "El turno de 11:00 se acepta sin conflictos; el de 10:59 se marca como solapado con el turno existente.",
+      "boundaryCases": [
+        "Un turno que termina exactamente cuando empieza el siguiente no se considera solapado",
+        "Un minuto de solape sí se considera solapado"
+      ],
+      "dependencies": [],
+      "mocks": [],
+      "suggestedFramework": "Vitest",
+      "refs": ["sin-turnos-solapados"]
+    },
+    {
+      "id": "ut-002",
+      "title": "Una rotación con turnos descubiertos no se puede publicar",
+      "description": "Una rotación con un solo turno sin agente no se puede publicar; con todos asignados, sí.",
+      "requirementIds": ["bloquear-publicacion-inconsistente"],
+      "businessRuleIds": ["publicacion-sin-huecos"],
+      "target": "La validación previa a publicar una rotación",
+      "preconditions": [
+        "La rotación existe en estado borrador.",
+        "La persona que pide la publicación es el líder de la rotación."
+      ],
+      "inputs": [
+        "rotación con turnos [{agente: ana}, {agente: null}]",
+        "rotación con turnos [{agente: ana}, {agente: luis}]"
+      ],
+      "expectedResult": "La rotación con el turno descubierto responde 409 con los turnos sin cubrir; la rotación completa se publica.",
+      "boundaryCases": [
+        "Una rotación sin ningún turno se trata como mes sin turnos, no como publicación inválida",
+        "Publicar mientras siga un turno sin agente responde 409 en cada intento"
+      ],
+      "dependencies": [],
+      "mocks": [],
+      "suggestedFramework": "Vitest",
+      "refs": ["publicacion-sin-huecos"]
+    },
+    {
+      "id": "ut-003",
+      "title": "Solo el líder de la rotación puede asignarle turnos",
+      "description": "La política de autorización permite asignar un turno al líder que creó la rotación y lo rechaza para cualquier otro usuario, sea agente o líder de otra rotación.",
+      "requirementIds": ["asignar-turno"],
+      "businessRuleIds": ["solo-lider-asigna"],
+      "target": "La política de autorización de las acciones de escritura sobre una rotación",
+      "preconditions": ["La rotación de marzo fue creada por el líder lucia y está en borrador."],
+      "inputs": [
+        "lucia (rol lider, creadora de la rotación) asigna el turno a ana",
+        "ana (rol agente) asigna el turno a sí misma",
+        "pedro (rol lider, creador de otra rotación) asigna el turno a ana"
+      ],
+      "expectedResult": "Se permite la acción de lucia; las de ana y pedro se rechazan con un error de permiso, sin modificar el turno.",
+      "boundaryCases": [
+        "Un líder que no creó la rotación se rechaza aunque tenga rol lider",
+        "La misma regla aplica a crear y publicar la rotación, no solo a asignar"
+      ],
+      "dependencies": [],
+      "mocks": [],
+      "suggestedFramework": "Vitest",
+      "refs": ["rotacion", "asignar-turno"]
+    },
+    {
+      "id": "ut-004",
+      "title": "Los agentes solo ven rotaciones publicadas",
+      "description": "Al listar rotaciones para un agente, el filtro deja fuera las que están en borrador; para el líder no filtra por estado.",
+      "requirementIds": ["consultar-turnos-propios"],
+      "businessRuleIds": ["agentes-solo-ven-publicadas"],
+      "target": "El filtro de visibilidad de rotaciones según el rol de quien consulta",
+      "preconditions": [
+        "Existen dos rotaciones: febrero en estado publicada y marzo en estado borrador."
+      ],
+      "inputs": ["consulta de ana (rol agente)", "consulta de lucia (rol lider)"],
+      "expectedResult": "ana recibe solo la rotación de febrero; lucia recibe febrero y marzo.",
+      "boundaryCases": [
+        "Si no hay ninguna rotación publicada, el agente recibe una lista vacía, no un error",
+        "Una rotación recién publicada pasa a ser visible para el agente en la consulta siguiente"
+      ],
+      "dependencies": [],
+      "mocks": [],
+      "suggestedFramework": "Vitest",
+      "refs": ["rotacion", "listar-rotaciones"]
+    }
+  ]
+}

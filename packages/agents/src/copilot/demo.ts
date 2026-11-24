@@ -3,6 +3,7 @@ import {
   ArchitectureDecision,
   DataModel,
   DiscoveryOutput,
+  UnitTestPlan,
   UxSpec,
   type CopilotReply,
   type CopilotSuggestion,
@@ -40,7 +41,7 @@ export function demoCopilotReply(content: string): CopilotReply {
   };
 }
 
-type Grupo = 'discovery' | 'datos' | 'api' | 'frontend' | 'arquitectura' | 'general';
+type Grupo = 'discovery' | 'datos' | 'api' | 'frontend' | 'arquitectura' | 'tests' | 'general';
 
 function grupo(etapa: StageId | null): Grupo {
   switch (etapa) {
@@ -56,6 +57,8 @@ function grupo(etapa: StageId | null): Grupo {
       return 'frontend';
     case 'architecture':
       return 'arquitectura';
+    case 'unit-tests':
+      return 'tests';
     default:
       return 'general';
   }
@@ -86,6 +89,11 @@ const SEGUIMIENTO: Record<Grupo, string[]> = {
     '¿Por qué se descartó la alternativa más barata?',
     '¿Qué componente es el más caro de operar?',
     '¿Qué cambia si la escala se multiplica por diez?',
+  ],
+  tests: [
+    '¿Qué regla de negocio queda sin probar?',
+    '¿Qué casos límite faltan en la regla más crítica?',
+    '¿Qué dependencias conviene simular?',
   ],
   general: [
     '¿En qué etapa está el proyecto?',
@@ -245,6 +253,27 @@ function comentario(
           detail: `La sensibilidad a costo pesa ${d.valor.projectScores['sensibilidad-a-costo'] ?? '?'}/5 en la decisión y nadie dio un monto: si el presupuesto es mínimo, cambia la elección.`,
           changeRequest: null,
         },
+      };
+    }
+    case 'tests': {
+      const d = leer(content, 'unitTests', UnitTestPlan);
+      if (!d) return sinDatos;
+      const casos = d.valor.cases;
+      const cubiertas = new Set(casos.flatMap((caso) => caso.businessRuleIds));
+      const reglas = leer(content, 'discovery', DiscoveryOutput)?.valor.businessRules ?? [];
+      const sinCaso = reglas.find((regla) => !cubiertas.has(regla.id));
+      return {
+        resumen: `Hay ${plural(casos.length, 'caso unitario', 'casos unitarios')} que cubren ${plural(cubiertas.size, 'regla de negocio', 'reglas de negocio')}.`,
+        sugerencia: sinCaso
+          ? {
+              kind: 'riesgo',
+              title: `La regla "${sinCaso.id}" no tiene casos`,
+              detail: `"${sinCaso.statement}" no aparece en ningún caso unitario: la IA que implemente no va a saber cómo probarla.`,
+              changeRequest: d.enRevision
+                ? `Agrega al menos un caso unitario que verifique la regla "${sinCaso.id}", con un caso negativo o límite.`
+                : null,
+            }
+          : null,
       };
     }
     default:

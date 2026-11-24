@@ -57,9 +57,18 @@ corresponda a la idea; con una idea propia el flujo funciona igual, pero el
 contenido no le corresponde (y de A3 en adelante solo el ejemplo de rotación
 de soporte es coherente). Con `ANTHROPIC_API_KEY` en el `.env`, usan Claude.
 
-El **Copiloto** (⌘J en la página de un proyecto) usa el mismo modo: en demo
-responde desde el contexto del proyecto sin modelo detrás; con llave, usa
-Claude (agente `C1_COPILOT`, ruteado y contabilizado como los demás).
+Para usar Gemini en Google Cloud, configura `LLM_PROVIDER=vertex`,
+`GOOGLE_CLOUD_PROJECT` y `GOOGLE_CLOUD_LOCATION` en `.env`; en local autentica
+con `gcloud auth application-default login`. Se requiere la API de Vertex AI
+habilitada, facturación activa y el rol **Vertex AI User** para la identidad de
+la app. La conexión usa Gemini 3.8 Flash y credenciales ADC, sin llaves de
+servicio. La ubicación predeterminada `us` limita el procesamiento a EE. UU.
+(`us-central1` no ofrece este modelo).
+
+El **Copiloto** (⌘J en la página de un proyecto) usa el mismo proveedor: en
+demo responde desde el contexto del proyecto sin modelo detrás; con Anthropic,
+Foundry o Vertex usa el modelo configurado (agente `C1_COPILOT`, ruteado y
+contabilizado como los demás).
 
 En local, las corridas las procesa la propia API (`InProcessRunQueue`). En
 Azure las procesará el worker (ID-155) con la misma `processRunCommand`.

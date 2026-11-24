@@ -34,6 +34,7 @@ const SECTION_FOR_STAGE: Record<StageId, keyof ProjectGraph | null> = {
   'api-design': 'apiSpec',
   'frontend-design': 'uxSpec',
   architecture: null,
+  'unit-tests': null,
   'final-review': null,
 };
 

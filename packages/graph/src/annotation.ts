@@ -33,6 +33,7 @@ export const IdealizeAnnotation = Annotation.Root({
   apiSpec: Annotation<ProjectState['apiSpec']>,
   uxSpec: Annotation<ProjectState['uxSpec']>,
   architecture: Annotation<ProjectState['architecture']>,
+  unitTests: Annotation<ProjectState['unitTests']>,
   documents: Annotation<ProjectState['documents']>,
 
   openQuestions: Annotation<OpenQuestion[]>({
@@ -70,6 +71,8 @@ export function toProjectState(state: GraphState): ProjectState {
     apiSpec: state.apiSpec,
     uxSpec: state.uxSpec,
     architecture: state.architecture,
+    // Ausente en las corridas guardadas antes de la etapa 8.
+    unitTests: state.unitTests ?? null,
     documents: state.documents,
     openQuestions: state.openQuestions,
     findings: state.findings,

@@ -41,11 +41,18 @@ const TAREAS: Record<StageId, string[]> = {
     'Descartando alternativas',
     'Definiendo los componentes',
   ],
+  'unit-tests': [
+    'Leyendo las reglas de negocio',
+    'Eligiendo qué se prueba de forma unitaria',
+    'Definiendo entradas y resultados esperados',
+    'Buscando casos negativos y límite',
+  ],
   'final-review': [
     'Redactando el resumen',
     'Ordenando el plan de implementación',
     'Escribiendo la estrategia de testing',
-    'Armando los dos documentos',
+    'Armando el diseño con sus tokens',
+    'Armando los tres documentos',
   ],
 };
 
@@ -64,6 +71,7 @@ const DURACION: Record<StageId, string> = {
   'api-design': '1 a 2 minutos',
   'frontend-design': '1 a 2 minutos',
   architecture: '1 a 2 minutos',
+  'unit-tests': '1 a 2 minutos',
   'final-review': 'alrededor de 1 minuto',
 };
 

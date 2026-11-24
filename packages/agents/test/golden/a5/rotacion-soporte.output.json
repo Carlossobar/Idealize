@@ -2,6 +2,33 @@
   "selectedId": "cliente-servidor-desacoplado",
   "catalogVersion": 1,
   "rationale": "El proyecto de rotación de soporte requiere una interfaz de usuario interactiva (calendario de turnos para líderes y agentes) conectada a un backend con validación estricta de reglas de negocio. En cuanto a la topología de la aplicación, el match es desacoplada (SPA web + API REST) porque separa claramente la vista del calendario de la lógica de negocio y autorización. En cuanto al modelo de despliegue, el match es servidor-gestionado debido a la escala esperada moderada, sensibilidad a costo y mínima sobrecarga operacional.",
+  "summary": "Una app web para el calendario de turnos que habla con una API propia, en un servidor administrado.",
+  "needs": [
+    {
+      "criterion": "escala-esperada",
+      "note": "una mesa de ayuda, ~20 agentes y sus líderes"
+    },
+    {
+      "criterion": "complejidad-de-dominio",
+      "note": "pocas tablas, con reglas de cobertura y conflictos"
+    },
+    {
+      "criterion": "cargas-asincronas",
+      "note": "nada en segundo plano: todo responde al momento"
+    },
+    {
+      "criterion": "madurez-operacional",
+      "note": "se asume un equipo pequeño, sin DevOps dedicado"
+    },
+    {
+      "criterion": "sensibilidad-a-costo",
+      "note": "herramienta interna con presupuesto acotado"
+    },
+    {
+      "criterion": "portabilidad",
+      "note": "conviene poder cambiar de proveedor sin reescribir"
+    }
+  ],
   "projectScores": {
     "escala-esperada": 2,
     "complejidad-de-dominio": 2,
@@ -30,28 +57,36 @@
       "name": "Líderes y agentes de soporte",
       "responsibility": "Consultan el calendario de turnos y piden cambios desde el navegador",
       "technology": "Navegador web",
-      "zone": "externo"
+      "zone": "externo",
+      "why": "",
+      "runsOn": ""
     },
     {
       "id": "web-spa",
       "name": "Frontend Web SPA",
       "responsibility": "Interfaz interactiva de calendario de turnos y gestión de rotaciones",
       "technology": "React + TypeScript",
-      "zone": "nube"
+      "zone": "nube",
+      "why": "El calendario es muy interactivo y React tiene buenas grillas; TypeScript comparte tipos con la API.",
+      "runsOn": "Hosting estático con CDN"
     },
     {
       "id": "api-backend",
       "name": "API Backend REST",
       "responsibility": "Reglas de negocio, validación de solapamiento de turnos y autorización",
       "technology": "Node.js + Express",
-      "zone": "computo"
+      "zone": "computo",
+      "why": "Node con Express basta para las reglas de cobertura y comparte TypeScript con la app web.",
+      "runsOn": "Un contenedor en un servidor gestionado"
     },
     {
       "id": "base-datos",
       "name": "Base de Datos Relacional",
       "responsibility": "Persistencia de agentes, turnos y rotaciones con integridad referencial",
       "technology": "PostgreSQL 15",
-      "zone": "datos"
+      "zone": "datos",
+      "why": "Las reglas de turnos piden transacciones y restricciones: una base relacional las garantiza.",
+      "runsOn": "Base de datos gestionada con respaldo diario"
     }
   ],
   "confidence": 0.9,

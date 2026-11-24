@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DocumentNarrative, UnitTestCase } from '../src/index.js';
+import { DocumentNarrative, UnitTestCase, UnitTestPlan } from '../src/index.js';
 
 const caso = {
   id: 'ut-001',
@@ -74,15 +74,30 @@ describe('UnitTestCase', () => {
   });
 });
 
-describe('DocumentNarrative — casos unitarios', () => {
-  it('no acepta el formato simple en unit: no puede omitir los campos obligatorios', () => {
-    const resultado = DocumentNarrative.safeParse(
-      narrativa([{ description: 'Un caso simple sin campos.', refs: ['publicacion-sin-huecos'] }]),
-    );
-    expect(resultado.success).toBe(false);
+describe('UnitTestPlan — la etapa 8', () => {
+  it('acepta un plan con casos estructurados', () => {
+    expect(UnitTestPlan.safeParse({ cases: [caso] }).success).toBe(true);
   });
 
-  it('acepta casos unitarios estructurados', () => {
-    expect(DocumentNarrative.safeParse(narrativa([caso])).success).toBe(true);
+  it('no acepta el formato simple: no puede omitir los campos obligatorios', () => {
+    const simple = { description: 'Un caso simple sin campos.', refs: ['publicacion-sin-huecos'] };
+    expect(UnitTestPlan.safeParse({ cases: [simple] }).success).toBe(false);
+  });
+
+  it('exige al menos un caso', () => {
+    expect(UnitTestPlan.safeParse({ cases: [] }).success).toBe(false);
+  });
+
+  it('rechaza dos casos con el mismo id', () => {
+    const resultado = UnitTestPlan.safeParse({ cases: [caso, { ...caso, title: 'Otro' }] });
+    expect(resultado.success).toBe(false);
+    expect(JSON.stringify(resultado.error)).toContain('id único');
+  });
+});
+
+describe('DocumentNarrative — sin casos unitarios', () => {
+  it('A6 ya no redacta `unit`: si llega, se descarta', () => {
+    const resultado = DocumentNarrative.parse(narrativa([caso]));
+    expect(resultado.testingStrategy).not.toHaveProperty('unit');
   });
 });

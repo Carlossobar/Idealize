@@ -5,53 +5,456 @@
       "name": "Calendario de turnos",
       "route": "/turnos",
       "purpose": "Ver la rotación del mes con los turnos propios destacados",
-      "visibleToRoles": ["lider", "agente"],
-      "blocks": [
-        { "id": "encabezado", "kind": "encabezado", "label": "Mes y estado de la rotación", "children": ["selector-de-mes"] },
-        { "id": "selector-de-mes", "kind": "boton", "label": "Cambiar de mes", "children": [] },
-        { "id": "tabla-de-turnos", "kind": "tabla", "label": "Turnos del mes, con los propios destacados", "children": [] },
-        { "id": "accion-editar", "kind": "boton", "label": "Editar rotación (solo líder)", "children": [] }
+      "pattern": "calendario",
+      "visibleToRoles": [
+        "lider",
+        "agente"
       ],
-      "consumesEndpointIds": ["listar-rotaciones", "listar-turnos"],
-      "showsEntityIds": ["turno", "rotacion"]
+      "blocks": [
+        {
+          "id": "encabezado",
+          "kind": "encabezado",
+          "label": "Mes y estado de la rotación",
+          "children": [
+            "selector-de-mes"
+          ],
+          "text": "Rotación de noviembre 2026 · Publicada",
+          "variant": null,
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": null
+        },
+        {
+          "id": "selector-de-mes",
+          "kind": "boton",
+          "label": "Cambiar de mes",
+          "children": [],
+          "text": "Noviembre 2026",
+          "variant": "secundario",
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": null
+        },
+        {
+          "id": "tabla-de-turnos",
+          "kind": "tabla",
+          "label": "Turnos del mes, con los propios destacados",
+          "children": [],
+          "text": null,
+          "variant": null,
+          "fields": [],
+          "columns": [
+            "Día",
+            "Mañana · 08–16",
+            "Tarde · 16–24",
+            "Noche · 00–08"
+          ],
+          "rows": [
+            [
+              "Lun 3",
+              "Camila Rojas",
+              "Ignacio Muñoz",
+              "Tomás Araya"
+            ],
+            [
+              "Mar 4",
+              "Diego Soto",
+              "Valentina Pérez",
+              "Ignacio Muñoz"
+            ],
+            [
+              "Mié 5",
+              "Camila Rojas",
+              "Diego Soto",
+              "Tomás Araya"
+            ],
+            [
+              "Jue 6",
+              "Valentina Pérez",
+              "Ignacio Muñoz",
+              "Camila Rojas"
+            ]
+          ],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": null
+        },
+        {
+          "id": "accion-editar",
+          "kind": "boton",
+          "label": "Editar rotación (solo líder)",
+          "children": [],
+          "text": "Editar rotación",
+          "variant": "secundario",
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": "editor-de-rotacion"
+        },
+        {
+          "id": "accion-nueva",
+          "kind": "boton",
+          "label": "Nueva rotación (solo líder)",
+          "children": [],
+          "text": "Nueva rotación",
+          "variant": "primario",
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": "nueva-rotacion"
+        }
+      ],
+      "consumesEndpointIds": [
+        "listar-rotaciones",
+        "listar-turnos"
+      ],
+      "showsEntityIds": [
+        "turno",
+        "rotacion"
+      ]
     },
     {
       "id": "nueva-rotacion",
       "name": "Nueva rotación",
       "route": "/rotaciones/nueva",
       "purpose": "Crear la rotación de un mes eligiendo qué agentes participan",
-      "visibleToRoles": ["lider"],
-      "blocks": [
-        { "id": "formulario-rotacion", "kind": "formulario", "label": "Mes y participantes", "children": ["campo-mes", "lista-participantes", "boton-crear"] },
-        { "id": "campo-mes", "kind": "texto", "label": "Mes que cubre la rotación", "children": [] },
-        { "id": "lista-participantes", "kind": "lista", "label": "Agentes que participan", "children": [] },
-        { "id": "boton-crear", "kind": "boton", "label": "Crear borrador", "children": [] }
+      "pattern": "formulario",
+      "visibleToRoles": [
+        "lider"
       ],
-      "consumesEndpointIds": ["crear-rotacion"],
-      "showsEntityIds": ["rotacion", "agente"]
+      "blocks": [
+        {
+          "id": "formulario-rotacion",
+          "kind": "formulario",
+          "label": "Mes y participantes",
+          "children": [
+            "campo-mes",
+            "lista-participantes",
+            "boton-crear"
+          ],
+          "text": null,
+          "variant": null,
+          "fields": [
+            {
+              "label": "Mes",
+              "kind": "fecha",
+              "example": "Diciembre 2026"
+            },
+            {
+              "label": "Horas máximas por agente",
+              "kind": "numero",
+              "example": "40"
+            }
+          ],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": null
+        },
+        {
+          "id": "campo-mes",
+          "kind": "texto",
+          "label": "Mes que cubre la rotación",
+          "children": [],
+          "text": "La rotación cubre del 1 al 31 de diciembre. Los feriados se marcan solos.",
+          "variant": null,
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": null
+        },
+        {
+          "id": "lista-participantes",
+          "kind": "lista",
+          "label": "Agentes que participan",
+          "children": [],
+          "text": null,
+          "variant": null,
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [
+            "Camila Rojas",
+            "Diego Soto",
+            "Valentina Pérez",
+            "Ignacio Muñoz",
+            "Tomás Araya"
+          ],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": null
+        },
+        {
+          "id": "boton-crear",
+          "kind": "boton",
+          "label": "Crear borrador",
+          "children": [],
+          "text": "Crear borrador",
+          "variant": "primario",
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": "editor-de-rotacion"
+        }
+      ],
+      "consumesEndpointIds": [
+        "crear-rotacion"
+      ],
+      "showsEntityIds": [
+        "rotacion",
+        "agente"
+      ]
     },
     {
       "id": "editor-de-rotacion",
       "name": "Editor de rotación",
       "route": "/rotaciones/:rotacionId/editar",
       "purpose": "Asignar agentes a los turnos y publicar cuando no queden conflictos",
-      "visibleToRoles": ["lider"],
-      "blocks": [
-        { "id": "tabla-asignacion", "kind": "tabla", "label": "Turnos del mes con su agente asignado", "children": [] },
-        { "id": "panel-conflictos", "kind": "tarjeta", "label": "Turnos descubiertos y solapamientos detectados", "children": [] },
-        { "id": "boton-publicar", "kind": "boton", "label": "Publicar rotación", "children": [] },
-        { "id": "modal-conflictos", "kind": "modal", "label": "La publicación fue rechazada: conflictos pendientes", "children": [] }
+      "pattern": "lista-detalle",
+      "visibleToRoles": [
+        "lider"
       ],
-      "consumesEndpointIds": ["listar-turnos", "asignar-turno", "publicar-rotacion"],
-      "showsEntityIds": ["turno", "agente", "rotacion"]
+      "blocks": [
+        {
+          "id": "metricas-cobertura",
+          "kind": "metricas",
+          "label": "Cobertura de la rotación",
+          "children": [],
+          "text": null,
+          "variant": null,
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [
+            {
+              "label": "Turnos cubiertos",
+              "value": "91 de 93",
+              "tone": "aviso"
+            },
+            {
+              "label": "Conflictos",
+              "value": "2",
+              "tone": "error"
+            },
+            {
+              "label": "Horas promedio por agente",
+              "value": "37 h",
+              "tone": "neutro"
+            }
+          ],
+          "cards": [],
+          "navigatesTo": null
+        },
+        {
+          "id": "tabla-asignacion",
+          "kind": "tabla",
+          "label": "Turnos del mes con su agente asignado",
+          "children": [],
+          "text": null,
+          "variant": null,
+          "fields": [],
+          "columns": [
+            "Día",
+            "Turno",
+            "Agente"
+          ],
+          "rows": [
+            [
+              "Lun 1",
+              "Mañana",
+              "Camila Rojas"
+            ],
+            [
+              "Lun 1",
+              "Tarde",
+              "Sin asignar"
+            ],
+            [
+              "Lun 1",
+              "Noche",
+              "Tomás Araya"
+            ],
+            [
+              "Mar 2",
+              "Mañana",
+              "Diego Soto"
+            ]
+          ],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": null
+        },
+        {
+          "id": "panel-conflictos",
+          "kind": "tarjeta",
+          "label": "Turnos descubiertos y solapamientos detectados",
+          "children": [],
+          "text": null,
+          "variant": null,
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [
+            "Lun 1 · Tarde sin agente",
+            "Tomás Araya: dos turnos seguidos el jue 4"
+          ],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": null
+        },
+        {
+          "id": "boton-publicar",
+          "kind": "boton",
+          "label": "Publicar rotación",
+          "children": [],
+          "text": "Publicar rotación",
+          "variant": "primario",
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": "calendario-de-turnos"
+        },
+        {
+          "id": "modal-conflictos",
+          "kind": "modal",
+          "label": "La publicación fue rechazada: conflictos pendientes",
+          "children": [],
+          "text": "No se puede publicar: quedan 2 conflictos. Resuélvelos y vuelve a intentar.",
+          "variant": null,
+          "fields": [],
+          "columns": [],
+          "rows": [],
+          "items": [],
+          "metrics": [],
+          "cards": [],
+          "navigatesTo": null
+        }
+      ],
+      "consumesEndpointIds": [
+        "listar-turnos",
+        "asignar-turno",
+        "publicar-rotacion"
+      ],
+      "showsEntityIds": [
+        "turno",
+        "agente",
+        "rotacion"
+      ]
     }
   ],
   "navigation": [
-    { "fromScreenId": "calendario-de-turnos", "toScreenId": "nueva-rotacion", "trigger": "El líder pulsa Nueva rotación" },
-    { "fromScreenId": "calendario-de-turnos", "toScreenId": "editor-de-rotacion", "trigger": "El líder pulsa Editar rotación sobre el mes en curso" },
-    { "fromScreenId": "nueva-rotacion", "toScreenId": "editor-de-rotacion", "trigger": "Se crea el borrador y se abre para asignar turnos" },
-    { "fromScreenId": "editor-de-rotacion", "toScreenId": "calendario-de-turnos", "trigger": "La rotación se publica correctamente" }
+    {
+      "fromScreenId": "calendario-de-turnos",
+      "toScreenId": "nueva-rotacion",
+      "trigger": "El líder pulsa Nueva rotación"
+    },
+    {
+      "fromScreenId": "calendario-de-turnos",
+      "toScreenId": "editor-de-rotacion",
+      "trigger": "El líder pulsa Editar rotación sobre el mes en curso"
+    },
+    {
+      "fromScreenId": "nueva-rotacion",
+      "toScreenId": "editor-de-rotacion",
+      "trigger": "Se crea el borrador y se abre para asignar turnos"
+    },
+    {
+      "fromScreenId": "editor-de-rotacion",
+      "toScreenId": "calendario-de-turnos",
+      "trigger": "La rotación se publica correctamente"
+    }
   ],
   "entryScreenId": "calendario-de-turnos",
+  "visualSystem": {
+    "appName": "Turnera",
+    "concept": "La pizarra de turnos de la mesa de ayuda: una grilla que se lee de un vistazo, con lo que falta cubrir marcado en naranjo.",
+    "appShell": "barra-lateral",
+    "primaryDevice": "escritorio",
+    "surface": "bordes",
+    "backdrop": "liso",
+    "palette": {
+      "primary": {
+        "hex": "#3d348b",
+        "fromSource": null
+      },
+      "accent": {
+        "hex": "#e0712b",
+        "fromSource": null
+      },
+      "background": {
+        "hex": "#f5f4f0",
+        "fromSource": null
+      },
+      "surface": {
+        "hex": "#ffffff",
+        "fromSource": null
+      },
+      "text": {
+        "hex": "#1c1b22",
+        "fromSource": null
+      },
+      "muted": {
+        "hex": "#5a5866",
+        "fromSource": null
+      },
+      "success": {
+        "hex": "#2f7d4f",
+        "fromSource": null
+      },
+      "error": {
+        "hex": "#b3261e",
+        "fromSource": null
+      }
+    },
+    "headingFont": "Archivo",
+    "bodyFont": "Work Sans",
+    "dataFont": null,
+    "shape": "recta",
+    "density": "compacta",
+    "tone": "directo y operativo",
+    "inspiration": [],
+    "rationale": [
+      {
+        "text": "El líder arma un mes completo de una vez: densidad compacta y barra lateral para ver las cuatro semanas sin desplazarse.",
+        "sources": []
+      },
+      {
+        "text": "Naranjo solo para turnos sin asignar o en conflicto, como el plumón de la pizarra, para que salten a la vista antes de publicar.",
+        "sources": []
+      },
+      {
+        "text": "Esquinas rectas y Archivo condensada: una herramienta de trabajo, no una app de consumo.",
+        "sources": []
+      }
+    ]
+  },
   "confidence": 0.7
 }

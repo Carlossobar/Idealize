@@ -176,6 +176,32 @@ function BlockView({ block, device, children }: { block: Block; device: Device; 
           </div>
         </div>
       );
+    case 'metricas':
+      return (
+        <div className="v-wf-bloque v-wf-metricas">
+          {(block.metrics.length > 0 ? block.metrics.map((m) => m.label) : [block.label]).slice(0, 4).map((m) => (
+            <span key={m} className="v-wf-metrica">
+              <span className="v-wf-h">{'—'}</span>
+              <span className="v-wf-etiqueta">{m}</span>
+            </span>
+          ))}
+          {children}
+        </div>
+      );
+    case 'fichas':
+      return (
+        <div className={`v-wf-bloque v-wf-fichas${angosto ? ' v-wf-fichas--angosto' : ''}`}>
+          {etiqueta}
+          {Array.from({ length: Math.max(2, Math.min(6, block.cards.length || 3)) }, (_, i) => (
+            <span key={i} className="v-wf-ficha">
+              <span className="v-wf-imagen" />
+              <Barra ancho={70} fuerte />
+              <Barra ancho={45} />
+            </span>
+          ))}
+          {children}
+        </div>
+      );
     default:
       return <div className="v-wf-bloque">{etiqueta}</div>;
   }

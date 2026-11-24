@@ -10,6 +10,7 @@ import { ArchitectureDecision } from './architecture.js';
 import { ConsistencyFinding, OpenQuestion } from './quality.js';
 import { RunCostLedger } from './cost.js';
 import { GeneratedDocuments } from './documents.js';
+import { UnitTestPlan } from './unit-tests.js';
 
 /** Versión del contrato de estado. Un checkpoint viejo con otra versión no se reanuda a ciegas. */
 export const SCHEMA_VERSION = '1.0.0';
@@ -74,7 +75,7 @@ function sectioned<T extends z.ZodType>(payload: T) {
 }
 
 /**
- * ProjectState — el contrato único del que dependen los ocho agentes.
+ * ProjectState — el contrato único del que dependen los nueve agentes.
  *
  * Reglas que sostienen todo lo demás:
  * - Una sección solo se llena cuando su etapa fue aprobada por un humano.
@@ -91,6 +92,7 @@ export const ProjectState = z.object({
   apiSpec: sectioned(ApiSpec),
   uxSpec: sectioned(UxSpec),
   architecture: sectioned(ArchitectureDecision),
+  unitTests: sectioned(UnitTestPlan),
   documents: sectioned(GeneratedDocuments),
 
   openQuestions: z.array(OpenQuestion).default([]),
@@ -148,6 +150,7 @@ export function createInitialProjectState(input: {
     apiSpec: null,
     uxSpec: null,
     architecture: null,
+    unitTests: null,
     documents: null,
     openQuestions: [],
     findings: [],

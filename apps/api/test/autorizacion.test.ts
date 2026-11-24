@@ -52,7 +52,7 @@ describe.skipIf(!DATABASE_URL)('matriz de autorización', () => {
   let ajeno: ProjectSummary;
 
   const token = (usuario: PlatformUser) =>
-    signSession({ sub: usuario.id, email: usuario.email, via: 'local' }, SECRET);
+    signSession({ sub: usuario.id, via: 'local' }, SECRET);
 
   const como = (usuario: PlatformUser) => ({ Authorization: `Bearer ${token(usuario)}` });
 
@@ -121,7 +121,7 @@ describe.skipIf(!DATABASE_URL)('matriz de autorización', () => {
     }
 
     it('no acepta un token firmado con otro secreto', async () => {
-      const falso = signSession({ sub: dueno.id, email: dueno.email, via: 'local' }, 'otro-secreto');
+      const falso = signSession({ sub: dueno.id, via: 'local' }, 'otro-secreto');
       const respuesta = await request(app)
         .get(`/proyectos/${proyecto.id}`)
         .set('Authorization', `Bearer ${falso}`);
@@ -130,7 +130,7 @@ describe.skipIf(!DATABASE_URL)('matriz de autorización', () => {
 
     it('no acepta un token expirado', async () => {
       const vencido = signSession(
-        { sub: dueno.id, email: dueno.email, via: 'local' },
+        { sub: dueno.id, via: 'local' },
         SECRET,
         { ttlSeconds: -10 },
       );
@@ -144,7 +144,7 @@ describe.skipIf(!DATABASE_URL)('matriz de autorización', () => {
       const valido = token(viewer);
       const [cabecera, , firma] = valido.split('.');
       const otraCarga = Buffer.from(
-        JSON.stringify({ sub: dueno.id, email: dueno.email, via: 'local', exp: 9_999_999_999 }),
+        JSON.stringify({ sub: dueno.id, via: 'local', exp: 9_999_999_999 }),
       ).toString('base64url');
 
       const respuesta = await request(app)

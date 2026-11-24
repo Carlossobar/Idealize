@@ -25,13 +25,30 @@ function event(
   return { at: now, stage, actor, action, detail };
 }
 
+/**
+ * Registro de una etapa, completo aunque el estado no lo traiga. Una corrida
+ * guardada antes de que existiera una etapa (la 8, «Tests unitarios») no
+ * tiene su registro, o lo tiene a medias: sin esto, reintentarla falla.
+ */
+function stageRecord(stages: GraphState['stages'], stage: StageId): StageRecord {
+  return {
+    id: stage,
+    status: 'pending',
+    attempts: 0,
+    approval: null,
+    rejectionNotes: [],
+    updatedAt: null,
+    // El tipo dice que siempre está completo; un checkpoint viejo dice otra cosa.
+    ...(stages[stage] as Partial<StageRecord> | undefined),
+  };
+}
+
 function patchStage(
   stages: GraphState['stages'],
   stage: StageId,
   patch: Partial<StageRecord>,
 ): GraphState['stages'] {
-  const current = stages[stage];
-  return { ...stages, [stage]: { ...current, ...patch } };
+  return { ...stages, [stage]: { ...stageRecord(stages, stage), ...patch } };
 }
 
 export interface NodeDeps {
@@ -68,7 +85,7 @@ export function makeSpecialistNode({ execution, now = () => new Date().toISOStri
       };
     }
 
-    const record = state.stages[stage];
+    const record = stageRecord(state.stages, stage);
     const feedback: AgentFeedback = {
       attempt: Math.min(record.attempts + 1, 3),
       findings: state.findings,
@@ -151,7 +168,7 @@ export function makeValidateNode({ execution, now = () => new Date().toISOString
       };
     }
 
-    const attempts = state.stages[stage].attempts;
+    const attempts = stageRecord(state.stages, stage).attempts;
     const canRetry = !verdict.passed && attempts < MAX_VALIDATION_ATTEMPTS;
 
     return {
@@ -243,7 +260,7 @@ export function makeGateNode({
       return {
         stages: patchStage(state.stages, stage, {
           status: 'rejected',
-          rejectionNotes: [...state.stages[stage].rejectionNotes, ...decision.notes],
+          rejectionNotes: [...stageRecord(state.stages, stage).rejectionNotes, ...decision.notes],
           updatedAt: at,
         }),
         history: [event(stage, decision.by, 'human-rejected', decision.notes.join(' | '), at)],

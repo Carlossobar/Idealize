@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { NonEmptyText, Timestamp, UserId } from './common.js';
+import { VisualTokens } from './visual-system.js';
 
 /**
  * Fuentes del proyecto: los documentos y los enlaces que el equipo cargó como
@@ -54,6 +55,8 @@ export const SourceBriefContent = z.object({
   definition: z.array(SourceInsight).max(12).default([]),
   architecture: z.array(SourceInsight).max(12).default([]),
   visualStyle: z.array(SourceInsight).max(12).default([]),
+  /** Tokens concretos de las fuentes de inspiración: colores, tipografías, forma y densidad. */
+  visualTokens: VisualTokens.default({ colors: [], fonts: [], shape: null, density: null }),
   /** Lo que las fuentes contradicen entre sí o con la idea. */
   tensions: z.array(SourceInsight).max(6).default([]),
 });

@@ -6,6 +6,7 @@ import {
   a4UxDesigner,
   a5Architect,
   a6DocWriter,
+  a7UnitTests,
 } from '../src/index.js';
 import { GOLDEN, clone, fullState, stateWith } from './helpers.js';
 
@@ -209,6 +210,61 @@ describe('A4 — postchecks', () => {
     output.screens[0]!.blocks[0]!.children = ['bloque-inventado'];
     expect(a4UxDesigner.postcheck(output, input).join(' ')).toContain('bloque-inventado');
   });
+
+  it('el golden trae un sistema visual que cumple AA', () => {
+    expect(a4UxDesigner.postcheck(base(), input)).toEqual([]);
+  });
+
+  it('exige sistema visual', () => {
+    const output = base();
+    output.visualSystem = null;
+    expect(a4UxDesigner.postcheck(output, input).join(' ')).toMatch(/Falta visualSystem/);
+  });
+
+  it('rechaza una paleta sin contraste AA', () => {
+    const output = base();
+    output.visualSystem!.palette.muted.hex = '#c0c0c0';
+    expect(a4UxDesigner.postcheck(output, input).join(' ')).toMatch(/Texto secundario sobre superficie/);
+  });
+
+  it('no acepta un color atribuido a una fuente que no lo tiene', () => {
+    const conTokens = {
+      ...input,
+      visualTokens: { colors: [{ hex: '#3d348b', role: 'primario' as const, sources: [1] }], fonts: [], shape: null, density: null },
+    };
+    const output = base();
+    output.visualSystem!.palette.primary.fromSource = 1;
+    expect(a4UxDesigner.postcheck(output, conTokens)).toEqual([]);
+    output.visualSystem!.palette.accent.fromSource = 1;
+    expect(a4UxDesigner.postcheck(output, conTokens).join(' ')).toMatch(/accent .* fuente \[1\]/);
+  });
+
+  it('exige un concepto y un patrón por pantalla', () => {
+    const output = base();
+    output.visualSystem!.concept = '';
+    output.screens[0]!.pattern = null;
+    const problemas = a4UxDesigner.postcheck(output, input).join(' ');
+    expect(problemas).toMatch(/Falta concept/);
+    expect(problemas).toMatch(/no eligen su pattern: calendario-de-turnos/);
+  });
+
+  it('un bloque de fichas o de métricas trae su contenido', () => {
+    const output = base();
+    output.screens[2]!.blocks.find((b) => b.kind === 'metricas')!.metrics = [];
+    expect(a4UxDesigner.postcheck(output, input).join(' ')).toMatch(/métricas pero no trae metrics/);
+  });
+
+  it('un botón que lleva a otra pantalla necesita su arista de navegación', () => {
+    const output = base();
+    output.screens[1]!.blocks.find((b) => b.id === 'boton-crear')!.navigatesTo = 'calendario-de-turnos';
+    expect(a4UxDesigner.postcheck(output, input).join(' ')).toMatch(/falta esa arista/);
+  });
+
+  it('las filas de una tabla tienen tantas celdas como columnas', () => {
+    const output = base();
+    output.screens[0]!.blocks.find((b) => b.id === 'tabla-de-turnos')!.rows[0]!.pop();
+    expect(a4UxDesigner.postcheck(output, input).join(' ')).toMatch(/número de celdas/);
+  });
 });
 
 describe('A5 — postchecks', () => {
@@ -248,8 +304,8 @@ describe('A5 — postchecks', () => {
   it('detecta componentes de despliegue duplicados', () => {
     const output = base();
     output.components = [
-      { id: 'api', name: 'API 1', responsibility: 'Resp 1', technology: 'Node', zone: 'computo' },
-      { id: 'api', name: 'API 2', responsibility: 'Resp 2', technology: 'Node', zone: 'computo' },
+      { id: 'api', name: 'API 1', responsibility: 'Resp 1', technology: 'Node', zone: 'computo', why: 'x', runsOn: 'y' },
+      { id: 'api', name: 'API 2', responsibility: 'Resp 2', technology: 'Node', zone: 'computo', why: 'x', runsOn: 'y' },
     ];
     expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/declarado más de una vez/);
   });
@@ -269,6 +325,29 @@ describe('A5 — postchecks', () => {
     output.connections.push({ from: 'api-backend', to: 'api-backend', label: 'bucle' });
     expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/consigo mismo/);
   });
+
+  it('exige la frase simple y una nota por criterio', () => {
+    const output = base();
+    output.summary = '';
+    output.needs = output.needs.filter((n) => n.criterion !== 'portabilidad');
+    const problemas = a5Architect.postcheck(output, input).join(' ');
+    expect(problemas).toMatch(/frase simple/);
+    expect(problemas).toMatch(/needs\) para: portabilidad/);
+  });
+
+  it('exige por qué y dónde corre en los componentes propios, no en los externos', () => {
+    const output = base();
+    output.components.find((c) => c.id === 'api-backend')!.why = '';
+    const problemas = a5Architect.postcheck(output, input).join(' ');
+    expect(problemas).toMatch(/"api-backend" necesita por qué/);
+    expect(problemas).not.toMatch(/"usuario" necesita/);
+  });
+
+  it('detecta un componente que no participa en ningún flujo', () => {
+    const output = base();
+    output.components.push({ id: 'cola', name: 'Cola', responsibility: 'Encola', technology: 'Redis', zone: 'datos', why: 'x', runsOn: 'y' });
+    expect(a5Architect.postcheck(output, input).join(' ')).toMatch(/"cola" no participa/);
+  });
 });
 
 describe('A6 — postchecks', () => {
@@ -283,10 +362,10 @@ describe('A6 — postchecks', () => {
     expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/estrategia de testing/);
   });
 
-  it('detecta si no se generan exactamente dos documentos', () => {
+  it('detecta si no se generan exactamente tres documentos', () => {
     const output = base();
-    output.documents = [output.documents[0]!];
-    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/exactamente 2 documentos/);
+    output.documents = [output.documents[0]!, output.documents[1]!];
+    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/exactamente 3 documentos/);
   });
 
   it('detecta referencias colgantes no resueltas', () => {
@@ -297,7 +376,7 @@ describe('A6 — postchecks', () => {
 
   it('detecta un id inexistente citado por la narrativa', () => {
     const conIdInventado = narrativa();
-    conIdInventado.testingStrategy.unit[0]!.refs = ['tabla-inexistente'];
+    conIdInventado.testingStrategy.integration[0]!.refs = ['tabla-inexistente'];
     const output = a6DocWriter.assemble!(conIdInventado, input);
     expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(
       /referencias colgantes: tabla-inexistente/,
@@ -312,3 +391,60 @@ describe('A6 — postchecks', () => {
   });
 });
 
+describe('A7 — postchecks', () => {
+  const input = a7UnitTests.buildInput(fullState(), feedback);
+  const base = () => a7UnitTests.contract.output.parse(clone(GOLDEN.a7));
+
+  it('detecta un id inexistente en refs', () => {
+    const output = base();
+    output.cases[0]!.refs = ['tabla-inexistente'];
+    expect(a7UnitTests.postcheck(output, input).join(' ')).toMatch(
+      /"ut-001" cita "tabla-inexistente"/,
+    );
+  });
+
+  it('detecta una regla de negocio citada como requisito', () => {
+    const output = base();
+    output.cases[0]!.requirementIds = ['sin-turnos-solapados'];
+    expect(a7UnitTests.postcheck(output, input).join(' ')).toMatch(
+      /sin-turnos-solapados \(citado como requisito por ut-001/,
+    );
+  });
+
+  it('el schema rechaza dos casos con el mismo id', () => {
+    const plan = clone(GOLDEN.a7);
+    plan.cases[1]!.id = plan.cases[0]!.id;
+    expect(a7UnitTests.contract.output.safeParse(plan).success).toBe(false);
+  });
+
+  it('A6 detecta un caso editado a mano en el gate con un id colgante', () => {
+    const state = fullState();
+    state.unitTests!.value.cases[0]!.refs = ['tabla-inexistente'];
+    const entrada = a6DocWriter.buildInput(state, feedback);
+    const output = a6DocWriter.assemble!(a6DocWriter.contract.output.parse(clone(GOLDEN.a6)), entrada);
+    expect(a6DocWriter.postcheck(output, entrada).join(' ')).toMatch(
+      /referencias colgantes: tabla-inexistente/,
+    );
+  });
+});
+
+describe('A6 — postchecks de design.md', () => {
+  const input = a6DocWriter.buildInput(fullState(), feedback);
+  const base = () => a6DocWriter.assemble!(a6DocWriter.contract.output.parse(clone(GOLDEN.a6)), input);
+
+  it('detecta una pantalla aprobada que no llegó a design.md', () => {
+    const output = base();
+    const doc = output.documents.find((d) => d.kind === 'diseno')!;
+    const ruta = GOLDEN.a4.screens[0]!.route;
+    doc.markdown = doc.markdown.split(ruta).join('/otra');
+    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/"design.md" no incluye la pantalla/);
+  });
+
+  it('detecta un color de la paleta que no llegó a design.md', () => {
+    const output = base();
+    const doc = output.documents.find((d) => d.kind === 'diseno')!;
+    const hex = GOLDEN.a4.visualSystem.palette.primary.hex;
+    doc.markdown = doc.markdown.split(hex).join('#000000');
+    expect(a6DocWriter.postcheck(output, input).join(' ')).toMatch(/no incluye el color/);
+  });
+});
