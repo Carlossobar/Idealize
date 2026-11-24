@@ -71,21 +71,60 @@ export function citableIds(sections: ApprovedSections): Set<string> {
   ]);
 }
 
+/**
+ * Trazabilidad pertinente de los casos unitarios: cada caso debe anclar al menos
+ * un requisito (`requirementIds`) o una regla de negocio (`businessRuleIds`) —no
+ * ambos obligatorios— y cada id debe ser del tipo que declara. Devuelve un
+ * problema por cada id que no cumple.
+ */
+export function unitTraceabilityIssues(
+  casos: DocumentNarrative['testingStrategy']['unit'],
+  discovery: DiscoveryOutput,
+): string[] {
+  const requisitos = new Set(discovery.requirements.map((requisito) => requisito.id));
+  const reglas = new Set(discovery.businessRules.map((regla) => regla.id));
+  const problemas: string[] = [];
+  for (const caso of casos) {
+    for (const citado of caso.requirementIds) {
+      if (!requisitos.has(citado)) {
+        problemas.push(
+          `${citado} (citado como requisito por ${caso.id}, pero no es un requisito aprobado)`,
+        );
+      }
+    }
+    for (const citado of caso.businessRuleIds) {
+      if (!reglas.has(citado)) {
+        problemas.push(
+          `${citado} (citado como regla de negocio por ${caso.id}, pero no es una regla de negocio aprobada)`,
+        );
+      }
+    }
+  }
+  return [...new Set(problemas)];
+}
+
 /** Ids que cita la narrativa y que no existen en las secciones aprobadas. */
 export function danglingNarrativeRefs(
   narrative: DocumentNarrative,
   sections: ApprovedSections,
 ): string[] {
   const existentes = citableIds(sections);
-  const pasos = [
+  const simples = [
     ...narrative.implementationPlan,
-    ...narrative.testingStrategy.unit,
     ...narrative.testingStrategy.integration,
     ...narrative.testingStrategy.e2e,
     ...narrative.testingStrategy.edgeCases,
   ];
-  const colgantes = pasos.flatMap((paso) => paso.refs).filter((id) => !existentes.has(id));
-  return [...new Set(colgantes)];
+  const colgantes = [
+    ...simples.flatMap((paso) => paso.refs),
+    ...narrative.testingStrategy.unit.flatMap((caso) => caso.refs),
+  ].filter((id) => !existentes.has(id));
+  return [
+    ...new Set([
+      ...colgantes,
+      ...unitTraceabilityIssues(narrative.testingStrategy.unit, sections.discovery),
+    ]),
+  ];
 }
 
 // --- Markdown -----------------------------------------------------------------
@@ -113,11 +152,39 @@ const ids = (valores: readonly string[]) =>
   valores.length === 0 ? '—' : valores.map(id).join(', ');
 const siNo = (valor: boolean) => (valor ? 'sí' : 'no');
 
-function pasos(items: DocumentNarrative['testingStrategy']['unit']): string {
+type PasoSimple = DocumentNarrative['testingStrategy']['integration'][number];
+type ItemTesting = DocumentNarrative['testingStrategy']['unit'][number] | PasoSimple;
+
+function isStructuredUnitCase(item: ItemTesting): item is Extract<ItemTesting, { id: string }> {
+  return typeof item === 'object' && item !== null && 'id' in item && 'target' in item;
+}
+
+function pasos(items: readonly ItemTesting[]): string {
   return lista(
-    items.map((paso) =>
-      paso.refs.length === 0 ? paso.description : `${paso.description} (${ids(paso.refs)})`,
-    ),
+    items.map((paso) => {
+      if (!isStructuredUnitCase(paso)) {
+        return paso.refs.length === 0
+          ? paso.description
+          : `${paso.description} (${ids(paso.refs)})`;
+      }
+
+      const chunks = [
+        `**${paso.title}** (${id(paso.id)}): ${paso.description}`,
+        paso.requirementIds.length > 0 ? `- Requisitos: ${ids(paso.requirementIds)}` : null,
+        paso.businessRuleIds.length > 0 ? `- Reglas: ${ids(paso.businessRuleIds)}` : null,
+        `- Objetivo: ${paso.target}`,
+        paso.preconditions.length > 0 ? `- Precondiciones: ${paso.preconditions.join('; ')}` : null,
+        paso.inputs.length > 0 ? `- Entradas: ${paso.inputs.join('; ')}` : null,
+        `- Resultado esperado: ${paso.expectedResult}`,
+        paso.boundaryCases.length > 0 ? `- Casos límite: ${paso.boundaryCases.join('; ')}` : null,
+        paso.dependencies.length > 0 ? `- Dependencias: ${paso.dependencies.join('; ')}` : null,
+        paso.mocks.length > 0 ? `- Mocks: ${paso.mocks.join('; ')}` : null,
+        `- Framework sugerido: ${paso.suggestedFramework}`,
+        paso.refs.length > 0 ? `- Refs: ${ids(paso.refs)}` : null,
+      ].filter((parte): parte is string => parte !== null);
+
+      return chunks.join('\n');
+    }),
   );
 }
 

@@ -341,4 +341,43 @@ describe('A6 DocWriter — golden set', () => {
       completo.join('').length * 0.65,
     );
   });
+
+  it('acepta casos unitarios estructurados con trazabilidad a requisitos y reglas', () => {
+    const parsed = a6DocWriter.contract.output.parse({
+      ...GOLDEN.a6,
+      testingStrategy: {
+        ...GOLDEN.a6.testingStrategy,
+        unit: [
+          {
+            id: 'ut-001',
+            title: 'No permite publicar una rotación con huecos',
+            description:
+              'La publicación de una rotación falla si existe un turno sin agente asignado.',
+            requirementIds: ['bloquear-publicacion-inconsistente'],
+            businessRuleIds: ['publicacion-sin-huecos'],
+            target: 'publicarRotacion',
+            preconditions: ['La rotación existe y está en borrador.'],
+            inputs: ['rotacionId = r-1', 'turnos = [{agente: null}]'],
+            expectedResult: 'El sistema rechaza la publicación con un error de validación.',
+            boundaryCases: ['Turno vacío', 'Turno con agente asignado'],
+            dependencies: ['validarRotacion', 'guardarRotacion'],
+            mocks: ['repo de rotaciones'],
+            suggestedFramework: 'Vitest',
+            refs: ['publicacion-sin-huecos'],
+          },
+        ],
+      },
+    });
+
+    expect(parsed.testingStrategy.unit[0]).toMatchObject({
+      id: 'ut-001',
+      target: 'publicarRotacion',
+      expectedResult: 'El sistema rechaza la publicación con un error de validación.',
+    });
+
+    const output = a6DocWriter.assemble!(parsed, input());
+    const doc = output.documents.find((d) => d.kind === 'especificacion-producto')!;
+    expect(doc.markdown).toContain('ut-001');
+    expect(doc.markdown).toContain('publicarRotacion');
+  });
 });
