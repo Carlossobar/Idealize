@@ -45,7 +45,6 @@ describe('registro de contratos', () => {
       .sort();
     expect(bajos).toEqual([
       'A3_APIDESIGNER',
-      'A4_UXDESIGNER',
       'A6_DOCWRITER',
       'C1_COPILOT',
       'C2_TITLER',
