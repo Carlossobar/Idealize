@@ -64,6 +64,12 @@ describe.skipIf(!DATABASE_URL)('fuentes del proyecto: enlaces, numeración y bri
         definition: [{ text: 'El corte es a las 11:00.', sources: [1] }],
         architecture: [],
         visualStyle: [{ text: 'Verde azulado #0f766e e Inter.', sources: [2] }],
+        visualTokens: {
+          colors: [{ hex: '#0f766e', role: 'primario', sources: [2] }],
+          fonts: [{ family: 'Inter', use: 'texto', sources: [2] }],
+          shape: null,
+          density: null,
+        },
         tensions: [],
       };
     },

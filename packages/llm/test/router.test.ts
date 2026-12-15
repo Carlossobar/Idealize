@@ -151,9 +151,17 @@ describe('validación de la salida', () => {
     transport.enqueue({ output: null, stopReason: 'max_tokens' });
     const fallo = router.invoke({ agentId: 'A1_DISCOVERY', ...baseCall });
     await expect(fallo).rejects.toThrow(AgentOutputTruncatedError);
-    await expect(fallo).rejects.toThrow(/tope de 32000 tokens.*IDEALIZE_MAX_TOKENS_A1_DISCOVERY/);
+    await expect(fallo).rejects.toThrow(/tope de 64000 tokens.*tope máximo/);
     // Sigue siendo un error de salida para quien ya los maneja.
     await expect(fallo).rejects.toThrow(AgentOutputParseError);
+  });
+
+  it('con un tope bajo el máximo, dice qué variable lo sube', async () => {
+    const { transport, router } = build({ env: { IDEALIZE_MAX_TOKENS_A1_DISCOVERY: '32000' } });
+    transport.enqueue({ output: null, stopReason: 'max_tokens' });
+    await expect(router.invoke({ agentId: 'A1_DISCOVERY', ...baseCall })).rejects.toThrow(
+      /tope de 32000 tokens.*IDEALIZE_MAX_TOKENS_A1_DISCOVERY/,
+    );
   });
 
   it('cobra igual los tokens de una salida inválida: ya se gastaron', async () => {

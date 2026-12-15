@@ -19,7 +19,7 @@ import type { RunDeps } from './runs/ports.js';
  * publicable de Clerk es pública por diseño.
  */
 export interface PublicConfig {
-  llm: { mode: 'foundry' | 'anthropic' | 'demo' };
+  llm: { mode: 'vertex' | 'foundry' | 'anthropic' | 'demo' };
   /** Ideas del golden set, para probar el modo demo con contenido coherente. */
   demoIdeas: { id: string; title: string; rawIdea: string }[];
   auth: {

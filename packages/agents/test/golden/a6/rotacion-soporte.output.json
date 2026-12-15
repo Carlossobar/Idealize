@@ -45,16 +45,6 @@
     }
   ],
   "testingStrategy": {
-    "unit": [
-      {
-        "description": "Dos turnos del mismo agente que se tocan en un extremo no se solapan; si comparten un minuto, sí.",
-        "refs": ["sin-turnos-solapados"]
-      },
-      {
-        "description": "Una rotación con un solo turno sin agente no se puede publicar; con todos asignados, sí.",
-        "refs": ["publicacion-sin-huecos"]
-      }
-    ],
     "integration": [
       {
         "description": "Asignar un turno que se solapa con otro del mismo agente responde 200 con el conflicto en el cuerpo; publicar mientras siga solapado responde 409 y enumera los turnos.",

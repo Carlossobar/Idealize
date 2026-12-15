@@ -32,10 +32,10 @@ describe('createInitialProjectState', () => {
     expect(state.documents).toBeNull();
   });
 
-  it('inicializa las ocho etapas en pending', () => {
+  it('inicializa las nueve etapas en pending', () => {
     const state = baseState();
     const stages = Object.values(state.stages);
-    expect(stages).toHaveLength(8);
+    expect(stages).toHaveLength(9);
     expect(stages.every((s) => s.status === 'pending' && s.attempts === 0)).toBe(true);
   });
 

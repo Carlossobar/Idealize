@@ -76,6 +76,7 @@ export const STAGES_FOR_SECTION: Record<ArtifactSection, StageId[]> = STAGE_ORDE
     apiSpec: [],
     uxSpec: [],
     architecture: [],
+    unitTests: [],
     documents: [],
   } as Record<ArtifactSection, StageId[]>,
 );
@@ -103,7 +104,7 @@ export async function persistApprovedSections(
     StageId[],
   ][]) {
     const contenido = state[section];
-    if (contenido === null || stages.length === 0) continue;
+    if (contenido == null || stages.length === 0) continue;
     if (!stages.every((stage) => state.stages[stage]?.status === 'approved')) continue;
 
     // La aprobación que cuenta es la de la última etapa: hasta ahí, una

@@ -68,7 +68,7 @@ export const a5Architect: Specialist<typeof A5Input, typeof A5_Architect.output>
       block('Catálogo de arquitecturas base disponibles', input.catalog),
       renderSourceNotes('Restricciones y referencias de arquitectura del equipo', input.sourceNotes),
       renderFeedback(input.feedback),
-      'Produce el objeto JSON con la decisión de arquitectura: arquitectura seleccionada, versión del catálogo, justificación (explicando el match en ambos ejes: topología y modelo de despliegue), puntuación en los 6 criterios, alternativas descartadas, componentes de despliegue con su zona y los flujos entre ellos.',
+      'Produce el objeto JSON con la decisión de arquitectura: arquitectura seleccionada, versión del catálogo, justificación (explicando el match en ambos ejes: topología y modelo de despliegue), la frase simple (summary), una nota por criterio (needs), puntuación en los 6 criterios, alternativas descartadas, componentes de despliegue con su zona, por qué esa tecnología y dónde corre, y los flujos entre ellos.',
     ].join('\n');
   },
 
@@ -160,6 +160,37 @@ export const a5Architect: Specialist<typeof A5Input, typeof A5_Architect.output>
       }
       if (flujo.from === flujo.to) {
         problemas.push(`El flujo "${flujo.from} → ${flujo.to}" une un componente consigo mismo.`);
+      }
+    }
+
+    // Lo que lee quien no es técnico: la frase simple y una nota por criterio.
+    if (output.summary.trim() === '') {
+      problemas.push('Falta la arquitectura en una frase simple (summary), para quien no es técnico.');
+    }
+    const conNota = new Set<string>();
+    for (const n of output.needs) {
+      if (conNota.has(n.criterion)) problemas.push(`El criterio "${n.criterion}" tiene más de una nota en needs.`);
+      conNota.add(n.criterion);
+    }
+    const sinNota = expectedCriteria.filter((c) => !conNota.has(c));
+    if (sinNota.length > 0) {
+      problemas.push(`Faltan notas en palabras (needs) para: ${sinNota.join(', ')}.`);
+    }
+    for (const comp of output.components) {
+      if (comp.zone === 'externo') continue;
+      if (comp.why.trim() === '' || comp.runsOn.trim() === '') {
+        problemas.push(
+          `El componente "${comp.id}" necesita por qué esa tecnología (why) y dónde corre (runsOn).`,
+        );
+      }
+    }
+    // Una caja sin flujos no explica nada en el diagrama.
+    if (output.connections.length > 0) {
+      const enFlujo = new Set(output.connections.flatMap((k) => [k.from, k.to]));
+      for (const comp of output.components) {
+        if (!enFlujo.has(comp.id)) {
+          problemas.push(`El componente "${comp.id}" no participa en ningún flujo (connections).`);
+        }
       }
     }
 

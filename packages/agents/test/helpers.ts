@@ -6,6 +6,7 @@ import {
   type DiscoveryOutput,
   type GeneratedDocuments,
   type ProjectState,
+  type UnitTestPlan,
   type UxSpec,
 } from '@idealize/schemas';
 
@@ -28,6 +29,7 @@ import a3Rotacion from './golden/a3/rotacion-soporte.output.json' with { type: '
 import a4Rotacion from './golden/a4/rotacion-soporte.output.json' with { type: 'json' };
 import a5Rotacion from './golden/a5/rotacion-soporte.output.json' with { type: 'json' };
 import a6Rotacion from './golden/a6/rotacion-soporte.output.json' with { type: 'json' };
+import a7Rotacion from './golden/a7/rotacion-soporte.output.json' with { type: 'json' };
 
 export const RUN_ID = '77777777-7777-4777-8777-777777777777';
 export const PROJECT_ID = '88888888-8888-4888-8888-888888888888';
@@ -64,6 +66,7 @@ export const GOLDEN = {
   a4: a4Rotacion,
   a5: a5Rotacion,
   a6: a6Rotacion,
+  a7: a7Rotacion,
 } as const;
 
 const provenance = (producedBy: string) => ({
@@ -85,6 +88,7 @@ export function stateWith(
     apiSpec?: unknown;
     uxSpec?: unknown;
     architecture?: unknown;
+    unitTests?: unknown;
     documents?: unknown;
   } = {},
   overrides: { title?: string; rawIdea?: string } = {},
@@ -121,6 +125,9 @@ export function stateWith(
           provenance: provenance('A5_ARCHITECT'),
         }
       : null,
+    unitTests: sections.unitTests
+      ? { value: sections.unitTests as UnitTestPlan, provenance: provenance('A7_UNITTESTS') }
+      : null,
     documents: sections.documents
       ? { value: sections.documents as GeneratedDocuments, provenance: provenance('A6_DOCWRITER') }
       : null,
@@ -135,6 +142,7 @@ export function fullState(): ProjectState {
     apiSpec: GOLDEN.a3,
     uxSpec: GOLDEN.a4,
     architecture: GOLDEN.a5,
+    unitTests: GOLDEN.a7,
   });
 }
 

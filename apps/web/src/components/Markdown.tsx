@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
+import { CitationChip } from './Citations';
 
 /**
  * Markdown de los documentos finales (A6), presentado como documento y no como
@@ -9,9 +10,32 @@ import type { ReactNode } from 'react';
  * se inyecta HTML, así que un documento no puede meter marcado propio en la
  * página. Lo que no reconoce se muestra como párrafo, sin perder texto.
  */
-export function Markdown({ source }: { source: string }) {
-  return <div className="markdown">{parseBlocks(source)}</div>;
+export function Markdown({ source, onCite, className }: { source: string; onCite?: (n: number) => void; className?: string }) {
+  return (
+    <CitaContext.Provider value={onCite ?? null}>
+      <div className={className ? `markdown ${className}` : 'markdown'}>{parseBlocks(source)}</div>
+    </CitaContext.Provider>
+  );
 }
+
+/** Quién abre una cita `[n]` a una fuente. Sin él, las citas se muestran como texto. */
+const CitaContext = createContext<((n: number) => void) | null>(null);
+const CITA = /(\[\d{1,3}\])/;
+
+/** Texto plano con citas `[n]`: cada cita es una ficha que abre su fuente. */
+function TextoConCitas({ texto }: { texto: string }) {
+  const onCite = useContext(CitaContext);
+  return (
+    <>
+      {texto.split(CITA).map((parte, i) => {
+        const n = /^\[(\d{1,3})\]$/.exec(parte);
+        return n ? <CitationChip key={i} n={Number(n[1])} {...(onCite ? { onCite } : {})} /> : parte;
+      })}
+    </>
+  );
+}
+
+const conCitas = (texto: string, k: number): ReactNode => (CITA.test(texto) ? <TextoConCitas key={`c${k}`} texto={texto} /> : texto);
 
 const LISTA = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 
@@ -171,7 +195,7 @@ export function inline(texto: string): ReactNode[] {
   let m: RegExpExecArray | null;
 
   while ((m = patron.exec(texto)) !== null) {
-    if (m.index > ultimo) partes.push(texto.slice(ultimo, m.index));
+    if (m.index > ultimo) partes.push(conCitas(texto.slice(ultimo, m.index), partes.length));
     const t = m[0];
     const k = partes.length;
     if (m[1]) partes.push(<code key={k}>{t.slice(1, -1)}</code>);
@@ -193,6 +217,6 @@ export function inline(texto: string): ReactNode[] {
     }
     ultimo = m.index + t.length;
   }
-  if (ultimo < texto.length) partes.push(texto.slice(ultimo));
+  if (ultimo < texto.length) partes.push(conCitas(texto.slice(ultimo), partes.length));
   return partes;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STAGE_ORDER, StageId, nextStage, precedingStages } from '../src/index.js';
 
 describe('orden de etapas', () => {
-  it('cubre exactamente las ocho etapas declaradas en StageId', () => {
+  it('cubre exactamente las nueve etapas declaradas en StageId', () => {
     expect([...STAGE_ORDER].sort()).toEqual([...StageId.options].sort());
   });
 

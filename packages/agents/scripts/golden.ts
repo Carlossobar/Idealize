@@ -42,6 +42,7 @@ import a3Rotacion from '../test/golden/a3/rotacion-soporte.output.json' with { t
 import a4Rotacion from '../test/golden/a4/rotacion-soporte.output.json' with { type: 'json' };
 import a5Rotacion from '../test/golden/a5/rotacion-soporte.output.json' with { type: 'json' };
 import a6Rotacion from '../test/golden/a6/rotacion-soporte.output.json' with { type: 'json' };
+import a7Rotacion from '../test/golden/a7/rotacion-soporte.output.json' with { type: 'json' };
 
 const GOLDEN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'test', 'golden');
 
@@ -77,6 +78,7 @@ const SNAPSHOTS: GoldenSnapshots = {
   A3_APIDESIGNER: { 'rotacion-soporte': a3Rotacion },
   A4_UXDESIGNER: { 'rotacion-soporte': a4Rotacion },
   A5_ARCHITECT: { 'rotacion-soporte': a5Rotacion },
+  A7_UNITTESTS: { 'rotacion-soporte': a7Rotacion },
   A6_DOCWRITER: { 'rotacion-soporte': a6Rotacion },
 };
 
@@ -87,6 +89,7 @@ const CARPETA_POR_AGENTE: Record<string, string> = {
   A4_UXDESIGNER: 'a4',
   A5_ARCHITECT: 'a5',
   A6_DOCWRITER: 'a6',
+  A7_UNITTESTS: 'a7',
 };
 
 function describir(resultado: StageResult): string {

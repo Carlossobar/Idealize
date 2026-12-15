@@ -1,5 +1,5 @@
 import type { BaseCheckpointSaver } from '@langchain/langgraph';
-import type { StageId } from '@idealize/schemas';
+import type { OpenQuestion, StageId } from '@idealize/schemas';
 import type { GraphState } from './annotation.js';
 import type { GateRequest, StageExecution } from './execution.js';
 import { buildIdealizeGraph } from './graph.js';
@@ -72,4 +72,18 @@ export async function readRunProgress(
     return { stage, step: 'validating', attempt: Math.max(record.attempts, 1) };
   }
   return { stage, step: 'between', attempt: 1 };
+}
+
+/**
+ * Preguntas de V2 de una corrida: las bloqueantes (con su respuesta, si ya la
+ * tienen) y las diferibles con su supuesto por defecto. Se acumulan por id a
+ * lo largo de la corrida, así que cubren todas las etapas que pasó.
+ */
+export async function readRunQuestions(
+  checkpointer: BaseCheckpointSaver,
+  runId: string,
+): Promise<OpenQuestion[]> {
+  const graph = buildIdealizeGraph({ execution: SOLO_LECTURA, checkpointer });
+  const snapshot = await graph.getState({ configurable: { thread_id: runId } });
+  return (snapshot.values as Partial<GraphState>).openQuestions ?? [];
 }

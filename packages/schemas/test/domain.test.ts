@@ -239,7 +239,7 @@ describe('ArchitectureDecision', () => {
 });
 
 describe('GeneratedDocuments', () => {
-  const doc = (kind: 'especificacion-producto' | 'arquitectura') => ({
+  const doc = (kind: 'especificacion-producto' | 'arquitectura' | 'diseno') => ({
     kind,
     fileName: `${kind}.md`,
     markdown: '# Documento\n'.padEnd(600, 'contenido suficiente para ser autocontenido. '),
@@ -248,7 +248,14 @@ describe('GeneratedDocuments', () => {
     danglingReferences: [],
   });
 
-  it('acepta exactamente dos documentos', () => {
+  it('acepta los tres documentos, con design.md', () => {
+    const result = GeneratedDocuments.safeParse({
+      documents: [doc('especificacion-producto'), doc('arquitectura'), doc('diseno')],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('sigue leyendo las entregas aprobadas antes de design.md, de dos documentos', () => {
     const result = GeneratedDocuments.safeParse({
       documents: [doc('especificacion-producto'), doc('arquitectura')],
     });

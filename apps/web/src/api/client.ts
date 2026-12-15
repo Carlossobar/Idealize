@@ -76,8 +76,7 @@ async function llamar<T>(
 
   if (respuesta.status === 204) return undefined as T;
   const datos = (await respuesta.json().catch(() => null)) as
-    | (T & { error?: string; message?: string })
-    | null;
+    (T & { error?: string; message?: string }) | null;
 
   if (!respuesta.ok) {
     throw new ApiError(
@@ -92,7 +91,7 @@ async function llamar<T>(
 // --- Tipos que la API arma y que no viven en schemas -------------------------
 
 export interface PublicConfig {
-  llm: { mode: 'foundry' | 'anthropic' | 'demo' };
+  llm: { mode: 'vertex' | 'foundry' | 'anthropic' | 'demo' };
   demoIdeas: { id: string; title: string; rawIdea: string }[];
   auth: { local: true; entraId: boolean; clerk: { publishableKey: string } | null };
 }
@@ -128,6 +127,8 @@ export type RunDetail = RunSummary & {
   stalled?: boolean;
   /** Si falló: el motivo y la etapa en la que estaba. Se puede reintentar desde ahí. */
   failure?: { error: string; stage: StageId | null; at: string } | null;
+  /** Preguntas de V2 de toda la corrida: bloqueantes (con su respuesta) y diferibles. */
+  questions?: OpenQuestion[];
 };
 
 /** Sugerencia estructurada del Copiloto. `changeRequest` es lo que se le pediría al agente. */
@@ -186,7 +187,8 @@ export const api = {
     llamar<ProjectSummary>('PATCH', `/proyectos/${id}`, { title, version }),
   project: (id: string) => llamar<ProjectWithRole>('GET', `/proyectos/${id}`),
 
-  members: (id: string) => llamar<{ members: MemberWithUser[] }>('GET', `/proyectos/${id}/miembros`),
+  members: (id: string) =>
+    llamar<{ members: MemberWithUser[] }>('GET', `/proyectos/${id}/miembros`),
   invite: (id: string, datos: { email: string; role: Exclude<ProjectRole, 'owner'> }) =>
     llamar<unknown>('POST', `/proyectos/${id}/miembros`, datos),
 
@@ -198,8 +200,10 @@ export const api = {
     llamar<void>('DELETE', `/proyectos/${id}/documentos/${documentId}`),
 
   sources: (id: string) => llamar<SourcesState>('GET', `/proyectos/${id}/fuentes`),
-  addLink: (id: string, url: string) => llamar<ProjectLink>('POST', `/proyectos/${id}/enlaces`, { url }),
-  deleteLink: (id: string, linkId: string) => llamar<void>('DELETE', `/proyectos/${id}/enlaces/${linkId}`),
+  addLink: (id: string, url: string) =>
+    llamar<ProjectLink>('POST', `/proyectos/${id}/enlaces`, { url }),
+  deleteLink: (id: string, linkId: string) =>
+    llamar<void>('DELETE', `/proyectos/${id}/enlaces/${linkId}`),
   writeBrief: (id: string) => llamar<SourceBrief>('POST', `/proyectos/${id}/fuentes/brief`),
 
   artifacts: (id: string) =>
@@ -216,7 +220,12 @@ export const api = {
   decide: (id: string, runId: string, decision: ApprovalDecision) =>
     llamar<RunSummary>('POST', `/proyectos/${id}/corridas/${runId}/aprobacion`, decision),
 
-  copilot: (id: string) => llamar<{ messages: CopilotMessage[] }>('GET', `/proyectos/${id}/copiloto`),
+  copilot: (id: string) =>
+    llamar<{ messages: CopilotMessage[] }>('GET', `/proyectos/${id}/copiloto`),
   askCopilot: (id: string, datos: { message: string; stage: StageId | null }) =>
-    llamar<{ question: CopilotMessage; reply: CopilotMessage }>('POST', `/proyectos/${id}/copiloto`, datos),
+    llamar<{ question: CopilotMessage; reply: CopilotMessage }>(
+      'POST',
+      `/proyectos/${id}/copiloto`,
+      datos,
+    ),
 };

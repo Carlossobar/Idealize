@@ -125,3 +125,30 @@ const STATUS_TEXT: Record<number, string> = {
 };
 
 export const statusText = (status: number) => STATUS_TEXT[status] ?? '';
+
+/** Nombre del estado en español, para leerlo sin saber HTTP. */
+const ESTADO_ES: Record<number, string> = {
+  200: 'Listo',
+  201: 'Creado',
+  202: 'Aceptado',
+  204: 'Listo, sin contenido',
+  400: 'Petición mal formada',
+  401: 'Sin sesión iniciada',
+  403: 'Sin permiso',
+  404: 'No existe',
+  409: 'Choca con el estado actual',
+  410: 'Ya no está disponible',
+  413: 'Demasiado grande',
+  415: 'Formato no aceptado',
+  422: 'Datos no válidos',
+  429: 'Demasiados intentos',
+  500: 'Error del servidor',
+  503: 'Servicio no disponible',
+};
+
+export function statusEs(status: number): string {
+  if (ESTADO_ES[status]) return ESTADO_ES[status]!;
+  if (status < 300) return 'Listo';
+  if (status < 500) return 'Error de la petición';
+  return 'Error del servidor';
+}

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { NonEmptyText, Timestamp } from './common.js';
 
 /**
- * Modelos Claude que el LlmRouter puede rutear. Lista cerrada a propósito:
+ * Modelos que el LlmRouter puede rutear. Lista cerrada a propósito:
  * un typo en un id de modelo debe fallar al validar la configuración, no en
  * medio de una corrida.
  */
@@ -15,6 +15,7 @@ export const ModelId = z.enum([
   'claude-haiku-4-5',
   'claude-opus-4-8',
   'claude-sonnet-4-6',
+  'gemini-3.8-flash',
 ]);
 
 /** Nivel de esfuerzo (`output_config.effort`) por llamada. */

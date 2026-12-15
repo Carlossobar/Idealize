@@ -81,7 +81,7 @@ describe.skipIf(!DATABASE_URL)('ejecución de etapas', () => {
   let extrano: PlatformUser;
 
   const como = (usuario: PlatformUser) => ({
-    Authorization: `Bearer ${signSession({ sub: usuario.id, email: usuario.email, via: 'local' }, SECRET)}`,
+    Authorization: `Bearer ${signSession({ sub: usuario.id, via: 'local' }, SECRET)}`,
   });
 
   const nuevoUsuario = (nombre: string) =>

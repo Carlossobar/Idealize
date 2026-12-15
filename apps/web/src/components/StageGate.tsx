@@ -1,29 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import {
-  ApiSpec,
-  ArchitectureDecision,
-  DataModel,
-  DiscoveryOutput,
-  GeneratedDocuments,
-  UxSpec,
-  type ConsistencyFinding,
-  type OpenQuestion,
-  type StageId,
-} from '@idealize/schemas';
-import {
-  ArrowRight,
-  Check,
-  CircleAlert,
-  CircleCheck,
-  Lightbulb,
-  MessageSquare,
-  MessageSquareDiff,
-  Pencil,
-  TriangleAlert,
-  Undo2,
-} from 'lucide-react';
-import type { z } from 'zod';
+import type { ConsistencyFinding, OpenQuestion, StageId } from '@idealize/schemas';
+import { ArrowRight, Check, CircleAlert, CircleCheck, Lightbulb, TriangleAlert } from 'lucide-react';
 import { ApiError, type ApprovalDecision, type PendingGate } from '../api/client';
 import { STAGE_LABEL } from '../stages';
 import { CandidateView, assumptionsOf, type ApprovedContext } from './CandidateView';
@@ -81,7 +59,7 @@ export function QuestionsForm({
  * abajo, con la acción principal siempre en el extremo derecho. Lo que haga
  * falta escribir (un comentario, los cambios) se abre encima, sin moverla.
  */
-function BarraDecision({
+export function BarraDecision({
   etiqueta,
   pendientes = 0,
   panel,
@@ -115,7 +93,7 @@ function BarraDecision({
   );
 }
 
-const SOLO_LECTURA = <span className="barra-solo-lectura">Tu rol es de lectura: no puedes decidir en esta etapa.</span>;
+export const SOLO_LECTURA = <span className="barra-solo-lectura">Tu rol es de lectura: no puedes decidir en esta etapa.</span>;
 
 /**
  * Observaciones del validador y supuestos por confirmar, como lista y al final
@@ -261,16 +239,6 @@ export function BlockersPanel({
   );
 }
 
-/** Esquema con el que se valida una edición manual antes de mandarla. */
-function schemaFor(stage: StageId): z.ZodType {
-  if (stage === 'problem-definition' || stage === 'target-users' || stage === 'mvp-scope') return DiscoveryOutput;
-  if (stage === 'data-model') return DataModel;
-  if (stage === 'api-design') return ApiSpec;
-  if (stage === 'frontend-design') return UxSpec;
-  if (stage === 'architecture') return ArchitectureDecision;
-  return GeneratedDocuments;
-}
-
 /** La pregunta que la persona responde al aprobar cada etapa. */
 export const APPROVAL_QUESTION: Record<StageId, string> = {
   'problem-definition': '¿El problema está bien planteado?',
@@ -280,21 +248,20 @@ export const APPROVAL_QUESTION: Record<StageId, string> = {
   'api-design': '¿Apruebas la API?',
   'frontend-design': '¿Apruebas las pantallas?',
   architecture: '¿Apruebas la arquitectura?',
+  'unit-tests': '¿Apruebas los casos de prueba?',
   'final-review': '¿Entregamos estos documentos?',
 };
 
 /** Etapas del discovery: sus supuestos se confirman al aprobarlas. */
 const DEL_DISCOVERY = new Set<StageId>(['problem-definition', 'target-users', 'mvp-scope']);
 
-type Modo = 'revisar' | 'comentar' | 'cambios' | 'editar';
-
 /**
- * Gate de aprobación (ID-73): aprobar, pedir cambios con comentarios, o
- * corregir a mano y aprobar. La edición se valida contra el mismo esquema que
- * usa el backend antes de salir del navegador.
+ * Gate de aprobación (ID-73). La tarjeta de decisión tiene solo lo esencial:
+ * la pregunta de la etapa y aprobar. Pedir cambios se hace en el chat: el
+ * Copiloto convierte el pedido en una sugerencia que se devuelve al agente.
  *
- * Todas las etapas comparten la misma disposición: la propuesta, después las
- * observaciones y pendientes en cards, y la barra de decisión fija abajo.
+ * La propuesta y sus observaciones quedan en el hilo; la decisión va al pie
+ * de la columna derecha, o arriba del compositor si la columna no está.
  */
 export function ApprovalGate({
   gate,
@@ -309,149 +276,30 @@ export function ApprovalGate({
   context?: ApprovedContext;
   /**
    * Dónde va la decisión. Sin la prop, flota al pie de la página; con un
-   * elemento, se monta ahí —en el chat de la etapa— y la propuesta queda en
-   * el lienzo. `null` mientras ese elemento todavía no existe.
+   * elemento, se monta ahí. `null` mientras ese elemento todavía no existe.
    */
   decisionContainer?: HTMLElement | null;
 }) {
-  const [modo, setModo] = useState<Modo>('revisar');
-  const [comentario, setComentario] = useState('');
-  const [notas, setNotas] = useState('');
-  const [editado, setEditado] = useState(() => JSON.stringify(gate.candidate, null, 2));
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const decidir = async (decision: ApprovalDecision) => {
+  const aprobar = async () => {
     setEnviando(true);
     setError(null);
     try {
-      await onDecide(decision);
+      await onDecide({ decision: 'approve' });
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'No se pudo enviar la decisión.');
+      setError(cause instanceof ApiError ? cause.message : 'No se pudo aprobar la etapa.');
       setEnviando(false);
     }
   };
 
-  const aprobar = () => decidir({ decision: 'approve', ...(comentario.trim() ? { comment: comentario.trim() } : {}) });
-
-  const aprobarEdicion = async () => {
-    let valor: unknown;
-    try {
-      valor = JSON.parse(editado);
-    } catch {
-      setError('El contenido editado no es JSON válido.');
-      return;
-    }
-    const resultado = schemaFor(gate.stage).safeParse(valor);
-    if (!resultado.success) {
-      setError(
-        resultado.error.issues
-          .slice(0, 5)
-          .map((i) => `${i.path.join('.') || '(raíz)'}: ${i.message}`)
-          .join(' · '),
-      );
-      return;
-    }
-    await decidir({ decision: 'approve', edited: resultado.data });
-  };
-
-  const volver = () => {
-    setModo('revisar');
-    setError(null);
-  };
-
   const supuestos = DEL_DISCOVERY.has(gate.stage) ? assumptionsOf(gate.candidate) : [];
-  const pendientes = gate.warnings.length + supuestos.length;
-
-  const panel =
-    modo === 'comentar' ? (
-      <label>
-        Comentario para la aprobación (opcional)
-        <input value={comentario} onChange={(e) => setComentario(e.target.value)} placeholder="Queda junto a la aprobación en la bitácora" autoFocus />
-      </label>
-    ) : modo === 'cambios' ? (
-      <label>
-        ¿Qué hay que cambiar? Una indicación por línea.
-        <textarea rows={4} value={notas} onChange={(e) => setNotas(e.target.value)} autoFocus />
-      </label>
-    ) : modo === 'editar' ? (
-      <p className="ayuda">Editas el JSON de la etapa. Al aprobar, se valida contra su esquema y queda marcado como editado a mano.</p>
-    ) : null;
-
-  const aprobarEtapa = (
-    <button type="button" className="boton boton-blanco" disabled={enviando} onClick={() => void aprobar()}>
-      Aprobar etapa <Check size={16} aria-hidden="true" />
-    </button>
-  );
-
-  const acciones = !canEdit ? (
-    SOLO_LECTURA
-  ) : modo === 'revisar' ? (
-    <>
-      <button type="button" className="boton boton-fantasma" onClick={() => setModo('comentar')} disabled={enviando}>
-        <MessageSquare size={15} aria-hidden="true" />
-        <span className="etiqueta-boton">{comentario.trim() ? 'Comentario ✓' : 'Comentar'}</span>
-      </button>
-      <button type="button" className="boton boton-fantasma" onClick={() => setModo('cambios')} disabled={enviando}>
-        <MessageSquareDiff size={15} aria-hidden="true" />
-        <span className="etiqueta-boton">Pedir cambios</span>
-      </button>
-      <button type="button" className="boton boton-fantasma" onClick={() => setModo('editar')} disabled={enviando}>
-        <Pencil size={15} aria-hidden="true" />
-        <span className="etiqueta-boton">Editar</span>
-      </button>
-      {aprobarEtapa}
-    </>
-  ) : modo === 'comentar' ? (
-    <>
-      <button type="button" className="boton boton-fantasma" onClick={volver}>
-        <Undo2 size={15} aria-hidden="true" />
-        <span className="etiqueta-boton">Volver</span>
-      </button>
-      {aprobarEtapa}
-    </>
-  ) : modo === 'cambios' ? (
-    <>
-      <button type="button" className="boton boton-fantasma" onClick={volver}>
-        <Undo2 size={15} aria-hidden="true" />
-        <span className="etiqueta-boton">Volver</span>
-      </button>
-      <button
-        type="button"
-        className="boton boton-blanco"
-        disabled={enviando || notas.trim() === ''}
-        onClick={() =>
-          decidir({
-            decision: 'reject',
-            notes: notas
-              .split('\n')
-              .map((n) => n.trim())
-              .filter(Boolean),
-          })
-        }
-      >
-        Devolver al agente <ArrowRight size={16} aria-hidden="true" />
-      </button>
-    </>
-  ) : (
-    <>
-      <button type="button" className="boton boton-fantasma" onClick={volver}>
-        Descartar edición
-      </button>
-      <button type="button" className="boton boton-blanco" disabled={enviando} onClick={() => void aprobarEdicion()}>
-        Aprobar con mis cambios <Check size={16} aria-hidden="true" />
-      </button>
-    </>
-  );
 
   return (
     <div className="gate aparecer">
       <article className={`tarjeta tarjeta-principal${DEL_DISCOVERY.has(gate.stage) ? '' : ' tarjeta-ancha'}`}>
-        {modo === 'editar' ? (
-          <textarea className="editor-json" aria-label="Contenido de la etapa" rows={28} value={editado} onChange={(e) => setEditado(e.target.value)} spellCheck={false} />
-        ) : (
-          <CandidateView stage={gate.stage} candidate={gate.candidate} {...(context ? { context } : {})} />
-        )}
+        <CandidateView stage={gate.stage} candidate={gate.candidate} {...(context ? { context } : {})} />
       </article>
 
       <Pendientes warnings={gate.warnings} assumptions={supuestos} />
@@ -466,8 +314,6 @@ export function ApprovalGate({
     return (
       <BarraDecision
         etiqueta={APPROVAL_QUESTION[gate.stage]}
-        pendientes={pendientes}
-        panel={canEdit ? panel : null}
         enChat={enChat}
         error={
           error && (
@@ -477,7 +323,13 @@ export function ApprovalGate({
           )
         }
       >
-        {acciones}
+        {canEdit ? (
+          <button type="button" className="boton boton-blanco" disabled={enviando} onClick={() => void aprobar()}>
+            Aprobar etapa <Check size={16} aria-hidden="true" />
+          </button>
+        ) : (
+          SOLO_LECTURA
+        )}
       </BarraDecision>
     );
   }

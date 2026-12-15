@@ -72,7 +72,7 @@ export function authRoutes(deps: AuthDeps): Router {
   const secureCookies = deps.secureCookies ?? process.env['NODE_ENV'] === 'production';
 
   const emitirSesion = (usuario: PlatformUser, via: SessionVia) => ({
-    token: signSession({ sub: usuario.id, email: usuario.email, via }, deps.sessionSecret),
+    token: signSession({ sub: usuario.id, via }, deps.sessionSecret),
     user: usuario,
   });
 

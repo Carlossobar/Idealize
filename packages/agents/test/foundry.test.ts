@@ -6,7 +6,7 @@ const specs = foundryAgentSpecs(loadRouterConfig({}), (model) => model);
 const porId = new Map(specs.map((spec) => [spec.agentId, spec]));
 
 describe('foundryAgentSpecs', () => {
-  it('publica A1 a A6, V1 y V2, y deja fuera a los agentes de prueba', () => {
+  it('publica A1 a A7, V1 y V2, y deja fuera a los agentes de prueba', () => {
     expect(specs.map((spec) => spec.name)).toEqual([
       'idealize-a1-discovery',
       'idealize-a2-datamodel',
@@ -14,6 +14,7 @@ describe('foundryAgentSpecs', () => {
       'idealize-a4-uxdesigner',
       'idealize-a5-architect',
       'idealize-a6-docwriter',
+      'idealize-a7-unittests',
       'idealize-v1-consistency',
       'idealize-v2-blocking',
     ]);

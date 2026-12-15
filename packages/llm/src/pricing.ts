@@ -1,10 +1,10 @@
 import type { ModelId, TokenUsage } from '@idealize/schemas';
 
 /**
- * Precios de la API de Anthropic en USD por millón de tokens.
- * Fuente: tarifas de primera parte de la API de Claude. Claude en Microsoft
- * Foundry se factura a estas mismas tarifas (vía Microsoft Marketplace), así
- * que la tabla sirve para los dos proveedores.
+ * Precios en USD por millón de tokens.
+ * Claude en Microsoft Foundry se factura a las tarifas de primera parte de
+ * Anthropic (vía Microsoft Marketplace). Gemini 3.8 Flash usa las tarifas
+ * no globales de Vertex AI para la multi-región `us`.
  *
  * Escribir en caché cuesta ~1.25x el input y leerla ~0.1x; esos multiplicadores
  * son los que hacen que el prompt caching valga la pena para el prefijo estable.
@@ -53,6 +53,17 @@ export const MODEL_PRICING: Record<ModelId, ModelPricing> = {
   'claude-haiku-4-5': { inputPerMTok: 1, outputPerMTok: 5, contextWindow: 200_000 },
   'claude-opus-4-8': { inputPerMTok: 5, outputPerMTok: 25, contextWindow: 1_000_000 },
   'claude-sonnet-4-6': { inputPerMTok: 3, outputPerMTok: 15, contextWindow: 1_000_000 },
+  'gemini-3.8-flash': {
+    inputPerMTok: 1.65,
+    outputPerMTok: 8.25,
+    contextWindow: 1_000_000,
+    // Precio introductorio de Vertex AI vigente hasta el 1 de enero de 2027.
+    introductory: {
+      inputPerMTok: 0.825,
+      outputPerMTok: 4.125,
+      until: '2027-01-01T00:00:00.000Z',
+    },
+  },
 };
 
 /** Tarifa vigente para un modelo en una fecha dada, aplicando el precio promocional si corresponde. */

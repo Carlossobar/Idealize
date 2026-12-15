@@ -62,7 +62,7 @@ const LEYENDA_ALTO = 190;
 
 function ErCanvas({ value }: { value: DataModel }) {
   const layout = useMemo(() => layoutDataModel(value), [value]);
-  const { viewport, transform, scale, zoomIn, zoomOut, fit, handlers } = useZoomPan(layout.width, layout.height, { top: 28, reserveBottom: LEYENDA_ALTO });
+  const { viewport, transform, transition, scale, zoomIn, zoomOut, fit, handlers } = useZoomPan(layout.width, layout.height, { top: 28, reserveBottom: LEYENDA_ALTO });
   const [resaltada, setResaltada] = useState<string | null>(null);
   const [elegida, setElegida] = useState<string | null>(null);
   const [pantallaCompleta, setPantallaCompleta] = useState(false);
@@ -85,10 +85,10 @@ function ErCanvas({ value }: { value: DataModel }) {
         tabIndex={0}
         role="application"
         aria-roledescription="diagrama"
-        aria-label="Diagrama entidad-relación. Arrastra o usa las flechas para moverte; más y menos para acercar."
+        aria-label="Diagrama entidad-relación. Arrastra o usa las flechas para moverte; pellizca, usa Ctrl o ⌘ con la rueda, doble clic o más y menos para acercar."
         {...handlers}
       >
-        <div className="v-er-plano" style={{ width: layout.width, height: layout.height, transform }}>
+        <div className="v-er-plano" style={{ width: layout.width, height: layout.height, transform, transition }}>
           <svg className="v-er-lineas" width={layout.width} height={layout.height} aria-hidden="true">
             {layout.edges.map((e) => {
               const activa = toca(e, foco);

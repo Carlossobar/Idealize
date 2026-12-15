@@ -8,11 +8,13 @@ import {
   type DocumentNarrative,
   type OpenQuestion,
   type ProjectState,
+  type UnitTestCase,
+  type UnitTestPlan,
   type UxSpec,
 } from '@idealize/schemas';
 
 /**
- * Plantillas de los dos documentos finales.
+ * Plantillas de los documentos finales (`design.md` vive en `a6-design.ts`).
  *
  * Todo lo que ya está en una sección aprobada se vuelca acá, tal cual y sin
  * pasar por un modelo: así nada se resume, se omite ni se reescribe con otro
@@ -27,14 +29,15 @@ export interface ApprovedSections {
   apiSpec: ApiSpec;
   uxSpec: UxSpec;
   architecture: ArchitectureDecision;
+  unitTests: UnitTestPlan;
   openQuestions: readonly OpenQuestion[];
 }
 
 /** Las secciones aprobadas del estado; A6 no corre sin todas ellas. */
 export function approvedSections(state: ProjectState): ApprovedSections {
-  const { discovery, dataModel, apiSpec, uxSpec, architecture } = state;
-  if (!discovery || !dataModel || !apiSpec || !uxSpec || !architecture) {
-    throw new Error('Los documentos finales necesitan las cinco secciones aprobadas.');
+  const { discovery, dataModel, apiSpec, uxSpec, architecture, unitTests } = state;
+  if (!discovery || !dataModel || !apiSpec || !uxSpec || !architecture || !unitTests) {
+    throw new Error('Los documentos finales necesitan las seis secciones aprobadas.');
   }
   return {
     title: state.meta.title,
@@ -43,6 +46,7 @@ export function approvedSections(state: ProjectState): ApprovedSections {
     apiSpec: apiSpec.value,
     uxSpec: uxSpec.value,
     architecture: architecture.value,
+    unitTests: unitTests.value,
     openQuestions: state.openQuestions,
   };
 }
@@ -51,7 +55,11 @@ export function approvedSections(state: ProjectState): ApprovedSections {
  * Ids que un paso de la narrativa puede citar. Lo que cite fuera de esta
  * lista es una referencia colgante.
  */
-export function citableIds(sections: ApprovedSections): Set<string> {
+export function citableIds(
+  sections: Pick<ApprovedSections, 'discovery' | 'dataModel' | 'apiSpec' | 'architecture'> & {
+    uxSpec: UxSpec | null;
+  },
+): Set<string> {
   const { discovery, dataModel, apiSpec, uxSpec, architecture } = sections;
   return new Set([
     ...discovery.problem.successMetrics.map((metrica) => metrica.id),
@@ -65,27 +73,66 @@ export function citableIds(sections: ApprovedSections): Set<string> {
     ...dataModel.relationships.map((relacion) => relacion.id),
     ...dataModel.indexes.map((indice) => indice.id),
     ...apiSpec.endpoints.map((endpoint) => endpoint.id),
-    ...uxSpec.screens.map((pantalla) => pantalla.id),
+    ...(uxSpec?.screens.map((pantalla) => pantalla.id) ?? []),
     ...architecture.components.map((componente) => componente.id),
     architecture.selectedId,
   ]);
 }
 
-/** Ids que cita la narrativa y que no existen en las secciones aprobadas. */
+/**
+ * Trazabilidad pertinente de los casos unitarios: cada caso debe anclar al menos
+ * un requisito (`requirementIds`) o una regla de negocio (`businessRuleIds`) —no
+ * ambos obligatorios— y cada id debe ser del tipo que declara. Devuelve un
+ * problema por cada id que no cumple.
+ */
+export function unitTraceabilityIssues(
+  casos: readonly UnitTestCase[],
+  discovery: DiscoveryOutput,
+): string[] {
+  const requisitos = new Set(discovery.requirements.map((requisito) => requisito.id));
+  const reglas = new Set(discovery.businessRules.map((regla) => regla.id));
+  const problemas: string[] = [];
+  for (const caso of casos) {
+    for (const citado of caso.requirementIds) {
+      if (!requisitos.has(citado)) {
+        problemas.push(
+          `${citado} (citado como requisito por ${caso.id}, pero no es un requisito aprobado)`,
+        );
+      }
+    }
+    for (const citado of caso.businessRuleIds) {
+      if (!reglas.has(citado)) {
+        problemas.push(
+          `${citado} (citado como regla de negocio por ${caso.id}, pero no es una regla de negocio aprobada)`,
+        );
+      }
+    }
+  }
+  return [...new Set(problemas)];
+}
+
+/**
+ * Ids que citan la narrativa y los casos unitarios aprobados y que no existen
+ * en las secciones aprobadas. Los casos ya pasaron por el postcheck de A7,
+ * pero una persona pudo editarlos en su gate.
+ */
 export function danglingNarrativeRefs(
   narrative: DocumentNarrative,
   sections: ApprovedSections,
 ): string[] {
   const existentes = citableIds(sections);
-  const pasos = [
+  const simples = [
     ...narrative.implementationPlan,
-    ...narrative.testingStrategy.unit,
     ...narrative.testingStrategy.integration,
     ...narrative.testingStrategy.e2e,
     ...narrative.testingStrategy.edgeCases,
   ];
-  const colgantes = pasos.flatMap((paso) => paso.refs).filter((id) => !existentes.has(id));
-  return [...new Set(colgantes)];
+  const unitarios = sections.unitTests.cases;
+  const colgantes = [
+    ...simples.flatMap((paso) => paso.refs),
+    ...unitarios.flatMap((caso) => caso.refs),
+  ].filter((id) => !existentes.has(id));
+  return [...new Set([...colgantes, ...unitTraceabilityIssues(unitarios, sections.discovery)])];
 }
 
 // --- Markdown -----------------------------------------------------------------
@@ -95,7 +142,7 @@ function celda(texto: string): string {
   return texto.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
 }
 
-function tabla(encabezados: string[], filas: string[][], vacio = '_Ninguno._'): string {
+export function tabla(encabezados: string[], filas: string[][], vacio = '_Ninguno._'): string {
   if (filas.length === 0) return vacio;
   return [
     `| ${encabezados.join(' | ')} |`,
@@ -104,21 +151,51 @@ function tabla(encabezados: string[], filas: string[][], vacio = '_Ninguno._'): 
   ].join('\n');
 }
 
-function lista(items: readonly string[], vacio = '_Ninguno._'): string {
+export function lista(items: readonly string[], vacio = '_Ninguno._'): string {
   return items.length === 0 ? vacio : items.map((item) => `- ${item}`).join('\n');
 }
 
-const id = (valor: string) => `\`${valor}\``;
-const ids = (valores: readonly string[]) =>
+export const id = (valor: string) => `\`${valor}\``;
+export const ids = (valores: readonly string[]) =>
   valores.length === 0 ? '—' : valores.map(id).join(', ');
 const siNo = (valor: boolean) => (valor ? 'sí' : 'no');
 
-function pasos(items: DocumentNarrative['testingStrategy']['unit']): string {
+type PasoSimple = DocumentNarrative['testingStrategy']['integration'][number];
+
+function pasos(items: readonly PasoSimple[]): string {
   return lista(
     items.map((paso) =>
       paso.refs.length === 0 ? paso.description : `${paso.description} (${ids(paso.refs)})`,
     ),
   );
+}
+
+/**
+ * Un caso unitario con todos sus campos: es la especificación desde la que la
+ * IA implementadora escribe la prueba, así que no se resume nada.
+ */
+function casoUnitario(caso: UnitTestCase): string {
+  const campos = [
+    caso.requirementIds.length > 0 ? `**Requisitos:** ${ids(caso.requirementIds)}` : null,
+    caso.businessRuleIds.length > 0 ? `**Reglas de negocio:** ${ids(caso.businessRuleIds)}` : null,
+    `**Objetivo:** ${caso.target}`,
+    `**Precondiciones:** ${caso.preconditions.join('; ')}`,
+    `**Entradas:** ${caso.inputs.join('; ')}`,
+    `**Resultado esperado:** ${caso.expectedResult}`,
+    `**Casos negativos y límite:** ${caso.boundaryCases.join('; ')}`,
+    caso.dependencies.length > 0 ? `**Dependencias:** ${caso.dependencies.join('; ')}` : null,
+    caso.mocks.length > 0 ? `**Simular:** ${caso.mocks.join('; ')}` : null,
+    `**Framework sugerido:** ${caso.suggestedFramework}`,
+    caso.refs.length > 0 ? `**Otras referencias:** ${ids(caso.refs)}` : null,
+  ].filter((campo): campo is string => campo !== null);
+
+  return [`#### ${caso.title} (${id(caso.id)})`, '', caso.description, '', lista(campos)].join(
+    '\n',
+  );
+}
+
+export function unitTestsMarkdown(plan: UnitTestPlan): string {
+  return plan.cases.map(casoUnitario).join('\n\n');
 }
 
 // --- especificacion-producto.md -----------------------------------------------
@@ -460,7 +537,7 @@ function interfaz(uxSpec: UxSpec, apiSpec: ApiSpec, dataModel: DataModel): strin
 
   return [
     '## 11. Interfaz',
-    `La aplicación abre en ${nombre(uxSpec.entryScreenId)}.`,
+    `La aplicación abre en ${nombre(uxSpec.entryScreenId)}. Acá van la estructura de cada pantalla y sus contratos con la API y los datos; los tokens de diseño, los textos y los datos de ejemplo de cada pantalla están en \`design.md\`.`,
     ...pantallas,
     '### Navegación',
     tabla(
@@ -522,7 +599,9 @@ export function productSpecMarkdown(
     '',
     '### Pruebas unitarias',
     '',
-    pasos(testing.unit),
+    'Aprobadas en la etapa 8. Cada caso traza a los requisitos o reglas de negocio que verifica.',
+    '',
+    unitTestsMarkdown(sections.unitTests),
     '',
     '### Pruebas de integración y API',
     '',

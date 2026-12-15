@@ -38,6 +38,7 @@ const CARPETA = {
   A4_UXDESIGNER: 'a4',
   A5_ARCHITECT: 'a5',
   A6_DOCWRITER: 'a6',
+  A7_UNITTESTS: 'a7',
 } as const;
 
 const leer = (ruta: string): unknown => JSON.parse(readFileSync(ruta, 'utf8'));
@@ -48,7 +49,7 @@ export function loadDemoCases(directorio = GOLDEN_DIR): DemoCase[] {
   const ids = readdirSync(a1)
     .filter((archivo) => archivo.endsWith('.input.json'))
     .map((archivo) => archivo.replace('.input.json', ''))
-    // rotacion-soporte primero: tiene snapshot en las seis etapas.
+    // rotacion-soporte primero: tiene snapshot en todas las etapas.
     .sort((a, b) =>
       a === 'rotacion-soporte' ? -1 : b === 'rotacion-soporte' ? 1 : a.localeCompare(b),
     );

@@ -5,7 +5,7 @@ import { SECTION_OF_STAGE, STAGE_LABEL, STAGE_ORDER, STAGE_SHORT } from '../stag
 export type StageState = 'aprobada' | 'actual' | 'pendiente';
 
 /**
- * Estado de cada una de las 8 etapas (ID-78). Una etapa está aprobada si su
+ * Estado de cada una de las 9 etapas (ID-78). Una etapa está aprobada si su
  * sección ya es artefacto, y es la actual si la corrida espera en su gate.
  */
 export function stageStates(
@@ -31,7 +31,7 @@ function esAnterior(stage: StageId, actual: StageId | null): boolean {
 }
 
 /**
- * Stepper de las 8 etapas. Las aprobadas y la actual se pueden abrir; las
+ * Stepper de las 9 etapas. Las aprobadas y la actual se pueden abrir; las
  * pendientes todavía no tienen nada que mostrar.
  */
 export function StageProgress({

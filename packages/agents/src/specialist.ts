@@ -97,7 +97,14 @@ export function stageSchema(specialist: ErasedSpecialist): z.ZodType {
 
 /** Sección aprobada o error explícito. */
 export function requireSection<
-  K extends 'discovery' | 'dataModel' | 'apiSpec' | 'uxSpec' | 'architecture' | 'documents',
+  K extends
+    | 'discovery'
+    | 'dataModel'
+    | 'apiSpec'
+    | 'uxSpec'
+    | 'architecture'
+    | 'unitTests'
+    | 'documents',
 >(
   state: ProjectState,
   key: K,

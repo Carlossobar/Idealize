@@ -1432,7 +1432,8 @@ textarea:focus {
 
 .barra-etapas {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 4px;
 }
 
@@ -1550,8 +1551,11 @@ textarea:focus {
   list-style: none;
   padding: 0;
   margin: 0 0 1.5rem;
+  /* Una sola fila, con una columna por etapa: sin fijar cuántas son, una
+     etapa nueva no salta a una segunda fila. */
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 6px;
 }
 
@@ -1880,6 +1884,79 @@ textarea:focus {
   align-items: baseline;
   padding: 0.55rem 0;
   border-bottom: 1px solid var(--line);
+}
+
+/* Casos de prueba unitaria (etapa 8): una ficha por caso. */
+.casos-unitarios {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.caso-unitario {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1.1rem 1.2rem;
+}
+
+.caso-unitario header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.caso-unitario h3 {
+  margin: 0;
+}
+
+.caso-unitario .contexto {
+  margin: 0.5rem 0 0;
+}
+
+.caso-trazas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.caso-campos {
+  display: grid;
+  grid-template-columns: minmax(9rem, auto) 1fr;
+  gap: 0.5rem 1.25rem;
+  margin: 1rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.caso-campos dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.caso-campos dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.caso-campos .lista-guion li {
+  padding: 0.1rem 0;
+}
+
+@media (max-width: 40rem) {
+  .caso-campos {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+
+  .caso-campos dd {
+    margin-bottom: 0.5rem;
+  }
 }
 
 /* --- Gates ---------------------------------------------------------------- */
@@ -3098,7 +3175,8 @@ textarea:focus {
 }
 
 .etapa-split.con-lienzo {
-  grid-template-columns: minmax(380px, 1fr) minmax(0, 1.05fr);
+  /* El chat manda: ~70 % para la conversación, ~30 % para documentos y fuentes. */
+  grid-template-columns: minmax(0, 7fr) minmax(280px, 3fr);
   justify-content: stretch;
 }
 
@@ -3123,6 +3201,22 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
+}
+
+/* El trabajo del agente en el hilo: la propuesta o el documento, a todo el ancho. */
+.chat-trabajo {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1.5rem 1.6rem;
+  background: var(--surface);
+  scroll-margin-top: 0.75rem;
+}
+
+.chat-trabajo .tarjeta-principal {
+  box-shadow: none;
+  border: none;
+  padding: 0;
+  background: transparent;
 }
 
 .chat-intro .respuesta-cuerpo > p:last-child {
@@ -3224,7 +3318,18 @@ textarea:focus {
 }
 
 .chat-entrada {
-  padding: 0.7rem 0.8rem 0.5rem;
+  padding: 0.6rem 0.7rem 0.45rem 0.85rem;
+}
+
+/* Crece con lo que se escribe, hasta un tope; vacío ocupa una línea. */
+.chat-entrada textarea {
+  field-sizing: content;
+  min-height: 1.6rem;
+  max-height: 10rem;
+}
+
+.chat-pie .copiloto-aviso {
+  margin-top: 0.4rem;
 }
 
 .chat-entrada-acciones {
@@ -3426,6 +3531,15 @@ button.cita:hover {
 
 .documentos-generados button:hover {
   border-color: var(--accent);
+}
+
+.documentos-generados button[aria-current='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.documento-en-revision {
+  background: var(--accent-soft) !important;
 }
 
 .documentos-generados svg {
@@ -3735,6 +3849,10 @@ button.cita:hover {
     padding: 1rem;
   }
 
+  .chat-trabajo {
+    padding: 1rem;
+  }
+
   .titulo-editable,
   .pagina-chat .titulo-fila h1 {
     font-size: 1.4rem;
@@ -3743,4 +3861,767 @@ button.cita:hover {
   .pagina-chat .titulo-proyecto {
     margin: 0.5rem 0 0.75rem;
   }
+}
+
+/* La decisión de la etapa, al pie de la columna derecha: la barra se apila en
+   vertical, con la acción principal a todo el ancho y siempre abajo. */
+.lienzo-decision:empty {
+  display: none;
+}
+
+.lienzo-decision {
+  flex: none;
+  padding: 0.75rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.lienzo-decision .barra-decision {
+  flex-wrap: wrap;
+  row-gap: 0.65rem;
+  padding: 0.85rem;
+}
+
+.lienzo-decision .barra-pregunta {
+  flex: 1 1 0;
+  white-space: normal;
+}
+
+.lienzo-decision .barra-acciones {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  margin-left: 0;
+}
+
+.lienzo-decision .barra-acciones .boton {
+  flex: 1 1 0;
+  justify-content: center;
+  padding-inline: 0.5rem;
+}
+
+.lienzo-decision .barra-acciones .boton-blanco {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.lienzo-decision .panel-decision textarea,
+.lienzo-decision .panel-decision input {
+  width: 100%;
+}
+
+/* Facilitador de preguntas bloqueantes, en el hilo del chat. */
+.facilitador,
+.facilitador-paso {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.facilitador-numero {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+.respuesta-cuerpo > p.facilitador-pregunta {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.facilitador .sugerencias {
+  margin-top: 0.25rem;
+}
+
+.chip-ayuda {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-style: dashed;
+}
+
+.respuesta-cuerpo > p.facilitador-pista {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+}
+
+.facilitador-respuesta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+}
+
+.facilitador-cambiar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font: inherit;
+  font-size: 0.75rem;
+  color: rgb(255 255 255 / 0.7);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.facilitador-cambiar:hover {
+  color: #fff;
+}
+
+.facilitador-resumen {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.facilitador-resumen li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.facilitador-resumen span {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.facilitador-resumen strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Definición del agente de la etapa. */
+.agente-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.agente-ficha header h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.2rem;
+}
+
+.agente-ficha header p:not(.rotulo) {
+  margin: 0 0 0.9rem;
+  color: var(--ink-2);
+}
+
+.agente-io {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem 0.75rem;
+  margin: 0 0 1rem;
+  font-size: 0.85rem;
+}
+
+.agente-io dt {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.agente-io dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.agente-grupo h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.45rem;
+  font-size: 0.85rem;
+}
+
+.agente-grupo + .agente-grupo {
+  margin-top: 0.9rem;
+}
+
+.agente-grupo .etiqueta {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.agente-criterios {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+
+.agente-criterios li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.agente-criterios svg {
+  flex: none;
+  margin-top: 0.2rem;
+  color: var(--accent);
+}
+
+.agente-no svg {
+  color: var(--muted);
+}
+
+.agente-subtitulo {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.agente-plegable {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+}
+
+.agente-plegable summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.agente-plegable summary .ayuda {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.agente-plegable[open] summary {
+  margin-bottom: 0.75rem;
+}
+
+.agente-plegable > .agente-criterios {
+  margin-top: 0.25rem;
+}
+
+/* Firma de cada mensaje: quién lo escribió y a qué hora. */
+.mensaje-usuario {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  max-width: 85%;
+}
+
+.mensaje-usuario .burbuja-usuario {
+  max-width: 100%;
+}
+
+.respuesta-cuerpo > p.firma-mensaje,
+.firma-mensaje {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  margin: 0 0 0.3rem;
+  font-size: 0.8rem;
+}
+
+.firma-mensaje strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.firma-mensaje time {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+/* Especificación del producto, en la columna derecha. */
+.spec {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.spec-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.spec-cabecera h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+}
+
+.spec-cabecera .ayuda {
+  margin: 0;
+}
+
+.spec-estado {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.spec-estado-review,
+.spec-estado-working {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.spec-estado-blocked {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.spec-estado-approved {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.spec-tarjeta {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1rem;
+}
+
+.spec-resumen {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.spec-resumen p {
+  margin: 0.15rem 0 0;
+}
+
+.spec-grupo {
+  margin: 0.85rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.spec-puntos {
+  list-style: none;
+  padding: 0;
+  margin: 0.6rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.spec-puntos > li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 0.86rem;
+}
+
+.spec-punto > summary svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.spec-puntos > li.hecho .spec-punto > summary svg {
+  color: var(--success);
+}
+
+.spec-punto > summary > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.spec-punto > summary > small {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.spec-puntos > li.hecho .spec-punto > summary > small {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.spec-seccion h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.9rem;
+}
+
+.spec-seccion .ayuda {
+  margin: 0;
+}
+
+.spec-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.spec-item {
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+}
+
+.spec-item p {
+  margin: 0;
+  color: var(--ink);
+}
+
+.spec-item small {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--ink-2);
+}
+
+.spec-bloqueante {
+  border-left-color: var(--danger);
+}
+
+.spec-resuelta {
+  border-left-color: var(--success);
+}
+
+.spec-precision {
+  border-left-color: var(--warning);
+}
+
+/* Respuestas del chat en Markdown: más aire y jerarquía que un documento. */
+.markdown-chat > :first-child {
+  margin-top: 0;
+}
+
+.markdown-chat > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-chat h2,
+.markdown-chat h3,
+.markdown-chat h4 {
+  font-size: 0.95rem;
+  margin: 1rem 0 0.4rem;
+  color: var(--ink);
+}
+
+.markdown-chat p,
+.markdown-chat ul,
+.markdown-chat ol {
+  margin: 0 0 0.6rem;
+  line-height: 1.55;
+}
+
+.markdown-chat li + li {
+  margin-top: 0.25rem;
+}
+
+.markdown-chat strong {
+  color: var(--ink);
+}
+
+/* Envío de un mensaje: la pregunta sube desde la caja de texto y el agente
+   aparece pensando debajo. */
+.chat-hilo {
+  position: relative;
+}
+
+.chat-relleno {
+  flex: none;
+  margin-top: -1.1rem;
+}
+
+.mensaje-enviado {
+  animation: subir-mensaje 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes subir-mensaje {
+  from {
+    opacity: 0;
+    transform: translateY(2.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.chat-pensando {
+  align-items: center;
+  animation: entrar 0.25s ease-out;
+}
+
+.espera-chispa.chat-pensando-chispa {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+
+.chat-pensando .respuesta-cuerpo .firma-mensaje {
+  margin-bottom: 0.1rem;
+}
+
+.chat-pensando .texto-brillo {
+  font-size: 0.9rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mensaje-enviado,
+  .chat-pensando {
+    animation: none;
+  }
+}
+
+/* Cada punto de definición se abre para ver lo acordado. */
+.spec-puntos > li {
+  display: block;
+  padding: 0;
+}
+
+.spec-punto summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 10px;
+}
+
+.spec-punto summary::-webkit-details-marker {
+  display: none;
+}
+
+.spec-punto summary:hover {
+  background: var(--surface-2);
+}
+
+.spec-punto summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.spec-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.spec-punto[open] .spec-chevron {
+  transform: rotate(180deg);
+}
+
+.spec-punto[open] summary {
+  border-bottom: 1px solid var(--line);
+  border-radius: 10px 10px 0 0;
+}
+
+.spec-detalle {
+  padding: 0.75rem 0.85rem 0.85rem 2.4rem;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  animation: entrar 0.15s ease-out;
+}
+
+.spec-detalle p {
+  margin: 0;
+}
+
+.spec-campo-titulo {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 0.25rem !important;
+}
+
+.spec-detalle-lista {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.spec-detalle-lista .spec-detalle-lista {
+  margin-top: 0.3rem;
+  gap: 0.2rem;
+}
+
+.spec-detalle strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.spec-respuesta {
+  display: block;
+  color: var(--ink-2);
+}
+
+.spec-detalle .etiqueta {
+  margin-left: 0.3rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spec-chevron,
+  .spec-detalle {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* Detalle de los puntos con aire: sin sangría, a todo el ancho de la tarjeta,
+   un bloque por elemento separado por una línea. */
+@media (min-width: 1001px) {
+  .etapa-split.con-lienzo {
+    grid-template-columns: minmax(0, 13fr) minmax(320px, 7fr);
+  }
+}
+
+.spec-tarjeta {
+  padding: 0.85rem 0.75rem;
+}
+
+.spec-detalle {
+  padding: 0.9rem 0.95rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  gap: 1rem;
+}
+
+.spec-campo-titulo {
+  margin-bottom: 0.35rem !important;
+}
+
+.spec-detalle > .spec-detalle-lista,
+.spec-campo > div > .spec-detalle-lista {
+  list-style: none;
+  padding: 0;
+  gap: 0;
+}
+
+.spec-detalle > .spec-detalle-lista > li,
+.spec-campo > div > .spec-detalle-lista > li {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.spec-detalle > .spec-detalle-lista > li:first-child,
+.spec-campo > div > .spec-detalle-lista > li:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.spec-detalle > .spec-detalle-lista > li:last-child,
+.spec-campo > div > .spec-detalle-lista > li:last-child {
+  padding-bottom: 0;
+}
+
+/* El recorrido conserva su numeración. */
+.spec-detalle > ol.spec-detalle-lista {
+  counter-reset: paso;
+}
+
+.spec-detalle > ol.spec-detalle-lista > li {
+  counter-increment: paso;
+  position: relative;
+  padding-left: 1.9rem;
+}
+
+.spec-detalle > ol.spec-detalle-lista > li::before {
+  content: counter(paso);
+  position: absolute;
+  left: 0;
+  top: 0.6rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.spec-detalle > ol.spec-detalle-lista > li:first-child::before {
+  top: 0;
+}
+
+/* Listas dentro de un elemento (objetivos, criterios de aceptación): viñetas suaves. */
+.spec-detalle-lista .spec-detalle-lista {
+  list-style: disc;
+  padding-left: 1.05rem;
+  margin-top: 0.4rem;
+  gap: 0.25rem;
+  color: var(--ink-2);
+}
+
+.spec-respuesta {
+  margin-top: 0.2rem;
+  color: var(--muted);
+}
+
+.spec-detalle code {
+  font-size: 0.78rem;
+  word-break: break-word;
+}
+
+.spec-puntos > li .spec-punto > summary svg.spec-chevron {
+  color: var(--muted);
+}
+
+/* "Ver →" de un endpoint: lleva a su ficha en el hilo. */
+.spec-endpoint {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.spec-endpoint code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.spec-ir {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent-ink, #3730a3);
+  cursor: pointer;
+}
+.spec-ir:hover {
+  text-decoration: underline;
 }

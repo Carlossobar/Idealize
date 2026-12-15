@@ -4,6 +4,7 @@ import {
   DataModel,
   DiscoveryOutput,
   GeneratedDocuments,
+  UnitTestPlan,
   UxSpec,
   type StageId,
 } from '@idealize/schemas';
@@ -17,6 +18,9 @@ export interface ApprovedContext {
   discovery?: DiscoveryOutput;
   dataModel?: DataModel;
   apiSpec?: ApiSpec;
+  /** Nombre de cada fuente `[n]` del brief, para mostrar las citas. */
+  sourceNames?: Record<number, string>;
+  onCite?: (n: number) => void;
 }
 
 /** Agente que produce cada etapa: aparece como firma de la propuesta. */
@@ -28,6 +32,7 @@ export const AGENT_OF_STAGE: Record<StageId, string> = {
   'api-design': 'A3 API Designer',
   'frontend-design': 'A4 UX Designer',
   architecture: 'A5 Architect',
+  'unit-tests': 'A7 Unit Tests',
   'final-review': 'A6 DocWriter',
 };
 
@@ -54,7 +59,9 @@ export function CandidateView({ stage, candidate, context = {} }: { stage: Stage
       return (
         <ApiExplorer
           value={spec.data}
-          {...(context.discovery ? { journey: context.discovery.mvpScope.primaryJourney } : {})}
+          {...(context.discovery
+            ? { journey: context.discovery.mvpScope.primaryJourney, personas: context.discovery.targetUsers.personas }
+            : {})}
           {...(context.dataModel ? { dataModel: context.dataModel } : {})}
         />
       );
@@ -67,12 +74,28 @@ export function CandidateView({ stage, candidate, context = {} }: { stage: Stage
           value={ux.data}
           {...(context.apiSpec ? { apiSpec: context.apiSpec } : {})}
           {...(context.dataModel ? { dataModel: context.dataModel } : {})}
+          {...(context.sourceNames ? { sourceNames: context.sourceNames } : {})}
+          {...(context.onCite ? { onCite: context.onCite } : {})}
         />
       );
   }
   if (stage === 'architecture') {
     const decision = ArchitectureDecision.safeParse(candidate);
-    if (decision.success) return <ArchitectureDiagram value={decision.data} />;
+    if (decision.success)
+      return (
+        <ArchitectureDiagram
+          value={decision.data}
+          {...(context.discovery
+            ? { journey: context.discovery.mvpScope.primaryJourney, personas: context.discovery.targetUsers.personas }
+            : {})}
+          {...(context.apiSpec ? { apiSpec: context.apiSpec } : {})}
+          {...(context.dataModel ? { dataModel: context.dataModel } : {})}
+        />
+      );
+  }
+  if (stage === 'unit-tests') {
+    const plan = UnitTestPlan.safeParse(candidate);
+    if (plan.success) return <UnitTestsView value={plan.data} {...(context.discovery ? { discovery: context.discovery } : {})} />;
   }
   if (stage === 'final-review') {
     const docs = GeneratedDocuments.safeParse(candidate);
@@ -252,7 +275,105 @@ function DiscoveryView({ stage, value }: { stage: StageId; value: DiscoveryOutpu
   );
 }
 
-/** Los dos Markdown finales, uno por pestaña: formateados, con la fuente a mano y descargables. */
+/**
+ * Los casos de prueba unitaria de A7, uno por ficha. Cada caso muestra todo
+ * lo que va a recibir la IA que implemente: nada se resume, porque es lo que
+ * se aprueba y lo que se vuelca tal cual en la especificación.
+ */
+function UnitTestsView({ value, discovery }: { value: UnitTestPlan; discovery?: DiscoveryOutput }) {
+  const requisito = (id: string) => discovery?.requirements.find((r) => r.id === id)?.statement;
+  const regla = (id: string) => discovery?.businessRules.find((r) => r.id === id)?.statement;
+  const cubiertas = new Set(value.cases.flatMap((c) => c.businessRuleIds));
+  const sinCaso = (discovery?.businessRules ?? []).filter((r) => !cubiertas.has(r.id));
+  return (
+    <div className="candidato">
+      <Firma stage="unit-tests" />
+      <h2 className="candidato-titulo">
+        {value.cases.length === 1 ? '1 caso de prueba unitaria' : `${value.cases.length} casos de prueba unitaria`}
+      </h2>
+      {sinCaso.length > 0 && (
+        <p className="aviso aviso-alerta">
+          Reglas de negocio sin ningún caso: {sinCaso.map((r) => r.id).join(', ')}
+        </p>
+      )}
+      <ol className="casos-unitarios">
+        {value.cases.map((caso) => (
+          <li key={caso.id} className="caso-unitario">
+            <header>
+              <h3>{caso.title}</h3>
+              <code>{caso.id}</code>
+            </header>
+            <p className="contexto">{caso.description}</p>
+            <div className="caso-trazas">
+              {caso.requirementIds.map((id) => (
+                <span key={`r-${id}`} className="etiqueta" title={requisito(id)}>
+                  Requisito · {id}
+                </span>
+              ))}
+              {caso.businessRuleIds.map((id) => (
+                <span key={`b-${id}`} className="etiqueta etiqueta-acento" title={regla(id)}>
+                  Regla · {id}
+                </span>
+              ))}
+            </div>
+            <dl className="caso-campos">
+              <dt>Objetivo</dt>
+              <dd>{caso.target}</dd>
+              <dt>Precondiciones</dt>
+              <dd>
+                <ListaCampo items={caso.preconditions} />
+              </dd>
+              <dt>Entradas</dt>
+              <dd>
+                <ListaCampo items={caso.inputs} />
+              </dd>
+              <dt>Resultado esperado</dt>
+              <dd>{caso.expectedResult}</dd>
+              <dt>Casos negativos y límite</dt>
+              <dd>
+                <ListaCampo items={caso.boundaryCases} />
+              </dd>
+              {caso.dependencies.length > 0 && (
+                <>
+                  <dt>Dependencias</dt>
+                  <dd>
+                    <ListaCampo items={caso.dependencies} />
+                  </dd>
+                </>
+              )}
+              {caso.mocks.length > 0 && (
+                <>
+                  <dt>Simular</dt>
+                  <dd>
+                    <ListaCampo items={caso.mocks} />
+                  </dd>
+                </>
+              )}
+              <dt>Framework</dt>
+              <dd>{caso.suggestedFramework}</dd>
+            </dl>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function ListaCampo({ items }: { items: string[] }) {
+  if (items.length === 1) return <>{items[0]}</>;
+  return (
+    <ul className="lista-guion">
+      {items.map((item) => (
+        <li key={item}>
+          <Minus size={14} aria-hidden="true" />
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Los Markdown finales, uno por pestaña: formateados, con la fuente a mano y descargables. */
 function DocumentsView({ value }: { value: GeneratedDocuments }) {
   const [activo, setActivo] = useState(0);
   const [fuente, setFuente] = useState(false);

@@ -160,6 +160,13 @@ describe.skipIf(!DATABASE_URL)('autenticación', () => {
         .send({ email, displayName: 'Persona', password: 'contraseña-larga-1' });
 
       expect(registro.status).toBe(201);
+      const partesToken = registro.body.token.split('.');
+      const claims = JSON.parse(
+        Buffer.from(partesToken[1] ?? '', 'base64url').toString('utf8'),
+      ) as Record<string, unknown>;
+      expect(claims).toMatchObject({ sub: expect.any(String), via: 'local' });
+      expect(claims).not.toHaveProperty('email');
+
       const yo = await request(app)
         .get('/auth/yo')
         .set('Authorization', `Bearer ${registro.body.token}`);

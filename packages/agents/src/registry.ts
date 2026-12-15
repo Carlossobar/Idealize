@@ -6,9 +6,10 @@ import { a3ApiDesigner } from './specialists/a3-apidesigner.js';
 import { a4UxDesigner } from './specialists/a4-uxdesigner.js';
 import { a5Architect } from './specialists/a5-architect.js';
 import { a6DocWriter } from './specialists/a6-docwriter.js';
+import { a7UnitTests } from './specialists/a7-unit-tests.js';
 
 /**
- * Especialistas implementados (A1 a A6).
+ * Especialistas implementados (A1 a A7).
  */
 export const SPECIALISTS = {
   A1_DISCOVERY: a1Discovery,
@@ -17,6 +18,7 @@ export const SPECIALISTS = {
   A4_UXDESIGNER: a4UxDesigner,
   A5_ARCHITECT: a5Architect,
   A6_DOCWRITER: a6DocWriter,
+  A7_UNITTESTS: a7UnitTests,
 } as const;
 
 export type ImplementedAgentId = keyof typeof SPECIALISTS;

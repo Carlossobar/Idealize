@@ -30,7 +30,7 @@ export const C2_Titler = defineAgent({
   stages: STAGE_ORDER,
   defaultModel: 'claude-haiku-5-5',
   defaultEffort: 'low',
-  defaultMaxTokens: 1_000,
+  defaultMaxTokens: 64_000,
   description: 'Propone un título corto (3 a 6 palabras) que resume la idea del proyecto.',
   input: ProjectTitleInput,
   output: ProjectTitleReply,

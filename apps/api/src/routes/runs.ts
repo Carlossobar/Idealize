@@ -146,12 +146,13 @@ export function runRoutes(pool: Pool, deps: RunDeps | undefined): Router {
 
   router.get('/:proyectoId/corridas/:corridaId', requireRole(pool, 'viewer'), async (req, res) => {
     const corrida = await corridaDe(req);
-    const [pending, progress, failure] = await Promise.all([
+    const [pending, progress, failure, questions] = await Promise.all([
       pendiente(corrida),
       progreso(corrida),
       corrida.status === 'failed' ? findRunFailure(pool, corrida.id) : Promise.resolve(null),
+      deps?.readQuestions?.(corrida.id) ?? Promise.resolve([]),
     ]);
-    res.json({ ...corrida, pending, progress, stalled: detenida(corrida), failure });
+    res.json({ ...corrida, pending, progress, stalled: detenida(corrida), failure, questions });
   });
 
   /**

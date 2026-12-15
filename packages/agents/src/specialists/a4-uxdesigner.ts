@@ -1,4 +1,7 @@
-import { A4Input, A4_UxDesigner, type UxSpec } from '@idealize/schemas';
+import { A4Input, A4_UxDesigner, contrastChecks, type UxSpec } from '@idealize/schemas';
+import type { z } from 'zod';
+
+type Entrada = z.infer<typeof A4Input>;
 import { A4_PREFIX } from '../prompts/a4-uxdesigner.js';
 import { SHARED_PREFIX, renderFeedback } from '../prompts/shared.js';
 import {
@@ -20,6 +23,7 @@ export const a4UxDesigner: Specialist<typeof A4Input, typeof A4_UxDesigner.outpu
       dataModel: requireSection(state, 'dataModel', 'A4_UXDESIGNER'),
       apiSpec: requireSection(state, 'apiSpec', 'A4_UXDESIGNER'),
       sourceNotes: state.meta.sourceBrief?.visualStyle ?? [],
+      ...(state.meta.sourceBrief ? { visualTokens: state.meta.sourceBrief.visualTokens } : {}),
       feedback,
     });
   },
@@ -50,8 +54,11 @@ export const a4UxDesigner: Specialist<typeof A4Input, typeof A4_UxDesigner.outpu
         })),
       }),
       renderSourceNotes('Referencias de estilo visual del equipo', input.sourceNotes),
+      tieneTokens(input)
+        ? block('Tokens de las fuentes de inspiración (visualTokens)', input.visualTokens)
+        : '## Tokens de las fuentes de inspiración\n\nEl equipo no cargó fuentes con colores ni tipografías: decide el sistema visual desde el producto y sus usuarios. `inspiration` queda vacío y ningún color lleva `fromSource`.\n',
       renderFeedback(input.feedback),
-      'Produce el objeto JSON con el inventario de pantallas, sus wireframes de baja fidelidad, la visibilidad por rol y el mapa de navegación.',
+      'Produce el objeto JSON con el sistema visual, el inventario de pantallas con su contenido de alta fidelidad, la visibilidad por rol y el mapa de navegación.',
     ].join('\n');
   },
 
@@ -99,6 +106,30 @@ export const a4UxDesigner: Specialist<typeof A4Input, typeof A4_UxDesigner.outpu
       }
     }
 
+    problemas.push(...revisarSistemaVisual(output, input));
+
+    const aristas = new Set(output.navigation.map((e) => `${e.fromScreenId}>${e.toScreenId}`));
+    for (const screen of output.screens) {
+      for (const bloque of screen.blocks) {
+        const lugar = `"${screen.id}.${bloque.id}"`;
+        if (bloque.navigatesTo !== null) {
+          if (!screenIds.has(bloque.navigatesTo)) {
+            problemas.push(`El bloque ${lugar} lleva a la pantalla "${bloque.navigatesTo}", que no existe.`);
+          } else if (!aristas.has(`${screen.id}>${bloque.navigatesTo}`)) {
+            problemas.push(
+              `El bloque ${lugar} lleva a "${bloque.navigatesTo}", pero falta esa arista en navigation.`,
+            );
+          }
+        }
+        const disparejas = bloque.rows.filter((fila) => fila.length !== bloque.columns.length);
+        if (disparejas.length > 0) {
+          problemas.push(
+            `La tabla ${lugar} tiene filas con un número de celdas distinto de sus ${bloque.columns.length} columnas.`,
+          );
+        }
+      }
+    }
+
     for (const edge of output.navigation) {
       for (const [extremo, id] of [
         ['origen', edge.fromScreenId],
@@ -135,3 +166,77 @@ export const a4UxDesigner: Specialist<typeof A4Input, typeof A4_UxDesigner.outpu
     return problemas;
   },
 };
+
+const tieneTokens = (input: Entrada) =>
+  input.visualTokens.colors.length > 0 ||
+  input.visualTokens.fonts.length > 0 ||
+  input.visualTokens.shape !== null ||
+  input.visualTokens.density !== null;
+
+/**
+ * Lo que el modelo no puede garantizar del sistema visual: que exista, que
+ * cumpla el contraste AA y que lo que dice tomar de una fuente esté de verdad
+ * en esa fuente.
+ */
+function revisarSistemaVisual(output: UxSpec, input: Entrada): string[] {
+  const sistema = output.visualSystem;
+  if (sistema === null) return ['Falta visualSystem: cada proyecto necesita su sistema visual.'];
+  const problemas: string[] = [];
+
+  if (sistema.concept.trim() === '') {
+    problemas.push('Falta concept: escribe en una frase la idea que guía el diseño, desde el rubro y sus usuarios.');
+  }
+  const sinPatron = output.screens.filter((s) => s.pattern === null).map((s) => s.id);
+  if (sinPatron.length > 0) {
+    problemas.push(`Estas pantallas no eligen su pattern: ${sinPatron.join(', ')}.`);
+  }
+  for (const screen of output.screens) {
+    for (const b of screen.blocks) {
+      if (b.kind === 'fichas' && b.cards.length === 0) {
+        problemas.push(`El bloque "${screen.id}.${b.id}" es de fichas pero no trae cards.`);
+      }
+      if (b.kind === 'metricas' && b.metrics.length === 0) {
+        problemas.push(`El bloque "${screen.id}.${b.id}" es de métricas pero no trae metrics.`);
+      }
+    }
+  }
+
+  for (const c of contrastChecks(sistema)) {
+    if (!c.ok) {
+      problemas.push(
+        `Contraste insuficiente en "${c.pair}": ${c.ratio.toFixed(2)}:1, y AA pide 4,5:1. Ajusta los colores de ese par.`,
+      );
+    }
+  }
+
+  const deFuente = new Map<number, Set<string>>();
+  for (const color of input.visualTokens.colors)
+    for (const n of color.sources) deFuente.set(n, (deFuente.get(n) ?? new Set()).add(color.hex));
+  for (const [clave, color] of Object.entries(sistema.palette)) {
+    if (color.fromSource === null) continue;
+    if (!deFuente.get(color.fromSource)?.has(color.hex)) {
+      problemas.push(
+        `El color ${clave} (${color.hex}) dice venir de la fuente [${color.fromSource}], pero esa fuente no tiene ese color. Usa el hex exacto del token o deja fromSource en null.`,
+      );
+    }
+  }
+
+  const citables = new Set([
+    ...input.visualTokens.colors.flatMap((c) => c.sources),
+    ...input.visualTokens.fonts.flatMap((f) => f.sources),
+    ...(input.visualTokens.shape?.sources ?? []),
+    ...(input.visualTokens.density?.sources ?? []),
+    ...input.sourceNotes.flatMap((n) => n.sources),
+  ]);
+  const citadas = [
+    ...sistema.inspiration.map((i) => i.source),
+    ...sistema.rationale.flatMap((r) => r.sources),
+  ];
+  const inventadas = [...new Set(citadas.filter((n) => !citables.has(n)))];
+  if (inventadas.length > 0) {
+    problemas.push(
+      `El sistema visual cita fuentes que no aportaron nada visual: ${inventadas.map((n) => `[${n}]`).join(', ')}.`,
+    );
+  }
+  return problemas;
+}

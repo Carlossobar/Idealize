@@ -9,11 +9,12 @@ export const SECTION_FOR_STAGE = {
   'api-design': 'apiSpec',
   'frontend-design': 'uxSpec',
   architecture: 'architecture',
+  'unit-tests': 'unitTests',
   'final-review': 'documents',
 } as const satisfies Record<StageId, SectionKey>;
 
 export type SectionKey =
-  'discovery' | 'dataModel' | 'apiSpec' | 'uxSpec' | 'architecture' | 'documents';
+  'discovery' | 'dataModel' | 'apiSpec' | 'uxSpec' | 'architecture' | 'unitTests' | 'documents';
 
 export type Section = NonNullable<ProjectState['discovery']>;
 
@@ -39,7 +40,9 @@ export function sectionAlreadyProduced(
   stage: StageId,
 ): boolean {
   const section = state[SECTION_FOR_STAGE[stage]];
-  return section !== null && section.provenance.producedBy === specialistForStage(stage);
+  // `== null` y no `=== null`: en una corrida guardada antes de que existiera
+  // la sección, el canal ni siquiera está y llega `undefined`.
+  return section != null && section.provenance.producedBy === specialistForStage(stage);
 }
 
 /**

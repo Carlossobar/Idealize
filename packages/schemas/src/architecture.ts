@@ -67,6 +67,21 @@ export const ArchitectureDecision = z.object({
   catalogVersion: z.number().int().min(1),
   rationale: NonEmptyText.describe('Por qué gana, contra los criterios puntuados'),
   /**
+   * La arquitectura en una frase para alguien que no es técnico: "una app web
+   * que habla con una API propia, en un servidor administrado". Vacía en
+   * propuestas anteriores.
+   */
+  summary: z.string().trim().max(240).default(''),
+  /**
+   * Lo que pesa en el proyecto, en palabras y con datos de lo aprobado: una
+   * nota por criterio ("un laboratorio, ~300 personas"). Acompaña al puntaje
+   * de `projectScores`, que solo dice cuánto.
+   */
+  needs: z
+    .array(z.object({ criterion: ArchitectureCriterion, note: NonEmptyText.max(90) }))
+    .max(6)
+    .default([]),
+  /**
    * Puntaje que A5 asignó al proyecto en cada criterio (no el del catálogo).
    *
    * Es un objeto con una propiedad por criterio y no un `z.record`: el
@@ -101,6 +116,10 @@ export const ArchitectureDecision = z.object({
          * capa de datos. Ordena el dibujo sin que A5 tenga que dar coordenadas.
          */
         zone: ArchitectureZone.default('nube'),
+        /** Por qué esta tecnología, desde el proyecto o el equipo. Vacío si es externo. */
+        why: z.string().trim().max(240).default(''),
+        /** Dónde corre, en palabras: "un contenedor en un servidor gestionado". */
+        runsOn: z.string().trim().max(160).default(''),
       }),
     )
     .default([]),

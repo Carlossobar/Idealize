@@ -15,14 +15,16 @@ import { DemoTransport, type DemoCase } from './demo-transport.js';
 /**
  * De dónde salen las respuestas de los agentes.
  *
+ * - `vertex`: Gemini en Google Cloud Vertex AI, con `LLM_PROVIDER=vertex`.
  * - `foundry`: Claude en Microsoft Foundry (ADR 0002), con `LLM_PROVIDER=foundry`.
  * - `anthropic`: Claude por la API de Anthropic, si hay `ANTHROPIC_API_KEY`.
  * - `demo`: el golden set, sin llave ni gasto. Es lo que corre un equipo recién
  *   clonado: el MVP funciona antes de que nadie tenga credenciales.
  */
-export type LlmMode = 'foundry' | 'anthropic' | 'demo';
+export type LlmMode = 'vertex' | 'foundry' | 'anthropic' | 'demo';
 
 export function llmModeFromEnv(env: Record<string, string | undefined> = process.env): LlmMode {
+  if (env['LLM_PROVIDER'] === 'vertex') return 'vertex';
   // `foundry-agents` también es Foundry: `createTransport` elige cuál de los dos.
   if (env['LLM_PROVIDER'] === 'foundry' || env['LLM_PROVIDER'] === 'foundry-agents') {
     return 'foundry';
@@ -59,7 +61,12 @@ export function stageExecutionFromEnv(
 
   /** Un router por llamada: cada una lleva su propio libro de costos, como el copiloto. */
   const routerSuelto = () =>
-    new LlmRouter(transport, config, new CostLedger(randomUUID(), config.tokenBudgetPerRun), errorLog);
+    new LlmRouter(
+      transport,
+      config,
+      new CostLedger(randomUUID(), config.tokenBudgetPerRun),
+      errorLog,
+    );
 
   return {
     mode,

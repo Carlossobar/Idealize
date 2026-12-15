@@ -6,8 +6,8 @@ import { NonEmptyText } from '../common.js';
 import { ConsistencyFinding, OpenQuestion } from '../quality.js';
 
 /**
- * Los agentes LLM del sistema. A1-A6 producen contenido y V1-V2 lo validan
- * antes de que llegue al gate humano: esos ocho son los que corren dentro del
+ * Los agentes LLM del sistema. A1-A7 producen contenido y V1-V2 lo validan
+ * antes de que llegue al gate humano: esos nueve son los que corren dentro del
  * grafo. T1, T2 y T4 quedan fuera del grafo —operan sobre el código de
  * Idealize y sobre las salidas de los demás—, pero se rutean y se contabilizan
  * igual, que es la razón de que vivan en la misma lista. C1, el copiloto, también
@@ -20,6 +20,7 @@ export const AgentId = zod.enum([
   'A4_UXDESIGNER',
   'A5_ARCHITECT',
   'A6_DOCWRITER',
+  'A7_UNITTESTS',
   'V1_CONSISTENCY',
   'V2_BLOCKING',
   'T1_UNITTEST',

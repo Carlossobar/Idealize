@@ -14,6 +14,7 @@ import {
   a4UxDesigner,
   a5Architect,
   a6DocWriter,
+  a7UnitTests,
   diffStructural,
   esRegresion,
   formatDifferences,
@@ -79,6 +80,7 @@ function salidasDelGolden(
     a4?: unknown;
     a5?: unknown;
     a6?: unknown;
+    a7?: unknown;
   } = {},
 ): Map<string, (caseId: string) => unknown> {
   return new Map([
@@ -88,6 +90,7 @@ function salidasDelGolden(
     [a4UxDesigner.stablePrefix, () => overrides.a4 ?? GOLDEN.a4],
     [a5Architect.stablePrefix, () => overrides.a5 ?? GOLDEN.a5],
     [a6DocWriter.stablePrefix, () => overrides.a6 ?? GOLDEN.a6],
+    [a7UnitTests.stablePrefix, () => overrides.a7 ?? GOLDEN.a7],
   ]);
 }
 
@@ -97,6 +100,7 @@ const SNAPSHOTS: GoldenSnapshots = {
   A3_APIDESIGNER: { 'rotacion-soporte': GOLDEN.a3 },
   A4_UXDESIGNER: { 'rotacion-soporte': GOLDEN.a4 },
   A5_ARCHITECT: { 'rotacion-soporte': GOLDEN.a5 },
+  A7_UNITTESTS: { 'rotacion-soporte': GOLDEN.a7 },
   A6_DOCWRITER: { 'rotacion-soporte': GOLDEN.a6 },
 };
 
@@ -131,6 +135,7 @@ describe('runner del golden set', () => {
       'A3_APIDESIGNER',
       'A4_UXDESIGNER',
       'A5_ARCHITECT',
+      'A7_UNITTESTS',
       'A6_DOCWRITER',
     ]);
     expect(resultado.regressions).toEqual([]);
@@ -141,7 +146,7 @@ describe('runner del golden set', () => {
     const { transport, report } = correr(salidasDelGolden(), { cases: dosCasos });
     await report;
 
-    expect(transport.lotes).toHaveLength(6);
+    expect(transport.lotes).toHaveLength(7);
     for (const lote of transport.lotes) {
       expect(lote.map((item) => item.customId)).toEqual([
         'rotacion-soporte',

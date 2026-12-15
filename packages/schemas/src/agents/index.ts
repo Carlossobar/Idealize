@@ -11,6 +11,7 @@ import {
   A4_UxDesigner,
   A5_Architect,
   A6_DocWriter,
+  A7_UnitTests,
 } from './specialists.js';
 import { V1_Consistency, V2_BlockingGate } from './validators.js';
 import { T1_UnitTest, T2_ApiTest, T4_AgentEval } from './testers.js';
@@ -24,6 +25,7 @@ export const AGENT_CONTRACTS = {
   A4_UXDESIGNER: A4_UxDesigner,
   A5_ARCHITECT: A5_Architect,
   A6_DOCWRITER: A6_DocWriter,
+  A7_UNITTESTS: A7_UnitTests,
   V1_CONSISTENCY: V1_Consistency,
   V2_BLOCKING: V2_BlockingGate,
   T1_UNITTEST: T1_UnitTest,

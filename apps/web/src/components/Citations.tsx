@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 /**
  * Texto de una respuesta con `código`, **negritas** y citas a fuentes `[n]`.
- * Las citas son botones: abren la fuente en el lienzo, como en un cuaderno de
+ * Las citas son botones: abren la fuente en la columna de fuentes, como en un cuaderno de
  * investigación. Sin `onCite`, se muestran como texto.
  */
 export function RichText({ content, onCite }: { content: string; onCite?: (n: number) => void }) {

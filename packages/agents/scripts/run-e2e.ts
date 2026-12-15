@@ -1,5 +1,5 @@
 /**
- * Corrida de punta a punta, sin la app: las ocho etapas con modelos reales.
+ * Corrida de punta a punta, sin la app: las nueve etapas con modelos reales.
  *
  *   LLM_PROVIDER=foundry-agents IDEALIZE_FOUNDRY_PROJECT_ENDPOINT=... \
  *     pnpm --filter @idealize/agents e2e:run [carpeta-de-salida]
